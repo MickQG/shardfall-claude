@@ -104,7 +104,7 @@ function clearance(building: string, unit: string, pad: [number, number], pose: 
   return deepest(worldPieces(uDef, uTree), solids);
 }
 
-describe('R3D-22: the Shard Hauler at the Aegis refinery', () => {
+describe('R3D-22: the haulers at their docks', () => {
   const POSES = [0, 0.25, 0.5, 0.75, 1];
 
   it('R3D-22: resting on the pad, tipping and fully tipped, no part of the Shard Hauler pushes into the refinery or its dock by more than 0.03 tiles, on every side of the building', () => {
@@ -154,19 +154,16 @@ describe('R3D-22: the Shard Hauler at the Aegis refinery', () => {
     }
   });
 
-  it('R3D-22: the Gorger at the Vrax extractor is measured the same way (reported, nothing changed on the Vrax side)', () => {
-    const lines: string[] = [];
+  it('R3D-22: R3D-31: standing on the pad, nodding into the feeding maw and fully nodded, no part of the Gorger pushes into the extractor or its dock by more than 0.03 tiles, on every side of the building', () => {
+    const problems: string[] = [];
     for (const pad of PADS) {
       for (const tip of POSES) {
         const { depth, where } = clearance('ali_extractor', 'ali_gorger', pad, { tip, load: 1 - 0.7 * tip });
-        lines.push(`pad ${pad} tip ${tip}: ${depth.toFixed(3)} ${where}`);
+        if (process.env.CLR_OUT) appendFileSync(process.env.CLR_OUT, `gorger pad ${pad} tip ${tip}: ${depth.toFixed(3)} ${where}
+`);
+        if (depth > REACH) problems.push(`pad ${pad} tip ${tip}: ${depth.toFixed(3)} (${where})`);
       }
     }
-    if (process.env.CLR_OUT) appendFileSync(process.env.CLR_OUT, lines.map((l) => `gorger ${l}
-`).join(''));
-    // Written for the report: the worst reach on any side, and where.
-    const worst = lines.map((l) => Number(l.split(': ')[1]!.split(' ')[0])).reduce((a, b) => Math.max(a, b), 0);
-    process.env.GORGER_CLEARANCE_REPORT = lines.join('\n');
-    expect(worst).toBeGreaterThanOrEqual(0);
+    expect(problems).toEqual([]);
   }, 120_000);
 });

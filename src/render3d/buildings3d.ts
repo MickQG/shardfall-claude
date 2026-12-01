@@ -42,7 +42,7 @@ const shape = (): Shape => new Shape();
  * whose wall is at x = -0.5. How far in from the pad's centre each dock takes in the load: the Aegis receiving trough at
  * the wall, the Vrax feeding maw just short of it.
  */
-export const DOCK_INTAKE: Readonly<Record<string, number>> = { hum_refinery: 0.45, ali_extractor: 0.42 };
+export const DOCK_INTAKE: Readonly<Record<string, number>> = { hum_refinery: 0.45, ali_extractor: 0.47 };
 
 /** Where a refinery's dock stands (R3D-22): the pad tile's centre and the unit vector pointing out of the building. */
 export interface DockFrame {
@@ -351,8 +351,8 @@ function hiveBase(s: Shape, w: number, d: number, seed: number): Shape {
   for (let i = 0; i < plates; i++) {
     const a = (i / plates) * Math.PI * 2 + hash3(seed, i, 1) * 0.2;
     const size = 0.16 + hash3(seed, i, 2) * 0.08;
-    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, 0.93, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6 });
-    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, 0.9, 0.2), rot: [0, -a, -0.5], seg: 4 });
+    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, 0.8, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6 });
+    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, 0.78, 0.2), rot: [0, -a, -0.5], seg: 4 });
   }
   // Root tendrils creeping out over the ground.
   const roots = 6 + Math.round(w + d);
@@ -921,11 +921,11 @@ function aliExtractor(): RigDef {
     body: () => {
       const s = mound(shape(), 3, 2);
       // A hunched digester at the back with feeding tubes into the ground.
-      s.ball(0.6, CHITIN, { at: [-0.6, 0.35, -0.2], scale: [1.4, 0.95, 1], seg: 16 });
-      cap(s, 0.6, 'teamDark', [-0.6, 0.38, -0.2], [1.3, 0.92, 0.85], 0.35, 16);
-      s.ball(0.12, 'team', { at: [-0.6, 0.93, -0.2], scale: [3, 0.4, 1.2], seg: 10 });
-      scutes(s, [-0.6, 0.35, -0.2], [0.84, 0.57, 0.6], 53);
-      for (let i = 0; i < 4; i++) s.cone(0.07, 0.4, BONE, { at: [-1.0 + i * 0.27, 0.95, -0.2], rot: [0, 0, 0.4], seg: 6 });
+      s.ball(0.6, CHITIN, { at: [-0.52, 0.35, -0.2], scale: [1.4, 0.95, 1], seg: 16 });
+      cap(s, 0.6, 'teamDark', [-0.52, 0.38, -0.2], [1.3, 0.92, 0.85], 0.35, 16);
+      s.ball(0.12, 'team', { at: [-0.52, 0.93, -0.2], scale: [3, 0.4, 1.2], seg: 10 });
+      scutes(s, [-0.52, 0.35, -0.2], [0.84, 0.57, 0.6], 53);
+      for (let i = 0; i < 4; i++) s.cone(0.07, 0.4, BONE, { at: [-0.92 + i * 0.27, 0.95, -0.2], rot: [0, 0, 0.4], seg: 6 });
       for (const z of [0.4, -0.65]) s.tube(0.07, 0.8, FLESH, { at: [0.2, 0.15, z], rot: [0, 0.3, -0.25], seg: 8 });
       // Glowing digestive pustules in the front corner (gorgers feed it at the separate maw beside it, R3D-22).
       for (const [x, z, r] of [[0.75, 0.3, 0.16], [1.05, 0.5, 0.12], [0.8, 0.65, 0.1]] as const) {
@@ -935,18 +935,18 @@ function aliExtractor(): RigDef {
       for (let i = 0; i < 3; i++) s.ball(0.05, GREEN, { at: [-0.25 + i * 0.12, 0.62 - i * 0.05, 0.25], seg: 6, glow: true });
       // Fine detail (R3D-34). Ribs, veins, pores and dim spots over the digester; a membrane sail between the bone spines
       // on its back; ribbed collars on the feeding tubes; roots where it meets the ground.
-      const gut = (from: number, to: number): Surf => dome([-0.6, 0.35, -0.2], [0.84, 0.57, 0.6], from, to);
+      const gut = (from: number, to: number): Surf => dome([-0.52, 0.35, -0.2], [0.84, 0.57, 0.6], from, to);
       ribs(s, gut(-0.35, 0.28), 7, 57, 0.02);
       veins(s, gut(-0.2, 0.75), 5, 58);
       pores(s, gut(-0.1, 0.6), 4, 59);
       glints(s, gut(0.0, 0.7), 3, 60);
-      const spine = (i: number, k: number): V3 => along([-1.0 + i * 0.27, 0.95, -0.2], axisOf([0, 0, 0.4]), k);
+      const spine = (i: number, k: number): V3 => along([-0.92 + i * 0.27, 0.95, -0.2], axisOf([0, 0, 0.4]), k);
       for (let i = 0; i < 3; i++) membrane(s, spine(i, -0.2), spine(i + 1, -0.2), spine(i + 1, 0.08), spine(i, 0.08));
       for (const z of [0.4, -0.65]) for (const k of [-0.22, 0.02, 0.24]) s.tube(0.082, 0.03, CHITIN, { at: along([0.2, 0.15, z], [0.926, -0.247, -0.286], k), rot: [0, 0.3, -0.25], seg: 7, shadow: false });
-      footings(s, [-0.6, 0.08, -0.2], 0.76, 0.55, 6, 61, 0.26, 0.04);
+      footings(s, [-0.52, 0.08, -0.2], 0.76, 0.55, 6, 61, 0.26, 0.04);
       return s;
     },
-  }, [], { vents: [[-0.6, 0.95, -0.2]] });
+  }, [], { vents: [[-0.52, 0.95, -0.2]] });
 }
 
 function aliNest(): RigDef {
@@ -1266,20 +1266,23 @@ function humDock(): RigDef {
   }, []);
 }
 
-/** The Vrax dock (R3D-22): a bone-toothed feeding maw over a glowing pool at the wall, fed into the hive by a fleshy gullet. */
+/**
+ * The Vrax dock (R3D-22): a bone-toothed feeding maw over a glowing pool at the wall, fed into the hive by a fleshy gullet.
+ * The bone rim is slim and low and the gullet runs back into the wall, so the nodding gorger's head never pushes into them.
+ */
 function aliDock(): RigDef {
   return def(1, 1, 0.4, {
     body: () => {
       const s = shape();
       s.lathe([[0, 0], [0.48, 0], [0.44, 0.04], [0, 0.05]], BELLY, { seg: 14 });
       const mx = -DOCK_INTAKE.ali_extractor!;
-      s.ring(0.26, 0.07, BONE, { at: [mx, 0.1, 0], seg: 16 });
+      s.ring(0.26, 0.03, BONE, { at: [mx, 0.07, 0], seg: 16 });
       s.cyl(0.21, 0.03, ACID, { at: [mx, 0.08, 0], seg: 16, glow: true });
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         s.cone(0.03, 0.13, BONE, { at: [mx + Math.cos(a) * 0.27, 0.17, Math.sin(a) * 0.27], rot: [Math.sin(a) * -0.6, 0, Math.cos(a) * 0.6], seg: 4 });
       }
-      s.tube(0.08, 0.5, FLESH, { at: [mx - 0.1, 0.25, 0], rot: [0, 0, 1.0], seg: 8 });
+      s.tube(0.08, 0.4, FLESH, { at: [mx - 0.34, 0.2, 0], rot: [0, 0, 1.0], seg: 8 });
       for (let i = 0; i < 3; i++) s.ball(0.04, GREEN, { at: [0.15 + i * 0.1, 0.06, -0.3 + i * 0.3], seg: 6, glow: true });
       return s;
     },
