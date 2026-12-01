@@ -45,7 +45,7 @@ const speed = (kind: string): number => unitDef(kind).speed;
 /** A unit's longest gun (tiles). */
 export const reachOf = range;
 /** A true kiter (AI-45) kited at KITE_SUSTAIN or more of the AI's decisions within KITE_WINDOW ticks, by its own move. */
-export const KITE_SUSTAIN = 2;
+export const KITE_SUSTAIN = 5;
 
 /**
  * Whether an enemy unit stands beyond the reach of every one of the AI's units (fixed point; one of unknown kind reaches
