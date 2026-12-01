@@ -11,7 +11,7 @@ Some rules stay as they are:
 
 The numbers below are a first draft. CI tunes them on the Balance workflow (GitHub runners), and the measured figures are written back here.
 
-Terms used below (see GLOSSARY.md): Staging point, Wave, Standing army, Strike group (the code's old "hit squad"), Harasser, Army ball, Concave, Retreat, Fighting retreat, Regroup.
+Terms used below (see GLOSSARY.md): Staging point, Wave, Standing army, Strike group (the code's old "hit squad"), Harasser, Proven harasser, Army ball, Concave, Retreat, Fighting retreat, Regroup.
 
 ## Judging strength
 
@@ -47,10 +47,25 @@ Terms used below (see GLOSSARY.md): Staging point, Wave, Standing army, Strike g
   Anything else is a real fight, judged by AI-36.
 - **AI-40**: Under harassment the AI never sends single units chasing.
   - **Chasing**: it chases only when its units that can **catch or reach** the harassers (as fast as the harassers' fastest, or with at least their longest range) have at least 1.5× the harassers' power. Only those units chase.
-  - **Otherwise, if it is a standing army or a gathering army**: it tightens into its army ball or concave and advances **as one body** toward the harassers. It goes no further than 8 tiles from where it stood (`HARASS_LEASH`).
+  - **Otherwise, if it is a standing army or a gathering army**: it tightens into its army ball or concave and advances **as one body** toward the harassers. It goes no further than 8 tiles from where it stood (`HARASS_LEASH`). Against proven harassers near its defences it takes cover instead (AI-45).
   - **Otherwise, if it is a wave**: it keeps advancing toward its target as one body.
   - **Falling back**: if the harassers are not pushed off within 10 seconds and the army is still losing value, it falls back out of their range onto friendly strength (AI-37).
   - This replaces AI-30's Brute-only rule; its `noChase` rule is retired in favour of this one.
+
+## Harassment discipline (issue #210)
+
+The first version of this discipline was taken out of milestone 33 because it tilted equal-AI games toward Vrax (issue #210). These two rules bring back the part that the HAR-9 and HAR-10 pass marks need, each scoped to the situation it fixes. Both stay switchable for measurement (`rules.harassCover`, `rules.sightRatio`). Left out, because the benches do not need them and each cost Aegis games: the constant gather at the staging point, a leash on single chasers, and judging a kiting unit by its effective speed.
+
+- **AI-45**: **Cover from proven harassers.** Out-ranging alone does not prove harassment: Aegis's main units out-range Vrax's melee units in every fight. A harasser (AI-39) is a **proven harasser** when all of these hold:
+  - it is a small group: at most 6 armed units within 12 tiles of the army;
+  - the units that make up most of its power fire on the move (Glare Skimmers), or at least half of them **kite on purpose**. A unit kites on purpose when, at 5 or more of the AI's decisions in the last 3 seconds, its own move took it farther from the AI's units while it was firing, from beyond the reach of every one of them. The AI's own units backing off do not count, and nor does a unit moving away while still within their reach.
+
+  Against proven harassers:
+  - **It can catch them** (AI-40's chasing test): a standing group chases as AI-40 says. The base defence (AI-7) goes for them with all its units, but no farther than `HARASS_LEASH` tiles from where its army belongs.
+  - **It cannot catch them**: the standing army, a group of it answering an attack (AI-34) or the base defence runs at full speed to a spot behind its nearest defence building and holds there in its concave. The spot is far enough behind that a harasser firing at the army from its full reach stands inside the defence's reach (at least 2 tiles behind it). With no defence, or no such spot that is not nearer the harassers than the army, it answers as it would without this rule.
+  - **While under cover** its army gathers at that spot instead of the staging point. Once no armed enemy has come within 20 tiles of it for 10 seconds, the cover ends, and for 20 seconds the units sent there are called back to the staging point.
+  - It comes after the overwhelm test (AI-36): an overwhelmed group still retreats.
+- **AI-46**: **Turning on sight.** A main wave on the move turns back before contact (AI-36, AI-37) when the armed enemy units it sees within 14 tiles of its centre are worth at least 1.5× its power (with its own defences there), and none of them is firing yet. Raids and strike groups (AI-27, AI-31) carry on as before: when they turned on sight too, every turn in equal-AI games was a Vrax raid or strike group getting away, and it cost Aegis games.
 
 ## Army ball and concave
 
@@ -128,13 +143,22 @@ Terms used below (see GLOSSARY.md): Staging point, Wave, Standing army, Strike g
   - Glare Skimmers firing from range 9 at an Aegis army;
   - Bulwark Tanks kiting a Vrax army, using HAR-7's `kiteOrders`.
 
+  The AI has what a Hard AI has by then: a power plant and two defences (Pulse Turrets or Spine Spires) a few tiles in front of its headquarters, toward the harassers. A unit out scouting is not counted as part of the army.
+
   It reports value traded and the farthest any AI unit strayed from its army's centre.
-  - **Pass mark**: the AI loses less value than before this milestone in both variants, and no AI unit strays more than `HARASS_LEASH` + 4 tiles from its army's centre.
-  - **Not met in this milestone**: the harassment discipline that met it (falling back under its defences from harassers it cannot catch, gathering at the staging point, a leash, effective speed of kiters) tilted equal-AI games heavily toward Vrax and was taken out; it continues in issue #210. Measured on seeds 1 to 3 as this milestone ships: Skimmers 4,100 lost of 4,100; kiting Bulwarks 3,850 of 3,850. The pass marks stay as skipped tests.
+  - **Pass mark**: the AI loses less value than before this milestone in both variants, and no AI unit strays more than `HARASS_LEASH` + 4 tiles from its army's centre, on seeds 1 to 3.
+  - **Measured** (issue #210, with AI-45): Skimmers: the AI loses 1,400, 1,050 and 1,050 of 4,100 on seeds 1 to 3 and kills all four Skimmers under its turrets; its farthest unit strays 10.4, 9.0 and 9.0 tiles. Kiting Bulwarks: it loses 2,280 of 3,850 on each seed and kills all four; farthest stray 8.3 tiles. Without the discipline (as milestone 33 shipped, the same bench): it loses everything in both variants, 4,100 and 3,850, and kills no Skimmer.
 - **HAR-10**: **Overwhelm scenario**: an AI wave meets an enemy army of twice its power that has taken the middle ground and holds it. The army fights whatever comes within its reach but does not march on the AI's base, so the scenario judges the wave's decision to retreat, not whether a base can survive an army twice its wave's size.
   - **Pass mark**: after 60 s the wave has retreated and keeps at least 40% of its value.
-  - **Not met in this milestone**: a wave that turned back on sight of the army ahead kept 76%, but that rule was taken out with the harassment discipline (HAR-9, issue #210). As this milestone ships the wave retreats only once in contact and keeps none, as before. The pass mark stays as a skipped test.
+  - **Measured** (issue #210, with AI-46): the wave turns on sight of the army and keeps 76%. Without it (as milestone 33 shipped) the wave retreats only once in contact and keeps none.
 - **HAR-11**: **No regression** on the Balance workflow. The pass marks of AI-25 (steamroll), AI-32 (tank spam), ROS-4 (faction balance) and AI-15/AI-19 (personalities) still hold on the new Crossroads (AI-25 and AI-32 as amended by this milestone).
+  - **Measured with the harassment discipline** (issue #210, AI-45 and AI-46; Balance workflow, commit a5d9c7b):
+    - faction balance (ROS-4): on 48 games (seeds 1 to 8) Aegis 19, Vrax 27, 2 undecided (run 46717791064); on seeds 9 to 16, Aegis 18, Vrax 28, 2 undecided (46717021697, the same rules before the switches were taken out). Without the discipline on the same 96 games: Aegis 20, Vrax 26, 2 undecided (46708927263) and Aegis 18, Vrax 29, 1 undecided (46711589086). CI's 12 games (seeds 1 and 2): Aegis 7, Vrax 5, as without it;
+    - personalities (AI-15): Doomsday 3, Balanced 5 of 8, strikes in 5 games, tech share 0.674 against 0.632 (46717807899); artillery share (AI-19) 0.153, 0.093, 0.194, unchanged (46717815488);
+    - steamroll (AI-25): Raider 14, Balanced 13, Doomsday 3 of 32 each (46717798011);
+    - tank spam (AI-32): without Menders Raider 6, Balanced 8, Doomsday 5; with them 13, 13 and 4, of 16 each, unchanged (46717823060);
+    - in the 48 games on seeds 1 to 8 Aegis took cover from Skimmers 15 times and chased them 13 times, Vrax took cover 4 times; no main wave turned on sight.
+  - **What did not work** (issue #210; Balance workflow, 96 games on seeds 1 to 16 unless said): cover against any harasser seen kiting twice in 3 s, with or without the other two rules, Aegis 30 to 32 against 38 without; most of it was Vrax taking cover from Aegis tanks that fire on the move as they reposition. Only the units that can catch a proven harasser defending the base, the rest idle: Aegis 13, Vrax 34 on 48. Turning on sight for raids and strike groups as well: Aegis 35 alone, every turn a Vrax raid or strike group getting away.
   - **Measured as this milestone ships** (Balance workflow; commit f2c90be, and 6fe51ec for personalities, steamroll and tank spam after Doomsday's growth change):
     - faction balance (ROS-4): Aegis 7, Vrax 5 of 12 (run 45070996558); on 48 games (seeds 1 to 8) Aegis 20, Vrax 26, 2 undecided (45070998950);
     - personalities (AI-15): Doomsday 3, Balanced 5 of 8, strikes in 4 games, tech share 0.674 against 0.632 (45072699171); artillery share (AI-19) 0.153, 0.093, 0.194 (45071007938);
