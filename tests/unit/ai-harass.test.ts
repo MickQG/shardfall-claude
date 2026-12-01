@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '../../src/ai/ai';
-import { catchers, CHASE_RATIO, HARASS_LEASH, HARASS_PATIENCE, HARASS_R, harassAnswer, isHarasser, KITE_WINDOW, KiteWatch, leashed, mainUnits, type Seen } from '../../src/ai/harass';
+import { catchers, CHASE_RATIO, HARASS_LEASH, HARASS_PATIENCE, HARASS_R, harassAnswer, isHarasser, KITE_SUSTAIN, KITE_WINDOW, KiteWatch, leashed, mainUnits, provenHarasser, type Seen } from '../../src/ai/harass';
 import { unitDef } from '../../src/data/defs';
 import { FP, type Command } from '../../src/sim';
 import { ai, base, LONG, many, run, tile, type Foe } from './aiWaveBench';
@@ -46,6 +46,42 @@ describe('harassers (AI-39)', () => {
     const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];
     expect(isHarasser(tanks, vrax, (id) => id === 1)).toBe(true);
     expect(isHarasser(tanks, vrax, () => false)).toBe(false);
+  });
+});
+
+describe('proven harassers (AI-45)', () => {
+  it('AI-45: a unit kites on purpose when, at five decisions within 3 s, its own move took it away from the AI units while firing from beyond all their reach', () => {
+    expect(KITE_SUSTAIN).toBe(5);
+    const watch = new KiteWatch();
+    // Brutes (reach 1.9) at 10,10; a Bulwark firing as it backs off a tile a decision from 15 tiles along x.
+    const brutes = [{ x: 10 * FP, y: 10 * FP, kind: 'ali_brute' }];
+    for (let k = 0; k <= 4; k++) watch.see(100 + 8 * k, [seen(1, 'hum_tank', 15 + k, 10, 77)], brutes);
+    // Four times is not on purpose yet: a tank firing on the move while it repositions does that.
+    expect(watch.kiting(1, 132)).toBe(false);
+    watch.see(140, [seen(1, 'hum_tank', 20, 10, 77)], brutes);
+    expect(watch.kiting(1, 140)).toBe(true);
+    expect(watch.kiting(1, 140 + KITE_WINDOW)).toBe(false);
+    // The AI's units backing off is no kiting: the Bulwark stands still while the Brutes draw back.
+    const w2 = new KiteWatch();
+    for (let k = 0; k <= 5; k++) w2.see(100 + 8 * k, [seen(1, 'hum_tank', 15, 10, 77)], [{ x: (10 - k) * FP, y: 10 * FP, kind: 'ali_brute' }]);
+    expect(w2.kiting(1, 140)).toBe(false);
+    // Moving away while within an AI unit's reach (rifle squads, reach 5) is no kiting either: it is being hit.
+    const w3 = new KiteWatch();
+    const rifles = [{ x: 10 * FP, y: 10 * FP, kind: 'hum_rifleman' }];
+    for (let k = 0; k <= 5; k++) w3.see(100 + 8 * k, [seen(1, 'ali_brute', 12 + 0.5 * k, 10, 77)], rifles);
+    expect(w3.kiting(1, 140)).toBe(false);
+  });
+
+  it('AI-45: a group is a proven harasser when the units making up most of its power fire on the move, or at least half of them kite on purpose; out-ranging alone is not enough', () => {
+    const skimmers = [seen(1, 'ali_skimmer', 10, 10), seen(2, 'ali_skimmer', 11, 10)];
+    expect(provenHarasser(skimmers, () => false)).toBe(true);
+    const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];
+    // Bulwarks out-range Brutes, but standing their ground they are no proven harassers.
+    expect(isHarasser(tanks, own('ali_brute', 4), () => false)).toBe(true);
+    expect(provenHarasser(tanks, () => false)).toBe(false);
+    expect(provenHarasser(tanks, (id) => id === 1)).toBe(true);
+    expect(provenHarasser([], () => true)).toBe(false);
+    expect(DEFAULT_RULES.harassCover).toBe(true);
   });
 });
 

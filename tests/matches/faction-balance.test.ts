@@ -31,7 +31,13 @@ describe('faction balance in full matches', () => {
       if (side) wins[side]++;
     });
     const decided = wins.human + wins.alien;
-    await printTally([`ROS-4: Aegis ${wins.human} - Vrax ${wins.alien}, ${results.length - decided} undecided of ${results.length} (FACTION_SEEDS=${env('FACTION_SEEDS') || '-'} MATCH_SHARD=${env('MATCH_SHARD') || '-'})`]);
+    // Per game (HAR-8): the winner, and each side's answers to harassers (AI-40, AI-45) and turns on sight (AI-46).
+    const detail = results.map((r, i) => {
+      const g = games[i]!;
+      const side = (p: 0 | 1): string => { const a = r.ai[p]; return `${g.factions[p] === 'human' ? 'Aegis' : 'Vrax'} hold ${a.harassResponses.hold} fallBack ${a.harassResponses.fallBack} chase ${a.harassResponses.chase} push ${a.harassResponses.push} sight ${a.sightTurns} cover ${a.cover.chase}/${a.cover.run}/${a.cover.hold}`; };
+      return `  ${g.map} seed ${g.seed}: ${r.winner === null ? 'undecided' : g.factions[r.winner] === 'human' ? 'Aegis won' : 'Vrax won'} at ${(r.ticks / 1200).toFixed(1)} min; ${side(0)}; ${side(1)}`;
+    });
+    await printTally([`ROS-4: Aegis ${wins.human} - Vrax ${wins.alien}, ${results.length - decided} undecided of ${results.length} (FACTION_SEEDS=${env('FACTION_SEEDS') || '-'} MATCH_SHARD=${env('MATCH_SHARD') || '-'})`, ...detail]);
     if (env('MATCH_SHARD')) return;
     expect(decided).toBeGreaterThanOrEqual(8);
     expect(Math.max(wins.human, wins.alien)).toBeLessThanOrEqual(decided * 0.75);

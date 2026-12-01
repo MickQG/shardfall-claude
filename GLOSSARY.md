@@ -39,6 +39,7 @@
 - **Wave** – an AI army sent out together from the staging point to attack. _Avoid_: push, attack group.
 - **Standing army** – an AI's combat units that are not in a wave, a raid or scouting: the units holding at home.
 - **Harasser** – an enemy force that hits units and pulls away faster than those units can catch it, such as Glare Skimmers, or Bulwark Tanks backing off as they fire. _Avoid_: raider, kiter.
+- **Proven harasser** – a small harasser whose main units fire on the move, or have been seen backing off while firing again and again from beyond the reach of the AI's units; only against one does the AI take cover behind its defences (spec 033, AI-45).
 - **Army ball** – an army kept close around its centre so it fights as one body and no unit strays out alone. _Avoid_: blob, clump, deathball.
 - **Strike group** – a small AI group of fast combat units sent to raid apart from the main army. _Avoid_: hit squad (a squad is an infantry squad).
 - **Retreat** – an AI pulling an army back toward friendly strength because the enemy facing it is too strong.
