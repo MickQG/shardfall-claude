@@ -704,14 +704,11 @@ export interface AiRules {
   harassCover: boolean;
   /** (AI-45) A group whose main units fire on the move is a true kiter without being seen to kite. */
   kiterFM: boolean;
-  /** (AI-45) Against true kiters its units can catch, only those chase, from the base defence too. */
-  coverChase: boolean;
   /** (AI-45) A true kiter group has at most this many units; 0: any number. */
   kiterMax: number;
   /** (AI-45) A true kiter group is worth at most this share of the enemy army seen in the last KITER_SEEN ticks; 0: any. */
   kiterShare: number;
-  /** Measurement only: 0 both factions take cover, 1 Aegis only, 2 Vrax only. */
-  coverSide: number;
+
   /** (AI-48) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
@@ -759,10 +756,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   formation: true,
   harassCover: true,
   kiterFM: true,
-  coverChase: true,
   kiterMax: KITER_MAX,
   kiterShare: 0,
-  coverSide: 0,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -1371,7 +1366,6 @@ export class AI {
   /** Whether an enemy group is a harasser of these units (AI-39) and a true kiter (AI-45). */
   private kitersOf(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
     if (this.rules.kiterMax > 0 && group.length > this.rules.kiterMax) return false;
-    if (this.rules.coverSide !== 0 && (this.rules.coverSide === 1) !== (this.faction === 'human')) return false;
     if (this.rules.kiterShare > 0 && this.armyPower(group) > this.rules.kiterShare * this.seenArmy(c, KITER_SEEN)) return false;
     return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick), this.rules.kiterFM);
   }
@@ -1444,27 +1438,6 @@ export class AI {
     const g = this.middle(group);
     const a = this.middle(attackers);
     const mine = this.armyPower(group);
-    if (this.rules.harass && this.rules.harassCover) {
-      // True kiters it cannot catch (AI-45): onto its defences at once, so they must come into the defences' reach to keep shooting.
-      const near = this.armedNear(c, g.x, g.y, HARASS_R);
-      if (this.kitersOf(c, near, group)) {
-        const foe = this.middle(near);
-        const h = harassAnswer(group, near);
-        if (h.mode === 'chase' && this.rules.coverChase) {
-          this.stats.cover.chase++;
-          return { mode: 'chase', chasers: h.chasers, to: leashed(home, foe, HARASS_LEASH), foe };
-        }
-        const spot = h.mode === 'chase' ? null : this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
-        if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
-          this.stats.cover.hold++;
-          return { mode: 'hold', to: spot, foe };
-        }
-        if (spot) {
-          this.stats.cover.run++;
-          return { mode: 'retreat', to: { at: spot, kind: 'defence' }, run: true };
-        }
-      }
-    }
     if (this.rules.overwhelm) {
       const enemy = freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, g.x, g.y, OVERWHELM_R);
       if (isOverwhelmed(mine, defencePower(c.buildings, g.x, g.y, OVERWHELM_R), enemy)) {
@@ -1476,6 +1449,23 @@ export class AI {
       if (theirs > mine && canOutrun(group, attackers)) {
         const to = this.refuge(c, group, a, theirs, rest);
         if (to) return { mode: 'retreat', to: { at: to, kind: 'base' } };
+      }
+    }
+    if (this.rules.harass && this.rules.harassCover) {
+      // True kiters it cannot catch (AI-45): onto its defences at once, so they must come into the defences' reach to keep
+      // shooting. Those it can catch it chases as below (AI-40).
+      const near = this.armedNear(c, g.x, g.y, HARASS_R);
+      if (this.kitersOf(c, near, group) && harassAnswer(group, near).mode === 'push') {
+        const foe = this.middle(near);
+        const spot = this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
+        if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
+          this.stats.cover.hold++;
+          return { mode: 'hold', to: spot, foe };
+        }
+        if (spot) {
+          this.stats.cover.run++;
+          return { mode: 'retreat', to: { at: spot, kind: 'defence' }, run: true };
+        }
       }
     }
     if (this.rules.harass) {
@@ -2342,18 +2332,27 @@ export class AI {
     this.stats.defends++;
     const t = { x: cx / FP, y: cy / FP };
     const m = this.middle(units);
-    if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.kitersOf(c, threats, units)) {
-      // True kiters it cannot catch (AI-45): it holds under its defences' cover.
-      const answer = harassAnswer(units, threats);
-      if (answer.mode === 'chase' && this.rules.coverChase) {
-        // Only the units that can catch them go, no farther than HARASS_LEASH tiles (AI-40).
-        const to = leashed(this.anchor(c), t, HARASS_LEASH);
-        this.stats.harassResponses.chase++;
-        this.stats.cover.chase++;
-        out.push({ type: 'attackmove', player: this.player, units: answer.chasers.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
+    if (this.doctrine.retreats && this.rules.overwhelm) {
+      // Overwhelmed at home (AI-36): it falls back to friendly strength (AI-37), and holds there in its concave.
+      const enemy = freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, t.x, t.y, OVERWHELM_R);
+      if (isOverwhelmed(this.armyPower(units), defencePower(c.buildings, t.x, t.y, OVERWHELM_R), enemy)) {
+        const to = this.fallbackFor(c, units, t, true) as { at: { x: number; y: number }; kind: FallbackKind };
+        if (dist(m.x, m.y, to.at.x, to.at.y) > RETREAT_ARRIVED + 1) this.startRetreat(c, units, to, out);
+        else this.formUp(c, units, m, t, 'move', 40);
         return;
       }
-      const spot = answer.mode === 'chase' ? null : this.coverSpot(c, m, t, Math.max(...threats.map((f) => reachOf(f.kind))));
+    }
+    if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.kitersOf(c, threats, units)) {
+      const to = leashed(this.anchor(c), t, HARASS_LEASH);
+      if (harassAnswer(units, threats).mode === 'chase') {
+        // True kiters it can catch (AI-45): the whole defence goes for them, no farther than HARASS_LEASH tiles from where its army belongs.
+        this.stats.harassResponses.chase++;
+        this.stats.cover.chase++;
+        out.push({ type: 'attackmove', player: this.player, units: units.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
+        return;
+      }
+      // True kiters it cannot catch (AI-45): it falls back behind its nearest defence and holds there in its concave.
+      const spot = this.coverSpot(c, m, t, Math.max(...threats.map((f) => reachOf(f.kind))));
       if (spot) {
         this.takeCover(c, spot);
         if (dist(m.x, m.y, spot.x, spot.y) > COVER_R) {
@@ -2365,16 +2364,6 @@ export class AI {
           this.stats.cover.hold++;
           if (!this.formUp(c, units, spot, t, 'move', 40)) out.push({ type: 'move', player: this.player, units: units.map((u) => u.id), x: Math.floor(spot.x) * FP + FP / 2, y: Math.floor(spot.y) * FP + FP / 2 });
         }
-        return;
-      }
-    }
-    if (this.doctrine.retreats && this.rules.overwhelm) {
-      // Overwhelmed at home (AI-36): it falls back to friendly strength (AI-37), and holds there in its concave.
-      const enemy = freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, t.x, t.y, OVERWHELM_R);
-      if (isOverwhelmed(this.armyPower(units), defencePower(c.buildings, t.x, t.y, OVERWHELM_R), enemy)) {
-        const to = this.fallbackFor(c, units, t, true) as { at: { x: number; y: number }; kind: FallbackKind };
-        if (dist(m.x, m.y, to.at.x, to.at.y) > RETREAT_ARRIVED + 1) this.startRetreat(c, units, to, out);
-        else this.formUp(c, units, m, t, 'move', 40);
         return;
       }
     }
