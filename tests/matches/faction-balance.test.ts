@@ -31,7 +31,7 @@ describe('faction balance in full matches', () => {
       if (side) wins[side]++;
     });
     const decided = wins.human + wins.alien;
-    // Per game (HAR-8): the winner, and each side's answers to harassers (AI-40, AI-45) and turns on sight (AI-48).
+    // Per game (HAR-8): the winner, and each side's answers to harassers (AI-40, AI-45) and turns on sight (AI-46).
     const detail = results.map((r, i) => {
       const g = games[i]!;
       const side = (p: 0 | 1): string => { const a = r.ai[p]; return `${g.factions[p] === 'human' ? 'Aegis' : 'Vrax'} hold ${a.harassResponses.hold} fallBack ${a.harassResponses.fallBack} chase ${a.harassResponses.chase} push ${a.harassResponses.push} sight ${a.sightTurns} cover ${a.cover.chase}/${a.cover.run}/${a.cover.hold}`; };

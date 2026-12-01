@@ -475,7 +475,7 @@ export const COVER_WATCH = 20;
 export const COVER_CLEAR = 20 * 10;
 export const COVER_RECALL = 20 * 20;
 /**
- * A wave or strike group on the move turns on sight (AI-48) of armed enemy units it sees within WAVE_SIGHT_R tiles worth
+ * A wave or strike group on the move turns on sight (AI-46) of armed enemy units it sees within WAVE_SIGHT_R tiles worth
  * SIGHT_RATIO (rules.sightRatio) times its power with its defences there, while none of them is firing yet.
  */
 export const WAVE_SIGHT_R = 14;
@@ -625,7 +625,7 @@ export interface AiStats {
   fightingRetreats: number;
   /** Answers to harassers (AI-40): chasing with the units that can catch them, pushing as one body, falling back. */
   harassResponses: { chase: number; push: number; fallBack: number; hold: number };
-  /** Waves and strike groups that turned on sight of an enemy army (AI-48). */
+  /** Waves and strike groups that turned on sight of an enemy army (AI-46). */
   sightTurns: number;
   /** Answers to true kiters (AI-45): chasing with the units that can catch them, running onto cover, holding there. */
   cover: { chase: number; run: number; hold: number };
@@ -708,8 +708,10 @@ export interface AiRules {
   kiterMax: number;
   /** (AI-45) A true kiter group is worth at most this share of the enemy army seen in the last KITER_SEEN ticks; 0: any. */
   kiterShare: number;
+  /** (AI-45) While under cover its army gathers there, and is called back to the staging point once it is over. */
+  coverGather: boolean;
 
-  /** (AI-48) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
+  /** (AI-46) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
   ballRaid: boolean;
@@ -758,6 +760,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   kiterFM: true,
   kiterMax: KITER_MAX,
   kiterShare: 0,
+  coverGather: true,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -2575,7 +2578,8 @@ export class AI {
   private attackLogic(c: Ctx, out: Command[]): void {
     // A beaten wave's army regroups at its fallback point until the next wave sets out (AI-38).
     // Under cover from true kiters, its army gathers there (AI-45).
-    const stage = (this.rules.harass && this.rules.harassCover ? this.coverAt(c) : null) ?? this.regroupAt ?? (this.staging as { tx: number; ty: number });
+    const covered = this.rules.harass && this.rules.harassCover ? this.coverAt(c) : null;
+    const stage = (this.rules.coverGather ? covered : null) ?? this.regroupAt ?? (this.staging as { tx: number; ty: number });
     const army = c.army;
     // The steamroll opponent keeps its own attack rule and never retreats (HAR-5).
     const ordinary = this.doctrine.retreats;
@@ -2955,7 +2959,7 @@ export class AI {
     const local = fresh ? freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, cx, cy, OVERWHELM_R) : this.enemyPowerNear(c, Math.floor(cx), Math.floor(cy), LOCAL_R);
     let swamped = fresh ? isOverwhelmed(p, defencePower(c.buildings, cx, cy, OVERWHELM_R), local) : local >= 1.5 * p;
     // On sight of an enemy army rules.sightRatio times its power within WAVE_SIGHT_R tiles, it turns before contact, while
-    // that army is not firing yet (AI-48).
+    // that army is not firing yet (AI-46).
     // A strike group sent past the enemy armour to its economy (AI-31) goes on regardless.
     if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && !g.ball && body.length > 0) {
       const ahead = this.armedNear(c, cx, cy, WAVE_SIGHT_R);
