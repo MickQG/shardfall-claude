@@ -481,6 +481,7 @@ export const COVER_RECALL = 20 * 20;
 export const WAVE_SIGHT_R = 14;
 /** A true kiter group (AI-45) has at most KITER_MAX units (rules.kiterMax): harassment comes in small groups. */
 export const KITER_MAX = 6;
+export const KITER_SEEN = 20 * 120;
 export const SIGHT_RATIO = 1.5;
 /**
  * The enemy's armour is away from its base (AI-31) when the middle, by cost, of the heavy armed enemy units it has seen in
@@ -707,6 +708,10 @@ export interface AiRules {
   coverChase: boolean;
   /** (AI-45) A true kiter group has at most this many units; 0: any number. */
   kiterMax: number;
+  /** (AI-45) A true kiter group is worth at most this share of the enemy army seen in the last KITER_SEEN ticks; 0: any. */
+  kiterShare: number;
+  /** Measurement only: 0 both factions take cover, 1 Aegis only, 2 Vrax only. */
+  coverSide: number;
   /** (AI-48) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
@@ -756,6 +761,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   kiterFM: true,
   coverChase: true,
   kiterMax: KITER_MAX,
+  kiterShare: 0,
+  coverSide: 0,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -1364,6 +1371,8 @@ export class AI {
   /** Whether an enemy group is a harasser of these units (AI-39) and a true kiter (AI-45). */
   private kitersOf(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
     if (this.rules.kiterMax > 0 && group.length > this.rules.kiterMax) return false;
+    if (this.rules.coverSide !== 0 && (this.rules.coverSide === 1) !== (this.faction === 'human')) return false;
+    if (this.rules.kiterShare > 0 && this.armyPower(group) > this.rules.kiterShare * this.seenArmy(c, KITER_SEEN)) return false;
     return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick), this.rules.kiterFM);
   }
 
