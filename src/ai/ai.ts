@@ -708,6 +708,8 @@ export interface AiRules {
   kiterMax: number;
   /** (AI-45) A true kiter group is worth at most this share of the enemy army seen in the last KITER_SEEN ticks; 0: any. */
   kiterShare: number;
+  /** (AI-46) Only main waves turn on sight, not raids or strike groups. */
+  sightMainOnly: boolean;
   /** (AI-45) While under cover its army gathers there, and is called back to the staging point once it is over. */
   coverGather: boolean;
 
@@ -760,6 +762,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   kiterFM: true,
   kiterMax: KITER_MAX,
   kiterShare: 0,
+  sightMainOnly: true,
   coverGather: true,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
@@ -2961,7 +2964,7 @@ export class AI {
     // On sight of an enemy army rules.sightRatio times its power within WAVE_SIGHT_R tiles, it turns before contact, while
     // that army is not firing yet (AI-46).
     // A strike group sent past the enemy armour to its economy (AI-31) goes on regardless.
-    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && !g.ball && body.length > 0) {
+    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && !g.ball && (g.kind === 'wave' || !this.rules.sightMainOnly) && body.length > 0) {
       const ahead = this.armedNear(c, cx, cy, WAVE_SIGHT_R);
       if (ahead.length > 0 && ahead.every((f) => f.target < 0) && this.armyPower(ahead) >= this.rules.sightRatio * (p + defencePower(c.buildings, cx, cy, OVERWHELM_R))) {
         swamped = true;
