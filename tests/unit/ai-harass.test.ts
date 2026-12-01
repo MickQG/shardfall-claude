@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '../../src/ai/ai';
-import { catchers, CHASE_RATIO, HARASS_LEASH, HARASS_PATIENCE, HARASS_R, harassAnswer, isHarasser, KITE_SUSTAIN, KITE_WINDOW, KiteWatch, leashed, mainUnits, trueKiter, type Seen } from '../../src/ai/harass';
+import { catchers, CHASE_RATIO, HARASS_LEASH, HARASS_PATIENCE, HARASS_R, harassAnswer, isHarasser, KITE_SUSTAIN, KITE_WINDOW, KiteWatch, leashed, mainUnits, provenHarasser, type Seen } from '../../src/ai/harass';
 import { unitDef } from '../../src/data/defs';
 import { FP, type Command } from '../../src/sim';
 import { ai, base, LONG, many, run, tile, type Foe } from './aiWaveBench';
@@ -49,7 +49,7 @@ describe('harassers (AI-39)', () => {
   });
 });
 
-describe('true kiters (AI-45)', () => {
+describe('proven harassers (AI-45)', () => {
   it('AI-45: a unit kites on purpose when, at five decisions within 3 s, its own move took it away from the AI units while firing from beyond all their reach', () => {
     expect(KITE_SUSTAIN).toBe(5);
     const watch = new KiteWatch();
@@ -72,17 +72,15 @@ describe('true kiters (AI-45)', () => {
     expect(w3.kiting(1, 140)).toBe(false);
   });
 
-  it('AI-45: a group is a true kiter when the units making up most of its power fire on the move, or at least half of them kite on purpose; out-ranging alone is not enough', () => {
+  it('AI-45: a group is a proven harasser when the units making up most of its power fire on the move, or at least half of them kite on purpose; out-ranging alone is not enough', () => {
     const skimmers = [seen(1, 'ali_skimmer', 10, 10), seen(2, 'ali_skimmer', 11, 10)];
-    expect(trueKiter(skimmers, () => false)).toBe(true);
-    // Without that shortcut (rules.kiterFM off), Skimmers count only once seen kiting.
-    expect(trueKiter(skimmers, () => false, false)).toBe(false);
+    expect(provenHarasser(skimmers, () => false)).toBe(true);
     const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];
-    // Bulwarks out-range Brutes, but standing their ground they are no true kiters.
+    // Bulwarks out-range Brutes, but standing their ground they are no proven harassers.
     expect(isHarasser(tanks, own('ali_brute', 4), () => false)).toBe(true);
-    expect(trueKiter(tanks, () => false)).toBe(false);
-    expect(trueKiter(tanks, (id) => id === 1)).toBe(true);
-    expect(trueKiter([], () => true)).toBe(false);
+    expect(provenHarasser(tanks, () => false)).toBe(false);
+    expect(provenHarasser(tanks, (id) => id === 1)).toBe(true);
+    expect(provenHarasser([], () => true)).toBe(false);
     expect(DEFAULT_RULES.harassCover).toBe(true);
   });
 });

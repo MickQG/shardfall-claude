@@ -18,8 +18,8 @@ import { AEGIS_ARMY, kiteBench, overwhelmBench, STRAGGLE, VRAX_ARMY, WAVE_ARMY, 
  *   overwhelm (Aegis wave of 14 units, 3400 credits, vs 22 Vrax units at 7380 holding the middle)
  *     the wave meets the army, retreats once in contact and is wiped out: survival 0, aiLost 3400.
  *
- * With it (seeds 1 / 2 / 3): skimmer aiLost 1850 / 1050 / 1050, all four Skimmers killed under the turrets (AI-45), maxStray
- * 9.1 / 9.6 / 9.6; bulwark aiLost 620 on each seed, all four Bulwarks killed, maxStray 10.7; overwhelm: the wave turns on
+ * With it (seeds 1 / 2 / 3): skimmer aiLost 1400 / 1050 / 1050, all four Skimmers killed under the turrets (AI-45), maxStray
+ * 10.4 / 9.0 / 9.0; bulwark aiLost 2280 on each seed, all four Bulwarks killed, maxStray 8.3; overwhelm: the wave turns on
  * sight of the army (AI-46) and keeps 76%.
  */
 

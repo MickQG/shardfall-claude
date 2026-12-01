@@ -3,7 +3,7 @@ import { BUILD_RANGE, canPlace, EXPLORED, FP, QUEUE_MAX, Rng, VISIBLE, type Buil
 import { CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
 import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, middleOf, slotMoves, type FormUnit } from './formation';
-import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, trueKiter } from './harass';
+import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
 import { isTank, MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted } from './menders';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isOverwhelmed, OVERWHELM_R } from './strength';
@@ -463,7 +463,7 @@ export const CONCAVE_STANDOFF = 4;
 /** Menders within this many tiles of a retreating group go back with it (AI-29). */
 export const MENDER_WITH_GROUP = 12;
 /**
- * Cover from true kiters (AI-45): a defence's cover spot lies behind it, away from the kiters, by their extra reach over
+ * Cover from proven harassers (AI-45): a defence's cover spot lies behind it, away from the harassers, by their extra reach over
  * the defence plus HARASS_BEHIND tiles (at least DEFENCE_BEHIND); a group within COVER_R tiles of it is under cover and
  * holds there. The cover holds until no armed enemy has been within COVER_WATCH tiles of it for COVER_CLEAR ticks; then,
  * for COVER_RECALL ticks, the units sent there are called back to the staging point.
@@ -474,14 +474,13 @@ export const COVER_R = 3;
 export const COVER_WATCH = 20;
 export const COVER_CLEAR = 20 * 10;
 export const COVER_RECALL = 20 * 20;
+/** A proven harasser group (AI-45) has at most HARASSERS_MAX units: harassment comes in small groups. */
+export const HARASSERS_MAX = 6;
 /**
- * A wave or strike group on the move turns on sight (AI-46) of armed enemy units it sees within WAVE_SIGHT_R tiles worth
- * SIGHT_RATIO (rules.sightRatio) times its power with its defences there, while none of them is firing yet.
+ * A main wave on the move turns on sight (AI-46) of armed enemy units it sees within WAVE_SIGHT_R tiles worth SIGHT_RATIO
+ * (rules.sightRatio) times its power with its defences there, while none of them is firing yet.
  */
 export const WAVE_SIGHT_R = 14;
-/** A true kiter group (AI-45) has at most KITER_MAX units (rules.kiterMax): harassment comes in small groups. */
-export const KITER_MAX = 6;
-export const KITER_SEEN = 20 * 120;
 export const SIGHT_RATIO = 1.5;
 /**
  * The enemy's armour is away from its base (AI-31) when the middle, by cost, of the heavy armed enemy units it has seen in
@@ -625,9 +624,9 @@ export interface AiStats {
   fightingRetreats: number;
   /** Answers to harassers (AI-40): chasing with the units that can catch them, pushing as one body, falling back. */
   harassResponses: { chase: number; push: number; fallBack: number; hold: number };
-  /** Waves and strike groups that turned on sight of an enemy army (AI-46). */
+  /** Main waves that turned on sight of an enemy army (AI-46). */
   sightTurns: number;
-  /** Answers to true kiters (AI-45): chasing with the units that can catch them, running onto cover, holding there. */
+  /** Answers to proven harassers (AI-45): chasing with the units that can catch them, running onto cover, holding there. */
   cover: { chase: number; run: number; hold: number };
   /** Doomsday's strikes and what its wave did after them (AI-15), for measuring. */
   strikeNotes: string[];
@@ -700,20 +699,10 @@ export interface AiRules {
   harass: boolean;
   /** (AI-41, AI-42) The army holds a ball and meets a near enemy in a concave; off: neither. */
   formation: boolean;
-  /** (AI-45) Its standing army falls back onto its defences' cover from true kiters it cannot catch; off: it pushes as one body (AI-40). */
+  /** (AI-45) Its standing army falls back onto its defences' cover from proven harassers it cannot catch; off: it pushes as one body (AI-40). */
   harassCover: boolean;
-  /** (AI-45) A group whose main units fire on the move is a true kiter without being seen to kite. */
-  kiterFM: boolean;
-  /** (AI-45) A true kiter group has at most this many units; 0: any number. */
-  kiterMax: number;
-  /** (AI-45) A true kiter group is worth at most this share of the enemy army seen in the last KITER_SEEN ticks; 0: any. */
-  kiterShare: number;
-  /** (AI-46) Only main waves turn on sight, not raids or strike groups. */
-  sightMainOnly: boolean;
-  /** (AI-45) While under cover its army gathers there, and is called back to the staging point once it is over. */
-  coverGather: boolean;
 
-  /** (AI-46) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
+  /** (AI-46) A main wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
   ballRaid: boolean;
@@ -759,11 +748,6 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   harass: true,
   formation: true,
   harassCover: true,
-  kiterFM: true,
-  kiterMax: KITER_MAX,
-  kiterShare: 0,
-  sightMainOnly: true,
-  coverGather: true,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -946,7 +930,7 @@ export class AI {
   /** The strength that beat its last wave, and when (AI-38); where its army regroups until the next wave sets out. */
   private beatenBy: { power: number; tick: number } | null = null;
   private regroupAt: { tx: number; ty: number } | null = null;
-  /** Its cover from true kiters (AI-45): where its army gathers while they are about, and when it last saw one near there; and, once over, where it was until the units there are called back. */
+  /** Its cover from proven harassers (AI-45): where its army gathers while they are about, and when it last saw one near there; and, once over, where it was until the units there are called back. */
   private cover: { tx: number; ty: number; seen: number } | null = null;
   private coverLeft: { tx: number; ty: number; until: number } | null = null;
   /** When it last pulled stragglers back into the ball at the gathering point (AI-41). */
@@ -1188,7 +1172,7 @@ export class AI {
     const ids = group.map((u) => u.id);
     const r: Retreat = { members: new Set(ids), to: { ...to.at }, kind: to.kind, fight: null, since: c.tick };
     let p = to.at;
-    // Onto cover from true kiters it runs: they would only shoot it while it holds between hops (AI-45).
+    // Onto cover from proven harassers it runs: they would only shoot it while it holds between hops (AI-45).
     if (!run && chasers.length > 0 && !canOutrun(group, chasers)) {
       p = toward(m, to.at, RETREAT_HOP);
       r.fight = { phase: 'hop', since: c.tick, hop: p, lastNear: c.tick };
@@ -1281,7 +1265,7 @@ export class AI {
     const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
     /** Carry out a judgement; false when the group retreats instead (and is no longer a response). */
     const act = (members: readonly UnitSnap[], j: Judgement, home: { x: number; y: number }, fresh: boolean): boolean => {
-      // Driven onto its defences by true kiters, its army gathers there, not back out at the staging point (AI-45).
+      // Driven onto its defences by proven harassers, its army gathers there, not back out at the staging point (AI-45).
       if (j.mode === 'hold') this.takeCover(c, j.to);
       if (j.mode === 'retreat' && j.run) this.takeCover(c, j.to.at);
       if (j.mode === 'retreat') {
@@ -1289,7 +1273,7 @@ export class AI {
         return false;
       }
       if (j.mode === 'hold') {
-        // Under its defences' cover: it holds there facing the kiters, so they must come into the defences' reach (AI-45).
+        // Under its defences' cover: it holds there facing the harassers, so they must come into the defences' reach (AI-45).
         if (!this.formUp(c, members, j.to, j.foe, 'move', RESPONSE_STEP)) order('move', members.map((u) => u.id), j.to);
         return true;
       }
@@ -1369,20 +1353,19 @@ export class AI {
     }
   }
 
-  /** Whether an enemy group is a harasser of these units (AI-39) and a true kiter (AI-45). */
-  private kitersOf(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
-    if (this.rules.kiterMax > 0 && group.length > this.rules.kiterMax) return false;
-    if (this.rules.kiterShare > 0 && this.armyPower(group) > this.rules.kiterShare * this.seenArmy(c, KITER_SEEN)) return false;
-    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick), this.rules.kiterFM);
+  /** Whether an enemy group is a harasser of these units (AI-39) and a proven harasser (AI-45). */
+  private provenHarassers(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
+    if (group.length > HARASSERS_MAX) return false;
+    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && provenHarasser(group, (id) => this.kites.kiting(id, c.tick));
   }
 
-  /** Where its standing army belongs (AI-45): its cover from true kiters, else where it regroups, else its staging point. */
+  /** Where its standing army belongs (AI-45): its cover from proven harassers, else where it regroups, else its staging point. */
   private anchor(c: Ctx): { x: number; y: number } {
     const a = this.coverAt(c) ?? this.regroupAt ?? (this.staging as { tx: number; ty: number });
     return { x: a.tx + 0.5, y: a.ty + 0.5 };
   }
 
-  /** Its army gathers under its defences' cover while true kiters are about (AI-45). */
+  /** Its army gathers under its defences' cover while proven harassers are about (AI-45). */
   private takeCover(c: Ctx, at: { x: number; y: number }): void {
     this.cover = { tx: Math.floor(at.x), ty: Math.floor(at.y), seen: c.tick };
   }
@@ -1405,9 +1388,9 @@ export class AI {
   }
 
   /**
-   * Cover from true kiters (AI-45): the spot behind its defence nearest the group, away from the kiters by enough that one
+   * Cover from proven harassers (AI-45): the spot behind its defence nearest the group, away from the harassers by enough that one
    * shooting at the group from its full reach stands inside the defence's; null without defences, or when that spot lies
-   * nearer the kiters than the group.
+   * nearer the harassers than the group.
    */
   private coverSpot(c: Ctx, g: { x: number; y: number }, foe: { x: number; y: number }, reach: number): { x: number; y: number } | null {
     let best: { x: number; y: number } | null = null;
@@ -1458,10 +1441,10 @@ export class AI {
       }
     }
     if (this.rules.harass && this.rules.harassCover) {
-      // True kiters it cannot catch (AI-45): onto its defences at once, so they must come into the defences' reach to keep
+      // Proven harassers it cannot catch (AI-45): onto its defences at once, so they must come into the defences' reach to keep
       // shooting. Those it can catch it chases as below (AI-40).
       const near = this.armedNear(c, g.x, g.y, HARASS_R);
-      if (this.kitersOf(c, near, group) && harassAnswer(group, near).mode === 'push') {
+      if (this.provenHarassers(c, near, group) && harassAnswer(group, near).mode === 'push') {
         const foe = this.middle(near);
         const spot = this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
         if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
@@ -2348,16 +2331,16 @@ export class AI {
         return;
       }
     }
-    if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.kitersOf(c, threats, units)) {
+    if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.provenHarassers(c, threats, units)) {
       const to = leashed(this.anchor(c), t, HARASS_LEASH);
       if (harassAnswer(units, threats).mode === 'chase') {
-        // True kiters it can catch (AI-45): the whole defence goes for them, no farther than HARASS_LEASH tiles from where its army belongs.
+        // Proven harassers it can catch (AI-45): the whole defence goes for them, no farther than HARASS_LEASH tiles from where its army belongs.
         this.stats.harassResponses.chase++;
         this.stats.cover.chase++;
         out.push({ type: 'attackmove', player: this.player, units: units.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
         return;
       }
-      // True kiters it cannot catch (AI-45): it falls back behind its nearest defence and holds there in its concave.
+      // Proven harassers it cannot catch (AI-45): it falls back behind its nearest defence and holds there in its concave.
       const spot = this.coverSpot(c, m, t, Math.max(...threats.map((f) => reachOf(f.kind))));
       if (spot) {
         this.takeCover(c, spot);
@@ -2580,9 +2563,8 @@ export class AI {
 
   private attackLogic(c: Ctx, out: Command[]): void {
     // A beaten wave's army regroups at its fallback point until the next wave sets out (AI-38).
-    // Under cover from true kiters, its army gathers there (AI-45).
-    const covered = this.rules.harass && this.rules.harassCover ? this.coverAt(c) : null;
-    const stage = (this.rules.coverGather ? covered : null) ?? this.regroupAt ?? (this.staging as { tx: number; ty: number });
+    // Under cover from proven harassers, its army gathers there (AI-45).
+    const stage = (this.rules.harass && this.rules.harassCover ? this.coverAt(c) : null) ?? this.regroupAt ?? (this.staging as { tx: number; ty: number });
     const army = c.army;
     // The steamroll opponent keeps its own attack rule and never retreats (HAR-5).
     const ordinary = this.doctrine.retreats;
@@ -2639,7 +2621,7 @@ export class AI {
     if (!threatened) {
       // Gather at the staging point (AI-11).
       // Units with no destination (a unit keeps its last destination once it stands idle at it); and for COVER_RECALL ticks
-      // after its cover from true kiters is over, the units it sent there and any standing idle there (AI-45).
+      // after its cover from proven harassers is over, the units it sent there and any standing idle there (AI-45).
       const left = this.coverLeft;
       const fromCover = (u: UnitSnap): boolean => left !== null && u.target < 0 && u.dest !== null && (dist(u.dest[0], u.dest[1], left.tx, left.ty) <= COVER_R + 1 || dist(u.x / FP, u.y / FP, u.dest[0] + 0.5, u.dest[1] + 0.5) <= 1.5);
       const away = free.filter((u) => (u.dest === null || fromCover(u)) && dist(tileOf(u.x), tileOf(u.y), stage.tx, stage.ty) > 7);
@@ -2961,10 +2943,9 @@ export class AI {
     const fresh = ordinary && this.rules.overwhelm;
     const local = fresh ? freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, cx, cy, OVERWHELM_R) : this.enemyPowerNear(c, Math.floor(cx), Math.floor(cy), LOCAL_R);
     let swamped = fresh ? isOverwhelmed(p, defencePower(c.buildings, cx, cy, OVERWHELM_R), local) : local >= 1.5 * p;
-    // On sight of an enemy army rules.sightRatio times its power within WAVE_SIGHT_R tiles, it turns before contact, while
-    // that army is not firing yet (AI-46).
-    // A strike group sent past the enemy armour to its economy (AI-31) goes on regardless.
-    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && !g.ball && (g.kind === 'wave' || !this.rules.sightMainOnly) && body.length > 0) {
+    // On sight of an enemy army rules.sightRatio times its power within WAVE_SIGHT_R tiles, a main wave turns before contact,
+    // while that army is not firing yet (AI-46). Raids and strike groups (AI-27, AI-31) go on as before.
+    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && g.kind === 'wave' && body.length > 0) {
       const ahead = this.armedNear(c, cx, cy, WAVE_SIGHT_R);
       if (ahead.length > 0 && ahead.every((f) => f.target < 0) && this.armyPower(ahead) >= this.rules.sightRatio * (p + defencePower(c.buildings, cx, cy, OVERWHELM_R))) {
         swamped = true;

@@ -44,7 +44,7 @@ const range = (kind: string): number => Math.max(unitDef(kind).weapon?.range ?? 
 const speed = (kind: string): number => unitDef(kind).speed;
 /** A unit's longest gun (tiles). */
 export const reachOf = range;
-/** A true kiter (AI-45) kited at KITE_SUSTAIN or more of the AI's decisions within KITE_WINDOW ticks, by its own move. */
+/** A proven harasser (AI-45) kited at KITE_SUSTAIN or more of the AI's decisions within KITE_WINDOW ticks, by its own move. */
 export const KITE_SUSTAIN = 5;
 
 /**
@@ -144,14 +144,14 @@ export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: 
 }
 
 /**
- * Whether an enemy group is a **true kiter** (AI-45): the units making up most of its power fire on the move (SKM-3), or
+ * Whether an enemy group is a **proven harasser** (AI-45): the units making up most of its power fire on the move (SKM-3), or
  * at least half of them kite on purpose (KiteWatch.kiting). Out-ranging alone does not make one: an army that merely has
- * the longer guns and stands its ground is no kiter.
+ * the longer guns and stands its ground is no proven harasser.
  */
-export function trueKiter(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean, firesMoving = true): boolean {
+export function provenHarasser(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean): boolean {
   if (group.length === 0) return false;
   const main = mainUnits(group);
-  if (firesMoving && main.every((f) => unitDef(f.kind).firesMoving)) return true;
+  if (main.every((f) => unitDef(f.kind).firesMoving)) return true;
   return main.filter((f) => kiting(f.id)).length * 2 >= main.length;
 }
 
