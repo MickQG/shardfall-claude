@@ -311,11 +311,11 @@ function boneArch(s: Shape, r: number, h: number, a: number, thick: number, seed
   }
 }
 
-/** Organic Vrax ground cover: a low fleshy mound with chitin rim. */
-function mound(s: Shape, w: number, d: number): Shape {
+/** Organic Vrax ground cover: a low fleshy mound with chitin rim. `skirt` as in hiveBase. */
+function mound(s: Shape, w: number, d: number, skirt = 0.93): Shape {
   s.lathe([[0, 0], [0.5, 0.0], [0.48, 0.06], [0.36, 0.11], [0, 0.13]], BELLY, { scale: [w * 0.98, 1, d * 0.98], seg: 18 });
   s.lathe([[0.47, 0], [0.5, 0.02], [0.47, 0.07], [0.42, 0.06]], CHITIN, { scale: [w * 0.98, 1, d * 0.98], seg: 18 });
-  return hiveBase(s, w, d, w * 7 + d);
+  return hiveBase(s, w, d, w * 7 + d, skirt);
 }
 
 /**
@@ -340,9 +340,10 @@ function scutes(s: Shape, c: readonly [number, number, number], r: readonly [num
 /**
  * The living skin around a Vrax building's base (R3D-3): overlapping chitin plates with bone spines, root tendrils
  * creeping out over the ground, dark veins climbing the walls and clusters of pustules, a few faintly glowing. Placed
- * from a seed, so each building kind is the same every time.
+ * from a seed, so each building kind is the same every time. `skirt` is how far out the plates sit, as a share of the
+ * footprint's half-size; the extractor draws them further in so a docked gorger's head clears them (R3D-22).
  */
-function hiveBase(s: Shape, w: number, d: number, seed: number): Shape {
+function hiveBase(s: Shape, w: number, d: number, seed: number, skirt = 0.93): Shape {
   const rx = w * 0.46;
   const rz = d * 0.46;
   const at = (a: number, k: number, y: number): [number, number, number] => [Math.cos(a) * rx * k, y, Math.sin(a) * rz * k];
@@ -351,8 +352,8 @@ function hiveBase(s: Shape, w: number, d: number, seed: number): Shape {
   for (let i = 0; i < plates; i++) {
     const a = (i / plates) * Math.PI * 2 + hash3(seed, i, 1) * 0.2;
     const size = 0.16 + hash3(seed, i, 2) * 0.08;
-    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, 0.8, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6 });
-    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, 0.78, 0.2), rot: [0, -a, -0.5], seg: 4 });
+    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, skirt, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6 });
+    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, skirt - 0.03, 0.2), rot: [0, -a, -0.5], seg: 4 });
   }
   // Root tendrils creeping out over the ground.
   const roots = 6 + Math.round(w + d);
@@ -919,7 +920,7 @@ function aliGenerator(): RigDef {
 function aliExtractor(): RigDef {
   return def(3, 2, 1.3, {
     body: () => {
-      const s = mound(shape(), 3, 2);
+      const s = mound(shape(), 3, 2, 0.8);
       // A hunched digester at the back with feeding tubes into the ground.
       s.ball(0.6, CHITIN, { at: [-0.52, 0.35, -0.2], scale: [1.4, 0.95, 1], seg: 16 });
       cap(s, 0.6, 'teamDark', [-0.52, 0.38, -0.2], [1.3, 0.92, 0.85], 0.35, 16);
