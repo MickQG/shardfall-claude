@@ -624,6 +624,8 @@ export interface AiStats {
   harassResponses: { chase: number; push: number; fallBack: number; hold: number };
   /** Waves and strike groups that turned on sight of an enemy army (AI-48). */
   sightTurns: number;
+  /** Answers to true kiters (AI-45): chasing with the units that can catch them, running onto cover, holding there. */
+  cover: { chase: number; run: number; hold: number };
   /** Doomsday's strikes and what its wave did after them (AI-15), for measuring. */
   strikeNotes: string[];
   /** Groups of its standing units that answered an attack (AI-34): by counter-attacking together, and by retreating. */
@@ -697,6 +699,8 @@ export interface AiRules {
   formation: boolean;
   /** (AI-45) Its standing army falls back onto its defences' cover from true kiters it cannot catch; off: it pushes as one body (AI-40). */
   harassCover: boolean;
+  /** (AI-45) A group whose main units fire on the move is a true kiter without being seen to kite. */
+  kiterFM: boolean;
   /** (AI-48) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
@@ -743,6 +747,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   harass: true,
   formation: true,
   harassCover: true,
+  kiterFM: true,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -828,7 +833,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, strikeNotes: [] };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [] };
   /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
   protected readonly menders: MenderPlan;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -1350,7 +1355,7 @@ export class AI {
 
   /** Whether an enemy group is a harasser of these units (AI-39) and a true kiter (AI-45). */
   private kitersOf(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
-    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick));
+    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick), this.rules.kiterFM);
   }
 
   /** Where its standing army belongs (AI-45): its cover from true kiters, else where it regroups, else its staging point. */
@@ -1427,10 +1432,19 @@ export class AI {
       if (this.kitersOf(c, near, group)) {
         const foe = this.middle(near);
         const h = harassAnswer(group, near);
-        if (h.mode === 'chase') return { mode: 'chase', chasers: h.chasers, to: leashed(home, foe, HARASS_LEASH), foe };
+        if (h.mode === 'chase') {
+          this.stats.cover.chase++;
+          return { mode: 'chase', chasers: h.chasers, to: leashed(home, foe, HARASS_LEASH), foe };
+        }
         const spot = this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
-        if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) return { mode: 'hold', to: spot, foe };
-        if (spot) return { mode: 'retreat', to: { at: spot, kind: 'defence' }, run: true };
+        if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
+          this.stats.cover.hold++;
+          return { mode: 'hold', to: spot, foe };
+        }
+        if (spot) {
+          this.stats.cover.run++;
+          return { mode: 'retreat', to: { at: spot, kind: 'defence' }, run: true };
+        }
       }
     }
     if (this.rules.overwhelm) {
@@ -2317,6 +2331,7 @@ export class AI {
         // Only the units that can catch them go, no farther than HARASS_LEASH tiles (AI-40).
         const to = leashed(this.anchor(c), t, HARASS_LEASH);
         this.stats.harassResponses.chase++;
+        this.stats.cover.chase++;
         out.push({ type: 'attackmove', player: this.player, units: answer.chasers.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
         return;
       }
@@ -2325,9 +2340,11 @@ export class AI {
         this.takeCover(c, spot);
         if (dist(m.x, m.y, spot.x, spot.y) > COVER_R) {
           this.stats.harassResponses.fallBack++;
+          this.stats.cover.run++;
           this.startRetreat(c, units, { at: spot, kind: 'defence' }, out, true);
         } else {
           this.stats.harassResponses.hold++;
+          this.stats.cover.hold++;
           if (!this.formUp(c, units, spot, t, 'move', 40)) out.push({ type: 'move', player: this.player, units: units.map((u) => u.id), x: Math.floor(spot.x) * FP + FP / 2, y: Math.floor(spot.y) * FP + FP / 2 });
         }
         return;

@@ -140,10 +140,10 @@ export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: 
  * at least half of them kite on purpose (KiteWatch.kiting). Out-ranging alone does not make one: an army that merely has
  * the longer guns and stands its ground is no kiter.
  */
-export function trueKiter(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean): boolean {
+export function trueKiter(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean, firesMoving = true): boolean {
   if (group.length === 0) return false;
   const main = mainUnits(group);
-  if (main.every((f) => unitDef(f.kind).firesMoving)) return true;
+  if (firesMoving && main.every((f) => unitDef(f.kind).firesMoving)) return true;
   return main.filter((f) => kiting(f.id)).length * 2 >= main.length;
 }
 
