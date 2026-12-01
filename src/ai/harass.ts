@@ -42,6 +42,10 @@ interface Pos {
 
 const range = (kind: string): number => Math.max(unitDef(kind).weapon?.range ?? 0, unitDef(kind).weapon2?.range ?? 0);
 const speed = (kind: string): number => unitDef(kind).speed;
+/** A unit's longest gun (tiles). */
+export const reachOf = range;
+/** A true kiter (AI-45) kited at KITE_SUSTAIN or more of the AI's decisions within KITE_WINDOW ticks, by its own move. */
+export const KITE_SUSTAIN = 2;
 
 /**
  * Which enemy units kited lately (AI-39): at each decision, an enemy unit that is firing (it has a target) and is farther
@@ -50,21 +54,48 @@ const speed = (kind: string): number => unitDef(kind).speed;
 export class KiteWatch {
   private last = new Map<number, number>();
   private kitedAt = new Map<number, number>();
+  /** Where each enemy unit stood at the last decision, and the ticks at which it kited by its own move (AI-45). */
+  private lastAt = new Map<number, { x: number; y: number }>();
+  private ownMoves = new Map<number, number[]>();
 
   /** Record one decision: the enemy units it sees and its own armed units (fixed point). */
   see(tick: number, foes: readonly Seen[], own: readonly { x: number; y: number }[]): void {
     const now = new Map<number, number>();
+    const at = new Map<number, { x: number; y: number }>();
+    const nearest = (x: number, y: number): number => {
+      let d = Infinity;
+      for (const u of own) d = Math.min(d, Math.hypot(u.x - x, u.y - y));
+      return d;
+    };
     for (const f of foes) {
       if (!unitDef(f.kind).weapon) continue;
-      let d = Infinity;
-      for (const u of own) d = Math.min(d, Math.hypot(u.x - f.x, u.y - f.y));
+      const d = nearest(f.x, f.y);
       if (d === Infinity) continue;
       now.set(f.id, d);
+      at.set(f.id, { x: f.x, y: f.y });
       const was = this.last.get(f.id);
       if (was !== undefined && f.target >= 0 && d > was + FP / 16) this.kitedAt.set(f.id, tick);
+      // Its own move took it away from the AI's units where they stand now, while firing: the AI backing off is no
+      // kiting (AI-45).
+      const from = this.lastAt.get(f.id);
+      if (from !== undefined && f.target >= 0 && d > nearest(from.x, from.y) + FP / 16) this.ownMoves.set(f.id, [...(this.ownMoves.get(f.id) ?? []), tick]);
     }
     this.last = now;
+    this.lastAt = at;
     for (const [id, t] of this.kitedAt) if (tick - t > KITE_WINDOW) this.kitedAt.delete(id);
+    for (const [id, ts] of this.ownMoves) {
+      const keep = ts.filter((t) => tick - t <= KITE_WINDOW);
+      if (keep.length === 0) this.ownMoves.delete(id);
+      else this.ownMoves.set(id, keep);
+    }
+  }
+
+  /**
+   * Whether this enemy unit kites on purpose (AI-45): within KITE_WINDOW ticks of `tick` it moved away from the AI's units by
+   * its own move while firing at KITE_SUSTAIN or more of the AI's decisions.
+   */
+  kiting(id: number, tick: number): boolean {
+    return (this.ownMoves.get(id) ?? []).filter((t) => tick - t <= KITE_WINDOW).length >= KITE_SUSTAIN;
   }
 
   /** Whether this enemy unit kited within KITE_WINDOW ticks of `tick`. */
@@ -102,6 +133,18 @@ export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: 
   const theirSpeed = Math.max(...group.map((f) => speed(f.kind)));
   if (theirRange >= Math.max(...main.map((u) => range(u.kind))) + OUTRANGE) return true;
   return theirSpeed > Math.max(...main.map((u) => speed(u.kind))) && group.some((f) => kited(f.id));
+}
+
+/**
+ * Whether an enemy group is a **true kiter** (AI-45): the units making up most of its power fire on the move (SKM-3), or
+ * at least half of them kite on purpose (KiteWatch.kiting). Out-ranging alone does not make one: an army that merely has
+ * the longer guns and stands its ground is no kiter.
+ */
+export function trueKiter(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean): boolean {
+  if (group.length === 0) return false;
+  const main = mainUnits(group);
+  if (main.every((f) => unitDef(f.kind).firesMoving)) return true;
+  return main.filter((f) => kiting(f.id)).length * 2 >= main.length;
 }
 
 /** The units of an army that can catch or reach a group (AI-40): as fast as its fastest, or with at least its longest range. */
