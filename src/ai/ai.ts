@@ -479,6 +479,8 @@ export const COVER_RECALL = 20 * 20;
  * SIGHT_RATIO (rules.sightRatio) times its power with its defences there, while none of them is firing yet.
  */
 export const WAVE_SIGHT_R = 14;
+/** A true kiter group (AI-45) has at most KITER_MAX units (rules.kiterMax): harassment comes in small groups. */
+export const KITER_MAX = 6;
 export const SIGHT_RATIO = 1.5;
 /**
  * The enemy's armour is away from its base (AI-31) when the middle, by cost, of the heavy armed enemy units it has seen in
@@ -701,6 +703,10 @@ export interface AiRules {
   harassCover: boolean;
   /** (AI-45) A group whose main units fire on the move is a true kiter without being seen to kite. */
   kiterFM: boolean;
+  /** (AI-45) Against true kiters its units can catch, only those chase, from the base defence too. */
+  coverChase: boolean;
+  /** (AI-45) A true kiter group has at most this many units; 0: any number. */
+  kiterMax: number;
   /** (AI-48) A wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
   /** (AI-31) Against mostly heavy armour, a strike group goes for the enemy economy whenever the enemy's armour is away from its base. */
@@ -748,6 +754,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   formation: true,
   harassCover: true,
   kiterFM: true,
+  coverChase: true,
+  kiterMax: KITER_MAX,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -1355,6 +1363,7 @@ export class AI {
 
   /** Whether an enemy group is a harasser of these units (AI-39) and a true kiter (AI-45). */
   private kitersOf(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
+    if (this.rules.kiterMax > 0 && group.length > this.rules.kiterMax) return false;
     return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && trueKiter(group, (id) => this.kites.kiting(id, c.tick), this.rules.kiterFM);
   }
 
@@ -1432,11 +1441,11 @@ export class AI {
       if (this.kitersOf(c, near, group)) {
         const foe = this.middle(near);
         const h = harassAnswer(group, near);
-        if (h.mode === 'chase') {
+        if (h.mode === 'chase' && this.rules.coverChase) {
           this.stats.cover.chase++;
           return { mode: 'chase', chasers: h.chasers, to: leashed(home, foe, HARASS_LEASH), foe };
         }
-        const spot = this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
+        const spot = h.mode === 'chase' ? null : this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
         if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
           this.stats.cover.hold++;
           return { mode: 'hold', to: spot, foe };
@@ -2327,7 +2336,7 @@ export class AI {
     if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.kitersOf(c, threats, units)) {
       // True kiters it cannot catch (AI-45): it holds under its defences' cover.
       const answer = harassAnswer(units, threats);
-      if (answer.mode === 'chase') {
+      if (answer.mode === 'chase' && this.rules.coverChase) {
         // Only the units that can catch them go, no farther than HARASS_LEASH tiles (AI-40).
         const to = leashed(this.anchor(c), t, HARASS_LEASH);
         this.stats.harassResponses.chase++;
@@ -2335,7 +2344,7 @@ export class AI {
         out.push({ type: 'attackmove', player: this.player, units: answer.chasers.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
         return;
       }
-      const spot = this.coverSpot(c, m, t, Math.max(...threats.map((f) => reachOf(f.kind))));
+      const spot = answer.mode === 'chase' ? null : this.coverSpot(c, m, t, Math.max(...threats.map((f) => reachOf(f.kind))));
       if (spot) {
         this.takeCover(c, spot);
         if (dist(m.x, m.y, spot.x, spot.y) > COVER_R) {
@@ -2949,7 +2958,8 @@ export class AI {
     let swamped = fresh ? isOverwhelmed(p, defencePower(c.buildings, cx, cy, OVERWHELM_R), local) : local >= 1.5 * p;
     // On sight of an enemy army rules.sightRatio times its power within WAVE_SIGHT_R tiles, it turns before contact, while
     // that army is not firing yet (AI-48).
-    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && body.length > 0) {
+    // A strike group sent past the enemy armour to its economy (AI-31) goes on regardless.
+    if (fresh && this.rules.sightRatio > 0 && !swamped && !committed && !g.ball && body.length > 0) {
       const ahead = this.armedNear(c, cx, cy, WAVE_SIGHT_R);
       if (ahead.length > 0 && ahead.every((f) => f.target < 0) && this.armyPower(ahead) >= this.rules.sightRatio * (p + defencePower(c.buildings, cx, cy, OVERWHELM_R))) {
         swamped = true;
