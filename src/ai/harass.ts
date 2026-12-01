@@ -48,6 +48,14 @@ export const reachOf = range;
 export const KITE_SUSTAIN = 2;
 
 /**
+ * Whether an enemy unit stands beyond the reach of every one of the AI's units (fixed point; one of unknown kind reaches
+ * nothing): it hits them, if it fires, without being hit (AI-45).
+ */
+function outOfReach(f: { x: number; y: number }, own: readonly { x: number; y: number; kind?: string }[]): boolean {
+  return own.every((u) => Math.hypot(u.x - f.x, u.y - f.y) > (u.kind ? range(u.kind) : 0) * FP);
+}
+
+/**
  * Which enemy units kited lately (AI-39): at each decision, an enemy unit that is firing (it has a target) and is farther
  * from the nearest of the AI's armed units than at the previous decision moved away while firing.
  */
@@ -59,7 +67,7 @@ export class KiteWatch {
   private ownMoves = new Map<number, number[]>();
 
   /** Record one decision: the enemy units it sees and its own armed units (fixed point). */
-  see(tick: number, foes: readonly Seen[], own: readonly { x: number; y: number }[]): void {
+  see(tick: number, foes: readonly Seen[], own: readonly { x: number; y: number; kind?: string }[]): void {
     const now = new Map<number, number>();
     const at = new Map<number, { x: number; y: number }>();
     const nearest = (x: number, y: number): number => {
@@ -78,7 +86,7 @@ export class KiteWatch {
       // Its own move took it away from the AI's units where they stand now, while firing: the AI backing off is no
       // kiting (AI-45).
       const from = this.lastAt.get(f.id);
-      if (from !== undefined && f.target >= 0 && d > nearest(from.x, from.y) + FP / 16) this.ownMoves.set(f.id, [...(this.ownMoves.get(f.id) ?? []), tick]);
+      if (from !== undefined && f.target >= 0 && d > nearest(from.x, from.y) + FP / 16 && outOfReach(f, own)) this.ownMoves.set(f.id, [...(this.ownMoves.get(f.id) ?? []), tick]);
     }
     this.last = now;
     this.lastAt = at;
@@ -91,8 +99,8 @@ export class KiteWatch {
   }
 
   /**
-   * Whether this enemy unit kites on purpose (AI-45): within KITE_WINDOW ticks of `tick` it moved away from the AI's units by
-   * its own move while firing at KITE_SUSTAIN or more of the AI's decisions.
+   * Whether this enemy unit kites on purpose (AI-45): within KITE_WINDOW ticks of `tick`, at KITE_SUSTAIN or more of the AI's
+   * decisions, it moved away from the AI's units by its own move while firing, and stood beyond the reach of all of them.
    */
   kiting(id: number, tick: number): boolean {
     return (this.ownMoves.get(id) ?? []).filter((t) => tick - t <= KITE_WINDOW).length >= KITE_SUSTAIN;
