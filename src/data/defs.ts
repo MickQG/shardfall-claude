@@ -192,6 +192,13 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     repair: { rate: 6, range: 3, self: 3 },
     carries: ['hum_rifleman', 'hum_rocketeer'],
   },
+  // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
+  // smaller ground unit (WLK-4) and fires on the move (WLK-5).
+  hum_sentinel: {
+    faction: 'human', name: 'Sentinel', speed: 35, hp: 1750, radius: 128, vision: 8, cost: 2000, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
+    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
+  },
+
   // The Aegis hero (HERO-1): a giant four-legged assault walker whose cannons and missile pods engage ground and air alike; one at a
   // time, and it slowly repairs itself. Heroes fire slow, heavy shots that burst over an area (HERO-4).
   hum_paladin: {
@@ -199,13 +206,6 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 80, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
     // The shoulder missile pods (HERO-7): a salvo of four every 4 s at range 9, ground and air.
     weapon2: { damage: 14, range: 9, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 12, splash: 1, indirect: true, arc: 43, salvo: { count: 4, gap: 3 } },
-  },
-
-  // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
-  // smaller ground unit (WLK-4) and fires on the move (WLK-5).
-  hum_sentinel: {
-    faction: 'human', name: 'Sentinel', speed: 35, hp: 1750, radius: 128, vision: 8, cost: 2000, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
-    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
   },
 
   // ---- Aliens ----

@@ -6,6 +6,7 @@ import { canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef } from '../../src
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, damageAgainst, FP, snapshot, submit, tick, type Command, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
 import { queueRefusal } from '../../src/ui/feedback';
+import { trainKinds } from '../../src/ui/production';
 import { unitCards } from '../../src/ui/unitInfo';
 import { factsHtml } from '../../src/ui/unitSheet';
 import { aiRules } from '../matches/aiRules';
@@ -372,7 +373,7 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
 
   it('WLK-13: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
     expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Paladin', 'Sentinel'] }]);
+    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Sentinel', 'Paladin'] }]);
     expect(card('human', 'Sentinel').weak).toContain('Spitter');
     expect(card('alien', 'Thresher').weak).toContain('Rocketeer');
     expect(card('human', 'Sentinel').weak).not.toContain('Brute');
@@ -385,5 +386,20 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
     expect(queueRefusal(THR, ['ali_hq', 'ali_pit', 'ali_evolver'], 20000, true)).toBeNull();
     // Any number may be had: a second is not refused as a hero would be.
     expect(queueRefusal(THR, ['ali_hq', 'ali_pit', 'ali_evolver'], 20000, true, false)).toBeNull();
+  });
+});
+
+describe('the hero comes last in the unit lists (WLK-14)', () => {
+  it('WLK-14: in the main-menu Units list and the build sidebar the walker comes before the hero, and the hero is the last unit of each faction', () => {
+    for (const [faction, walker, hero] of [['human', SEN, 'hum_paladin'], ['alien', THR, 'ali_strider']] as const) {
+      const sheet = unitCards(faction).map((c) => c.kind);
+      const sidebar = trainKinds(faction);
+      for (const list of [sheet, sidebar]) {
+        expect(list.at(-1), faction).toBe(hero);
+        expect(list.filter((k) => unitDef(k).hero), faction).toEqual([hero]);
+        expect(list.indexOf(walker), faction).toBe(list.length - 2);
+      }
+      expect(sidebar).toEqual(sheet);
+    }
   });
 });
