@@ -112,7 +112,9 @@ describe('the standing scout (AI-21)', () => {
       drive(g, ai, 20);
       const youngAt = g.state.tick;
       g.state.units = g.state.units.filter((u) => !(u.owner === 0 && u.kind === scout));
-      log = drive(g, ai, 2 * SCOUT_REPLACE + 200);
+      // A little longer than the first wait: with 20000 credits banked its factories' queues are full, and walkers (WLK-7)
+      // free a slot more slowly than tanks do.
+      log = drive(g, ai, 2 * SCOUT_REPLACE + 600);
       const late = log.filter((l) => l.cmd.type === 'produce' && l.cmd.kind === scout);
       expect(late.length, faction).toBe(1);
       expect(late[0]!.tick - youngAt, faction).toBeGreaterThanOrEqual(2 * SCOUT_REPLACE);
