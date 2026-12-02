@@ -30,7 +30,7 @@ const moveTo = (g: Game, owner: number, kind: string, tx: number, ty: number): v
 describe('the walkers in the data', () => {
   it('WLK-1: the Sentinel: an Aegis tier 3 walker from the Motor Pool once a Tech Lab stands, not a hero, heavy, over two Bulwark Tanks of health and cheaper than the hero, a ground-only rail cannon at range 8', () => {
     const d = unitDef(SEN);
-    expect(d).toMatchObject({ faction: 'human', name: 'Sentinel', builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', speed: 32, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
+    expect(d).toMatchObject({ faction: 'human', name: 'Sentinel', builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', speed: 27, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
     expect(d.hp).toBe(1250);
     expect(d.hp).toBeGreaterThanOrEqual(2 * unitDef('hum_tank').hp);
     expect(d.cost).toBeLessThan(unitDef('hum_paladin').cost);
@@ -45,7 +45,7 @@ describe('the walkers in the data', () => {
 
   it('WLK-2: the Thresher: a Vrax tier 3 walker from the Brood Pit once an Evolution Chamber stands, not a hero, heavy, regenerating, cheaper than the hero, a ground-only rail spine at range 8', () => {
     const d = unitDef(THR);
-    expect(d).toMatchObject({ faction: 'alien', name: 'Thresher', builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, speed: 32, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
+    expect(d).toMatchObject({ faction: 'alien', name: 'Thresher', builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, speed: 27, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
     expect(d.hp).toBe(1200);
     expect(d.hp).toBeGreaterThanOrEqual(2 * unitDef('hum_tank').hp);
     expect(d.cost).toBeLessThan(unitDef('ali_strider').cost);
@@ -362,13 +362,13 @@ describe('the AI trains walkers (WLK-7)', () => {
 describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
   const card = (faction: 'human' | 'alien', name: string) => unitCards(faction).find((c) => c.name === name)!;
 
-  it('WLK-13: the unit sheet calls a walker Anti-armour, Very tough, Average speed, Long range, ground only, a crusher of smaller vehicles; the Thresher regenerates', () => {
+  it('WLK-13: the unit sheet calls a walker Anti-armour, Very tough, Slow, Long range, ground only, a crusher of smaller vehicles; the Thresher regenerates', () => {
     for (const [faction, name, regen] of [
       ['human', 'Sentinel', false],
       ['alien', 'Thresher', true],
     ] as const) {
       const c = card(faction, name);
-      expect(c, name).toMatchObject({ role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: regen, canAttack: true, crushes: 'Infantry and smaller vehicles (not heroes or other walkers)' });
+      expect(c, name).toMatchObject({ role: 'Anti-armour', toughness: 'Very tough', speed: 'Slow', range: 'Long', hitsAir: false, regenerates: regen, canAttack: true, crushes: 'Infantry and smaller vehicles (not heroes or other walkers)' });
       expect(factsHtml(c)).toContain('<b>Crushes:</b> Infantry and smaller vehicles');
       expect(factsHtml(c)).toContain('Ground only');
     }

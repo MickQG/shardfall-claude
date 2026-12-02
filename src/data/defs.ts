@@ -195,7 +195,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
   hum_sentinel: {
-    faction: 'human', name: 'Sentinel', speed: 32, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
+    faction: 'human', name: 'Sentinel', speed: 27, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
     weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
   },
 
@@ -238,7 +238,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
   ali_thresher: {
-    faction: 'alien', name: 'Thresher', speed: 32, hp: 1200, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, crusher: true, walker: true, firesMoving: true, role: 'walker',
+    faction: 'alien', name: 'Thresher', speed: 27, hp: 1200, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, crusher: true, walker: true, firesMoving: true, role: 'walker',
     weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
   },
   // The Vrax hero (HERO-2): a towering six-legged bio-walker whose acid cannon hits ground and air; one at a time, and

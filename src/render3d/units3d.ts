@@ -1665,7 +1665,8 @@ function sentinel(): RigDef {
     stride: SENTINEL_STRIDE,
     // Two feet, right then left (WLK-8): the hull dips a little while a foot swings and leans over the planted one.
     walk: { bob: 0.012, sway: 0.02, blend: 3.5, feet: [[Math.PI / 2, 0], [-Math.PI / 2, Math.PI]], duty: 0.5 },
-    turn: 4,
+    // The body turns slower than a tank's hull, for weight (WLK-5).
+    turn: 3,
     radius: 0.9,
     height: 0.88,
     scale: SENTINEL_SCALE,
@@ -1835,7 +1836,8 @@ function thresher(): RigDef {
     organic: true,
     stride: THRESHER_STRIDE,
     walk: { bob: 0.02, sway: 0.035, blend: 3.5, feet: THRESHER_LEGS, duty: THRESHER_DUTY },
-    turn: 4,
+    // The body turns slower than a tank's hull, for weight (WLK-5).
+    turn: 3,
     radius: 0.72,
     height: 1.5,
     scale: THRESHER_SCALE,

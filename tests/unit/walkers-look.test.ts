@@ -592,3 +592,14 @@ describe('walkers in the menu (WLK-13)', () => {
     }
   });
 });
+
+describe('walker turning (WLK-5)', () => {
+  it("WLK-5: in the 3D view a walker's body turns slower than a tank's hull, 3 radians a second, for weight", () => {
+    const tank = UNIT_RIGS.hum_tank!().turn ?? 4;
+    for (const k of ['hum_sentinel', 'ali_thresher']) {
+      const turn = UNIT_RIGS[k]!().turn ?? 4;
+      expect(turn).toBeLessThan(tank);
+      expect(turn).toBe(3);
+    }
+  });
+});
