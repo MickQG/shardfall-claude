@@ -653,7 +653,7 @@ export interface AiStats {
   /** Doomsday's strikes and what its wave did after them (AI-15), for measuring. */
   strikeNotes: string[];
   /** Production passes with its lab standing, and of those the ones that saw an armour-heavy enemy and so raised the walker share (WLK-7), for measuring. */
-  walkerPasses: { lab: number; armoured: number };
+  walkerPasses: { lab: number; armoured: number; wanted: number; short: number; menders: number };
   /** Groups of its standing units that answered an attack (AI-34): by counter-attacking together, and by retreating. */
   counters: number;
   withdrawals: number;
@@ -860,7 +860,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0 } };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0 } };
   /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
   protected readonly menders: MenderPlan;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -2131,6 +2131,7 @@ export class AI {
             gun ??
             mender ??
             skimOr(walkerNow ?? (skimFirst ? (screen ?? skimmer) : null), usual()));
+      if (walkerNow !== null) this.stats.walkerPasses.wanted++;
       if (!pick) continue;
       if (unitDef(pick).repair) {
         // A Field Mender: bought like any unit, but outside the fighting mix (AI-29).
@@ -2138,13 +2139,17 @@ export class AI {
         c.credits -= unitDef(pick).cost;
         out.push({ type: 'produce', player: this.player, source: b.id, kind: pick });
         menderWant--;
+        this.stats.walkerPasses.menders++;
         continue;
       }
       // Doomsday does not flood the field with cheap infantry beyond its rifle floor: tanks and artillery set the pace (AI-15).
       if (doom && !rifle && pick !== skimmer && (roleOf(unitDef(pick)) === 'inf' || roleOf(unitDef(pick)) === 'at') && this.doomCaps(counts, rifles, urgent)) continue;
       const cost = unitDef(pick).cost;
       const reserve = pick === this.kit.hauler || pick === scout || urgent || (b.queue.length === 0 && !saving && !steamroll) ? 0 : hold;
-      if (c.credits < cost + reserve) continue;
+      if (c.credits < cost + reserve) {
+        if (pick === walkerNow) this.stats.walkerPasses.short++;
+        continue;
+      }
       c.credits -= cost;
       out.push({ type: 'produce', player: this.player, source: b.id, kind: pick });
       counts[roleOf(unitDef(pick))]++;
