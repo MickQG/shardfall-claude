@@ -20,13 +20,13 @@ describe('heroes turn slowly', () => {
     expect(dirDiff(250, 4)).toBe(10);
     expect(dirDiff(4, 250)).toBe(-10);
     expect(Math.abs(dirDiff(0, 128))).toBe(128);
-    for (const k of ['hum_paladin', 'ali_strider']) expect(unitDef(k).turnRate).toBe(2);
+    for (const k of ['hum_paladin', 'ali_strider']) expect(unitDef(k).turnRate).toBe(4); // was 2; issue #213
     expect(unitDef('hum_tank').turnRate).toBeUndefined();
     // The view turns the short way between two snapshots.
     expect(facingYaw(250, 2, 0.5)).toBeCloseTo((254 * Math.PI * 2) / 256);
   });
 
-  it('HERO-5: a hero ordered behind it turns in place, at most 2 steps a tick, before it walks', () => {
+  it('HERO-5: a hero ordered behind it turns in place, at most 4 steps a tick, before it walks', () => {
     const g = game([{ owner: 0, kind: 'hum_paladin', tx: 20, ty: 20 }]);
     const p = unit(g, 'hum_paladin');
     p.facing = 0; // facing +x
@@ -37,14 +37,14 @@ describe('heroes turn slowly', () => {
     let prev = p.facing;
     for (let t = 0; t < 200; t++) {
       tick(g);
-      expect(Math.abs(dirDiff(prev, p.facing))).toBeLessThanOrEqual(2);
+      expect(Math.abs(dirDiff(prev, p.facing))).toBeLessThanOrEqual(4);
       prev = p.facing;
       const moved = Math.hypot(p.x - x0, p.y - y0);
       if (Math.abs(dirDiff(p.facing, DIRS / 2)) > MOVE_ARC) expect(moved).toBeLessThan(FP / 8); // still turning on the spot
       else if (turned < 0) turned = t;
     }
-    // A half turn takes over 3 s (60 ticks), and then it walks.
-    expect(turned).toBeGreaterThanOrEqual((DIRS / 2 - MOVE_ARC) / 2 - 2);
+    // A half turn takes about 1.6 s (32 ticks), and then it walks.
+    expect(turned).toBeGreaterThanOrEqual((DIRS / 2 - MOVE_ARC) / 4 - 2);
     expect(p.x).toBeLessThan(x0 - 2 * FP);
     expect(snapshot(g, 0).units.find((u) => u.id === p.id)!.facing).toBe(p.facing);
   });
@@ -62,8 +62,8 @@ describe('heroes turn slowly', () => {
       if (g.state.events.some((e: SimEvent) => e.t === 'shot' && e.owner === 0 && e.weapon !== 'missile')) firstShot.push(t); // the pods have a wider arc (HERO-8)
     }
     expect(firstShot).toHaveLength(1);
-    // It had to turn about half a circle first, at 2 steps a tick.
-    expect(firstShot[0]!).toBeGreaterThanOrEqual((DIRS / 2 - FIRE_ARC) / 2 - 2);
+    // It had to turn about half a circle first, at 4 steps a tick.
+    expect(firstShot[0]!).toBeGreaterThanOrEqual((DIRS / 2 - FIRE_ARC) / 4 - 2);
     expect(Math.abs(dirDiff(p.facing, DIRS / 2))).toBeLessThanOrEqual(FIRE_ARC);
     // A tank, which does not turn slowly, fires at once.
     const t2 = game([

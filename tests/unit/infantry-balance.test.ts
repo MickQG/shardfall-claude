@@ -154,6 +154,14 @@ describe('straight shells', () => {
 });
 
 describe('heroes crush vehicles', () => {
+  /** As `run`, with player 0's guns held so a victim dies under the hero rather than to its heavier shots (issue #213). */
+  const runHeld = (g: Game, n: number, each: (e: SimEvent) => void): void => {
+    for (let i = 0; i < n; i++) {
+      for (const u of g.state.units) if (u.owner === 0) u.cooldown = u.cooldown2 = 1000;
+      tick(g);
+      for (const e of g.state.events) each(e);
+    }
+  };
   const crushes = (kind: string, victim: string): boolean => {
     const g = game([
       { owner: 0, kind, tx: 5, ty: 10 },
@@ -161,7 +169,7 @@ describe('heroes crush vehicles', () => {
     ]);
     moveTo(g, 0, kind, 14, 10);
     let n = 0;
-    run(g, 240, (e) => {
+    runHeld(g, 240, (e) => {
       if (e.t === 'die' && e.crushed && e.kind === victim) n++;
     });
     return n > 0;
@@ -190,7 +198,7 @@ describe('heroes crush vehicles', () => {
     const hp = unitAt(g, 'ali_lobber', 1).hp;
     moveTo(g, 0, 'hum_paladin', 14, 10);
     const dead: SimEvent[] = [];
-    run(g, 240, (e) => {
+    runHeld(g, 240, (e) => {
       if (e.t === 'die' && e.crushed) dead.push(e);
     });
     expect(dead).toHaveLength(1);
@@ -418,11 +426,11 @@ describe('heroes as meat shields', () => {
     }
   };
 
-  it('BAL-15: heroes have 4500 hit points and the cannon hits for 90 (80 for the Paladin, HERO-8); a hero in front keeps a line of artillery almost unharmed', () => {
+  it('BAL-15: heroes have 6000 hit points and the cannon hits for 120 (105 for the Paladin, HERO-8), at a cost of 3000; a hero in front keeps a line of artillery almost unharmed', () => {
     for (const kind of ['hum_paladin', 'ali_strider']) {
-      expect(unitDef(kind).hp).toBe(4500);
-      expect(unitDef(kind).weapon!.damage).toBe(kind === 'hum_paladin' ? 80 : 90);
-      expect(unitDef(kind).cost).toBe(2000);
+      expect(unitDef(kind).hp).toBe(6000);
+      expect(unitDef(kind).weapon!.damage).toBe(kind === 'hum_paladin' ? 105 : 120);
+      expect(unitDef(kind).cost).toBe(3000);
       expect(unitDef(kind).speed).toBe(20);
     }
     for (const [hero, back, enemy] of [
@@ -436,23 +444,24 @@ describe('heroes as meat shields', () => {
     }
   }, 300_000);
 
-  it('BAL-15: a lone hero lasts at least a fifth longer than before against a fixed force, and 30% longer on average', () => {
+  it('BAL-15: a lone hero lasts at least a fifth longer than before against a fixed force, and 30% longer on average, yet still falls to it', () => {
     const gains: number[] = [];
     for (const [hero, enemy] of [
-      ['hum_paladin', ['ali_brute', 9]],
-      ['ali_strider', ['hum_tank', 9]],
-      ['hum_paladin', ['ali_spitter', 21]],
-      ['ali_strider', ['hum_rocketeer', 17]],
+      ['hum_paladin', ['ali_brute', 13]],
+      ['ali_strider', ['hum_tank', 13]],
+      ['hum_paladin', ['ali_spitter', 31]],
+      ['ali_strider', ['hum_rocketeer', 25]],
     ] as [string, Spawn][]) {
       const now = stand(hero, null, enemy).lived;
+      // It still falls to that force (the fight is capped at four minutes).
+      expect(now, `${hero} falls to ${enemy[0]}`).toBeLessThan(20 * 240);
       const before = asBefore(hero, () => stand(hero, null, enemy).lived);
       expect(now, `${hero} against ${enemy[0]}`).toBeGreaterThanOrEqual(before * 1.2);
       gains.push(now / before);
     }
-    // Measured: 1.25 to 1.38, 1.31 on average. With group orders routed in one tick (SIM-10) the squads close in together:
-    // against twenty Spitter squads the Paladin now survives outright and against nineteen with the old stats too, so
-    // twenty-one is the smallest force that still tells; against eighteen Rocketeer squads or more the Dreadstrider's gain
-    // drops just under a fifth (1.19), against fifteen to seventeen it is 1.22 to 1.26, so seventeen, the nearest to before.
+    // Measured: 1.44 to 1.71, 1.58 on average. The forces grew with the hero's cost (2000 to 3000, issue #213): at the old
+    // sizes (nine tanks, twenty-one Spitter and seventeen Rocketeer squads) the 6000-hit-point hero now wins outright;
+    // the Paladin also beats eleven Brutes and twenty-five Spitter squads, the Dreadstrider seventeen Rocketeer squads.
     expect(gains.reduce((a, b) => a + b, 0) / gains.length).toBeGreaterThanOrEqual(1.3);
   }, 300_000);
 });

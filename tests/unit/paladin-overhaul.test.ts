@@ -42,9 +42,9 @@ describe('Paladin pods in a wide arc (HERO-8)', () => {
     expect((43 * 360) / DIRS).toBeGreaterThan(55);
   });
 
-  it('HERO-8: the cannon hits for 80, the missiles for 14', () => {
-    expect(unitDef('hum_paladin').weapon!.damage).toBe(80);
-    expect(unitDef('hum_paladin').weapon2!.damage).toBe(14);
+  it('HERO-8: the cannon hits for 105, the missiles for 18 (issue #213)', () => {
+    expect(unitDef('hum_paladin').weapon!.damage).toBe(105);
+    expect(unitDef('hum_paladin').weapon2!.damage).toBe(18);
   });
 
   it('HERO-8: the pods are cocked up like mortars at rest, and the missiles climb in a steep arc', () => {
