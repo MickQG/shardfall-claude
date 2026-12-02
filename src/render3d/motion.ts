@@ -4,6 +4,7 @@
  */
 
 import { unitDef } from '../data/defs';
+import { stepPath } from './rig';
 
 const TAU = Math.PI * 2;
 
@@ -129,6 +130,13 @@ export interface WalkStyle {
   bob: number;
   sway: number;
   blend: number;
+  /**
+   * A three-legged walker's feet (WLK-9): each leg's direction from the body's middle (radians, 0 ahead, toward +Z
+   * positive) and its gait phase, planted for `duty` of the cycle. Its hull dips while a foot is in the air and leans
+   * by `sway` toward the feet still planted.
+   */
+  feet?: readonly (readonly [number, number])[];
+  duty?: number;
 }
 
 /** How far a hovering skimmer bobs up and down on its cushion, tiles (SKM-4). */
@@ -150,6 +158,22 @@ export function bodyPose(kind: 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air
     const rumble = m.stride * (kind === 'tracked' ? 0.004 : 0.007) * Math.sin(t * 0.031 + seed);
     return { pitch: clamp(m.accel * 0.05, 0.08), roll: clamp(-m.turnRate * m.speed * (kind === 'wheeled' ? 0.07 : 0.04), 0.1), bob: rumble };
   }
+  if (kind === 'walker' && walk?.feet) {
+    // One foot in the air at a time (WLK-9): the hull sinks a little as it lifts and leans away from it, toward the
+    // planted pair, smoothly, since each foot's lift rises and falls with zero slope.
+    const e = ease(m.stride);
+    let lx = 0;
+    let lz = 0;
+    let up = 0;
+    for (const [angle, ph] of walk.feet) {
+      const w = stepPath(phase + ph, walk.duty).lift;
+      up += w;
+      lx -= w * Math.cos(angle);
+      lz -= w * Math.sin(angle);
+    }
+    // Leaning toward +X is nose down (a negative pitch); toward +Z, a positive roll.
+    return { pitch: -e * walk.sway * lx, roll: e * walk.sway * lz, bob: e * walk.bob * (1 - Math.min(1, up)) };
+  }
   if (kind === 'walker' && walk) {
     // Highest as each diagonal pair stands straight under it (phase 0 and pi), lowest as the pairs change over; the
     // sway follows the step, and both fade in and out with the walk, smoothly at either end (HERO-6).
@@ -167,10 +191,29 @@ export const HEAVE_RISE_MS = 90;
 export const HEAVE_FALL_MS = 420;
 
 /**
+ * A dying walker's sag (WLK-11), 0 standing .. 1 down on its body, `ageMs` after death: its legs give slowly, then
+ * faster, so it drops the last of the way. It drops by WALKER_DROP of its hips' height.
+ */
+export const WALKER_SAG_MS = 560;
+export const WALKER_DROP = 0.8;
+export const walkerSag = (ageMs: number): number => Math.min(1, Math.max(0, ageMs / WALKER_SAG_MS)) ** 2;
+
+/** How long a walker's jolt from its own rail shot builds, then dies away, ms (WLK-10): sharper than a hero's heave. */
+export const JOLT_RISE_MS = 35;
+export const JOLT_FALL_MS = 220;
+/** How far a rail shot rocks a walker back, radians of pitch (nose up), and how far it squats, tiles (WLK-10). */
+export const RAIL_JOLT = { pitch: 0.07, bob: -0.02 } as const;
+
+/**
  * A hero's whole body answering its own shot (HERO-4), `sinceMs` after it fired: the Paladin rocks back on its legs
- * (nose up, hull squatting), the Dreadstrider lunges into its spit (head down, body dropping). Other weapons: none.
+ * (nose up, hull squatting), the Dreadstrider lunges into its spit (head down, body dropping). A walker's rail shot
+ * (WLK-10) jolts its body back the same way, harder and quicker but smaller. Other weapons: none.
  */
 export function heroHeave(look: string | undefined, sinceMs: number): BodyPose {
+  if ((look === 'rail' || look === 'railSpike') && sinceMs >= 0) {
+    const j = sinceMs < JOLT_RISE_MS ? sinceMs / JOLT_RISE_MS : Math.exp(-(sinceMs - JOLT_RISE_MS) / JOLT_FALL_MS);
+    return { pitch: RAIL_JOLT.pitch * j, roll: 0, bob: RAIL_JOLT.bob * j };
+  }
   if ((look !== 'heroCannon' && look !== 'heroAcid') || sinceMs < 0) return { pitch: 0, roll: 0, bob: 0 };
   const e = sinceMs < HEAVE_RISE_MS ? sinceMs / HEAVE_RISE_MS : Math.exp(-(sinceMs - HEAVE_RISE_MS) / HEAVE_FALL_MS);
   return look === 'heroCannon' ? { pitch: 0.16 * e, roll: 0, bob: -0.06 * e } : { pitch: -0.16 * e, roll: 0, bob: -0.07 * e };

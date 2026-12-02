@@ -309,6 +309,66 @@ function skimmer(): UnitModel {
   return { hull: m };
 }
 
+/** A line of voxels from one point to another, `t` thick (a leg or a strut). */
+function line(m: VoxelModel, a: readonly [number, number, number], b: readonly [number, number, number], mat: number, t = 1): void {
+  const n = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2]))) * 2 + 1;
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    box(m, Math.round(a[0] + (b[0] - a[0]) * k), Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k), t, t, t, mat);
+  }
+}
+
+/** The rail coils' blue-white glow (WLK-8). */
+const RAIL = mat(0xa8ecff, { glow: true });
+
+/**
+ * The Sentinel (WLK-8) in the classic view: two reverse-jointed legs under a hip block, and, as a turret that turns to
+ * aim, a boxy torso with a sensor head, a team chest plate and a long rail cannon with glowing coils on its right side.
+ */
+function sentinel(): UnitModel {
+  const h = unit(14, 12, 10, [STEEL, STEEL_D, GUN, TEAM]);
+  for (const y of [1, 8]) {
+    box(h, 3, y, 0, 7, 3, 1, 3); // foot
+    line(h, [7, y, 1], [4, y, 5], 1, 2); // shin, forward and down from the knee
+    line(h, [4, y, 5], [6, y, 8], 4, 2); // team thigh, back and down from the hip
+  }
+  box(h, 4, 3, 7, 5, 6, 3, 2); // hip block
+  const t = unit(16, 12, 9, [STEEL, STEEL_D, GUN, TEAM, GLASS, RAIL]);
+  box(t, 2, 3, 0, 8, 7, 6, 1); // torso
+  box(t, 10, 4, 1, 1, 5, 4, 4); // team chest plate
+  box(t, 3, 3, 6, 5, 2, 1, 4); // team shoulders
+  box(t, 4, 5, 6, 4, 4, 2, 2); // sensor head
+  box(t, 8, 6, 7, 1, 2, 1, 5); // visor
+  box(t, 0, 4, 1, 2, 5, 4, 2); // power pack
+  box(t, 4, 0, 3, 11, 2, 2, 3); // rail cannon on the right
+  for (const x of [7, 9, 11, 13]) box(t, x, 0, 2, 1, 3, 4, 6); // coils
+  box(t, 15, 0, 3, 1, 2, 2, 6); // muzzle
+  return { hull: h, turret: { model: t, pivot: { x: 0, y: 0, z: 10 } } };
+}
+
+/**
+ * The Thresher (WLK-9) in the classic view: a high, round carapace with team plates and glowing vents on three long,
+ * thin, jointed legs a third of a circle apart, and the rail spine slung beneath it.
+ */
+function thresher(): UnitModel {
+  const m = unit(28, 28, 24, [HIVE, HIVE_D, HIVE_L, TEAM, BONE, SAC]);
+  const c = 14;
+  for (const a of [Math.PI / 3, -Math.PI / 3, Math.PI]) {
+    const at = (r: number, z: number): [number, number, number] => [Math.round(c + Math.cos(a) * r), Math.round(c - Math.sin(a) * r), z];
+    line(m, at(4, 13), at(9, 18), 2); // thigh up to the high knee
+    line(m, at(9, 18), at(12, 0), 2); // shin down to the foot
+    box(m, ...at(12, 0), 1, 1, 1, 5); // bone foot spike
+  }
+  sphere(m, c, c, 16, 5.5, 1); // carapace
+  sphere(m, c, c, 13, 4.5, 2); // belly
+  box(m, c - 3, c - 1, 20, 6, 3, 2, 4); // team plates
+  for (const y of [c - 5, c + 4]) box(m, c - 2, y, 16, 4, 1, 1, 6); // glowing vents
+  sphere(m, c + 6, c, 13, 2, 3); // head
+  box(m, c - 2, c, 9, 10, 1, 1, 5); // the rail spine beneath
+  box(m, c + 8, c, 9, 1, 1, 1, 6);
+  return { hull: m };
+}
+
 /** The Dreadstrider (HERO-2): a carapace raised high on six long, splayed legs, with bone plates and an acid sac. */
 function strider(): UnitModel {
   const m = unit(26, 22, 24, [HIVE, HIVE_D, HIVE_L, TEAM, BONE, SAC]);
@@ -338,6 +398,7 @@ export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   hum_artillery: artillery,
   hum_hauler: hauler,
   hum_paladin: paladin,
+  hum_sentinel: sentinel,
   hum_mender: mender,
   ali_gorger: gorger,
   ali_skitter: skitter,
@@ -346,5 +407,6 @@ export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   ali_brute: brute,
   ali_lobber: lobber,
   ali_skimmer: skimmer,
+  ali_thresher: thresher,
   ali_strider: strider,
 };

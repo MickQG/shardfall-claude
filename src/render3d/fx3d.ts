@@ -26,12 +26,16 @@ interface Look {
   flashColor: number;
   smokeTrail: boolean;
   /** Impact flavour. */
-  hit: 'spark' | 'blast' | 'acid' | 'slash' | 'bone';
+  hit: 'spark' | 'blast' | 'acid' | 'slash' | 'bone' | 'rail';
   shake: number;
   /** Vrax weapons: bioluminescent spit, drips and wakes instead of fire and smoke (R3D-12). */
   bio?: boolean;
   /** A held beam (SKM-4): drawn whole from muzzle to target for this long, ms, flashing where it hits from the start. */
   beam?: number;
+  /** A rail shot (WLK-10): a dead-straight streak drawn whole at once that fades over this long, ms, hitting at once. */
+  rail?: number;
+  /** The Thresher's rail (WLK-10): a bone spike flung along the streak. */
+  spike?: boolean;
 }
 
 /** Vrax bioluminescence: body glow and the deep green it fades to. */
@@ -53,6 +57,18 @@ export const REPAIR_COLOR = 0x4fffd0;
 
 /** How long a lance beam is held on its target, ms (SKM-4). */
 export const LANCE_BEAM_MS = 420;
+/**
+ * A rail shot (WLK-10): the coils gather a glow for RAIL_CHARGE_MS before the streak is drawn (drawing only: the
+ * simulation's shot is instant), then the streak fades over RAIL_FADE_MS; the Thresher's bone spike crosses it in SPIKE_FLY_MS.
+ */
+export const RAIL_CHARGE_MS = 140;
+export const RAIL_FADE_MS = 500;
+export const SPIKE_FLY_MS = 70;
+/** The Sentinel's blue-white rail, and its white-hot core. */
+const RAIL_BLUE = 0x8fd8ff;
+const RAIL_WHITE = 0xe8f8ff;
+/** When a dying walker bursts, ms after death: its legs have buckled and it has dropped onto its body (WLK-11). */
+export const WALKER_BURST_MS = 650;
 /** Welding sparks a second at a repair's contact point (half on lower quality), and how fast they fall, tiles per second squared (R3D-38). */
 export const WELD_SPARKS_PER_S = 120;
 export const WELD_G = 7;
@@ -82,7 +98,14 @@ export const LOOKS: Record<WeaponLook, Look> = {
   spine: { color: 0xf0e6cc, intensity: 1.1, speed: 22, len: 0.26, width: 0.017, arc: 0.04, flash: 0.09, flashColor: 0xb6ff5c, smokeTrail: false, hit: 'bone', shake: 0, bio: true },
   // The Glare Skimmer's lance (SKM-4): a continuous, flickering beam held on the target with a flash and sparks where it burns.
   lance: { color: 0xc6ff6a, intensity: 2.4, speed: 0, len: 0, width: 0.035, arc: 0, flash: 0.22, flashColor: 0xd8ff8a, smokeTrail: false, hit: 'spark', shake: 0, bio: true, beam: LANCE_BEAM_MS },
+  // The walkers' rails (WLK-10): a dead-straight streak at once, fading over half a second, with a sharp spark burst where
+  // it hits; the Sentinel's blue-white and electric, the Thresher's green ichor with a bone spike flung along it.
+  rail: { color: RAIL_BLUE, intensity: 2.6, speed: 0, len: 0, width: 0.032, arc: 0, flash: 0.32, flashColor: RAIL_WHITE, smokeTrail: false, hit: 'rail', shake: 0.03, rail: RAIL_FADE_MS },
+  railSpike: { color: 0x9dff3c, intensity: 2.6, speed: 0, len: 0.3, width: 0.036, arc: 0, flash: 0.3, flashColor: 0xc8ff70, smokeTrail: false, hit: 'rail', shake: 0.03, bio: true, rail: RAIL_FADE_MS, spike: true },
 };
+
+/** How long a weapon look gathers a charge before its shot is drawn, ms: only the rail does (WLK-10). */
+export const chargeDelay = (look: WeaponLook | undefined): number => (look && LOOKS[look].rail ? RAIL_CHARGE_MS : 0);
 
 /**
  * How long a shot is in the air (R3D-9), ms: tracers fly at their look's speed; shells, rockets and acid take exactly
@@ -91,6 +114,7 @@ export const LOOKS: Record<WeaponLook, Look> = {
 export function shotDuration(look: WeaponLook, distance: number, flightMs: number): number {
   const L = LOOKS[look];
   if (L.beam) return L.beam;
+  if (L.rail) return L.rail;
   return L.speed > 0 ? Math.max(30, (distance / L.speed) * 1000) : Math.max(80, flightMs);
 }
 
@@ -233,6 +257,8 @@ interface Shot {
   color: number;
   /** A held beam (SKM-4): drawn whole, its hit flashed when it starts rather than when it ends. */
   beam?: boolean;
+  /** A rail streak (WLK-10): drawn whole at once and fading, its hit flashed when it starts. */
+  rail?: boolean;
 }
 
 interface Flash {
@@ -371,6 +397,10 @@ export class CombatFx {
   muzzle(look: WeaponLook, at: Vec, dir: Vec, now: number): void {
     const L = LOOKS[look];
     if (L.flash <= 0) return;
+    if (L.rail) {
+      this.railMuzzle(L, at, dir, now);
+      return;
+    }
     const r = this.rng;
     if (L.bio) {
       this.spit(L, at, dir, now);
@@ -394,6 +424,35 @@ export class CombatFx {
       this.shake = Math.max(this.shake, L.shake);
     }
     if (look === 'heroCannon') this.heroMuzzle(at, dir, now);
+  }
+
+  /**
+   * The rail's discharge (WLK-10): a hard white flash at the muzzle, a ring of pressure, and a spray of sparks (blue-white
+   * and electric for the Sentinel; green ichor and bone chips for the Thresher) thrown forward.
+   */
+  private railMuzzle(L: Look, at: Vec, dir: Vec, now: number): void {
+    const r = this.rng;
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 90, size0: L.flash * 1.5, size1: L.flash * 0.5, color0: 0xffffff, color1: L.flashColor, alpha: 1.5 }, now);
+    for (let i = 0; i < (this.quality.rich ? 8 : 4); i++) {
+      const sp = r.range(2, 5);
+      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (dir.x + r.range(-0.4, 0.4)) * sp, vy: (dir.y + r.range(-0.2, 0.5)) * sp, vz: (dir.z + r.range(-0.4, 0.4)) * sp, life: r.range(90, 200), size0: 0.035, size1: 0.01, color0: L.bio ? BIO : RAIL_WHITE, color1: L.bio ? BIO_DEEP : RAIL_BLUE, alpha: 1.4, drag: 4, gravity: L.bio ? 6 : 0 }, now);
+    }
+    if (L.spike) for (let i = 0; i < 3; i++) this.smoke.emit({ x: at.x, y: at.y, z: at.z, vx: (dir.x + r.range(-0.5, 0.5)) * 1.6, vy: r.range(0.6, 1.4), vz: (dir.z + r.range(-0.5, 0.5)) * 1.6, life: r.range(400, 650), size0: 0.03, size1: 0.025, color0: 0xd9ccb2, alpha: 0.95, gravity: 8 }, now);
+    this.ring(at, 0.7, 180, now, L.flashColor);
+    this.light(at.x, at.y + 0.1, at.z, L.bio ? BIO : RAIL_BLUE, 7, 160, now);
+    this.shake = Math.max(this.shake, L.shake);
+  }
+
+  /**
+   * A rail charging (WLK-10), `k` 0..1 of the way to the shot: the coils along the barrel light up, `coils` tiles behind the
+   * muzzle at `at` (which points along `dir`), and a glow gathers at the muzzle, brighter as it nears the shot. Drawing only.
+   */
+  railCharge(look: WeaponLook, at: Vec, dir: Vec, coils: readonly number[], k: number, now: number): void {
+    const L = LOOKS[look];
+    const c = Math.max(0, Math.min(1, k));
+    const hot = L.bio ? BIO : RAIL_WHITE;
+    for (const d of coils) this.glow.emit({ x: at.x - dir.x * d, y: at.y - dir.y * d, z: at.z - dir.z * d, life: 60, size0: 0.05 + 0.07 * c, size1: 0.04, color0: hot, color1: L.color, alpha: 0.5 + 0.9 * c }, now);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 60, size0: 0.04 + 0.16 * c, size1: 0.05 + 0.1 * c, color0: hot, color1: L.color, alpha: 0.6 + 0.8 * c }, now);
   }
 
   /**
@@ -469,6 +528,12 @@ export class CombatFx {
     const L = LOOKS[look];
     if (look === 'claw') {
       this.impact(L, to, now, 0);
+      return;
+    }
+    if (L.rail) {
+      // The rail hits at once (WLK-10): the spark burst flies as the streak appears, and the streak then fades.
+      this.impact(L, to, now, 0);
+      this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: L.rail, straight: true, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color, rail: true });
       return;
     }
     if (L.beam) {
@@ -620,6 +685,32 @@ export class CombatFx {
     this.shake = Math.max(this.shake, 0.18);
   }
 
+  /**
+   * A walker's death (WLK-11): a spurt from its buckling joints at once, then, as it drops onto its body, a burst bigger
+   * than a tank's and smaller than a hero's (HERO-3): one blast with a shock ring and thrown debris, and a wreck that
+   * burns and smokes for a few seconds. A Vrax walker bursts in acid and ichor instead of fire. `size` is its drawn height.
+   */
+  walkerDeath(at: Vec, organic: boolean, size: number, now: number): void {
+    const r = this.rng;
+    const tint = organic ? 0x80e020 : 0xffa040;
+    const mid = at.clone().setY(at.y + size * 0.45);
+    if (organic) this.splatter(mid, true, now);
+    else this.sparks(mid, false, now);
+    this.after(now + WALKER_BURST_MS, (t) => {
+      const p = at.clone().setY(at.y + 0.2);
+      if (organic) this.acidBurst(p, 0.7, t);
+      this.explosion(p, 1.05, t, tint);
+      this.ring(at, size * 1.7, 520, t, organic ? 0xc8ff70 : 0xffd8a0);
+      this.shake = Math.max(this.shake, 0.14);
+      for (let i = 0; i < (this.quality.rich ? 14 : 6); i++) {
+        const a = r.range(0, Math.PI * 2);
+        const sp = r.range(1.2, 3.5);
+        this.smoke.emit({ x: at.x, y: at.y + 0.3, z: at.z, vx: Math.cos(a) * sp, vy: r.range(2.5, 5), vz: Math.sin(a) * sp, life: r.range(800, 1300), size0: 0.08, size1: 0.06, color0: organic ? 0x3a2034 : 0x222020, alpha: 0.95, gravity: 9 }, t);
+      }
+      for (let k = 0; k < 6; k++) this.after(t + 200 + k * 500, (u) => this.buildingDamage(new THREE.Vector3(at.x + r.range(-0.25, 0.25), at.y + 0.15, at.z + r.range(-0.25, 0.25)), !organic || k % 2 === 0, 1 + size * 0.2, u));
+    });
+  }
+
   /** Light steam from vents and cooling towers. */
   steam(at: Vec, now: number): void {
     if (this.busy) return;
@@ -657,6 +748,19 @@ export class CombatFx {
 
   private impact(L: Look, at: Vec, now: number, splash: number): void {
     const r = this.rng;
+    if (L.hit === 'rail') {
+      // A rail strike (WLK-10): a hard flash and a sharp burst of fast sparks, blue-white, or green ichor for the Thresher.
+      this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 110, size0: 0.42, size1: 0.14, color0: 0xffffff, color1: L.flashColor, alpha: 1.6 }, now);
+      for (let i = 0; i < (this.quality.rich ? 16 : 8); i++) {
+        const a = r.range(0, Math.PI * 2);
+        const sp = r.range(2, 5.5);
+        this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.5, 3.5), vz: Math.sin(a) * sp, life: r.range(160, 380), size0: 0.04, size1: 0.012, color0: L.bio ? BIO : RAIL_WHITE, color1: L.bio ? BIO_DEEP : RAIL_BLUE, alpha: 1.5, drag: 2, gravity: L.bio ? 8 : 5 }, now);
+      }
+      if (L.bio) this.splatter(at, true, now);
+      this.light(at.x, at.y + 0.15, at.z, L.bio ? BIO : RAIL_BLUE, 4, 160, now);
+      if (this.quality.rich) this.smoke.emit({ x: at.x, y: at.y, z: at.z, vy: 0.4, life: 600, size0: 0.08, size1: 0.35, color0: L.bio ? 0x6a8a30 : 0x8a8a90, alpha: 0.35, drag: 2 }, now);
+      return;
+    }
     if (L.hit === 'blast' || splash > 0) {
       if (L === LOOKS.heroAcid) {
         // A Dreadstrider glob lands in a wide splash with a green shock ring (HERO-4).
@@ -1073,7 +1177,7 @@ export class CombatFx {
     for (const s of this.shots) {
       const k = (now - s.born) / s.dur;
       if (k >= 1) {
-        if (s.beam) continue;
+        if (s.beam || s.rail) continue;
         this.impact(s.look, s.to, now, s.splash);
         if (!s.straight && s.splash === 0) this.landed.push({ look: s.look, to: s.to, at: now });
         continue;
@@ -1081,6 +1185,30 @@ export class CombatFx {
       keep.push(s);
       this.pathAt(s, Math.max(0, k), this.v);
       const L = s.look;
+      if (s.rail) {
+        // A rail streak (WLK-10): dead straight from muzzle to target, fading and thinning; the Sentinel's has a white-hot
+        // core and crackles with sparks along it at first, the Thresher's drips ichor and carries a bone spike across.
+        const age = now - s.born;
+        const fade = (1 - k) * (1 - k);
+        this.streaks.add(s.from, s.to, L.width * (0.35 + 0.65 * fade), s.color, L.intensity * fade);
+        if (!L.bio) this.streaks.add(s.from, s.to, L.width * 0.3 * fade, 0xffffff, L.intensity * fade);
+        if (L.spike && age < SPIKE_FLY_MS) {
+          this.w.subVectors(s.to, s.from);
+          const len = this.w.length();
+          this.v.copy(s.from).addScaledVector(this.w, age / SPIKE_FLY_MS);
+          this.w.multiplyScalar(-Math.min(L.len, len * (age / SPIKE_FLY_MS)) / Math.max(1e-6, len)).add(this.v);
+          this.streaks.add(this.w, this.v, 0.022, 0xf0e6cc, 1.6);
+        }
+        if (age < 220 && now - s.lastTrail > 35) {
+          s.lastTrail = now;
+          const r = this.rng;
+          for (let i = 0; i < 2; i++) {
+            this.v.lerpVectors(s.from, s.to, r.next());
+            this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vx: r.range(-0.6, 0.6), vy: r.range(-0.2, 0.6), vz: r.range(-0.6, 0.6), life: r.range(90, 180), size0: 0.04, size1: 0.01, color0: L.bio ? BIO : RAIL_WHITE, color1: L.bio ? BIO_DEEP : RAIL_BLUE, alpha: 1.2, gravity: L.bio ? 5 : 0 }, now);
+          }
+        }
+        continue;
+      }
       if (s.beam) {
         // A held lance beam (SKM-4): a flickering glow along its whole length with a white-hot core, fading at the end,
         // and motes thrown off where it burns into the target.
