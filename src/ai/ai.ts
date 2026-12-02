@@ -321,6 +321,12 @@ export function walkerShare(plan: Personality, armoured: boolean): number {
  */
 export const wantsWalker = (walkerValue: number, armyValue: number, share: number, walker: string): boolean => walkerValue < share * (armyValue + unitDef(walker).cost);
 
+/**
+ * A factory's choice after its hero, scout, artillery floor and Field Mender (WLK-7): a walker that is due, `walker`, ahead
+ * of everything in the mix, artillery included; otherwise the Skimmer or the usual choice as skimOr picks.
+ */
+export const walkerOr = (walker: string | null, skim: string | null, usual: string | null): string | null => walker ?? skimOr(skim, usual);
+
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
 
@@ -2106,8 +2112,9 @@ export class AI {
       // The Skimmer only against armour (SKM-6): then it is in this building's mix as its anti-armour choice, and it comes
       // ahead of the rest of the mix (not of artillery) unless the enemy is infantry-heavy by count, which crushers answer (BAL-6).
       const skimmer = skimmerOf(allowed);
-      // Walkers are trained only for their share (WLK-7), ahead of the rest of the mix (not of artillery); the usual mix
-      // keeps the other slots.
+      // Walkers are trained only for their share (WLK-7), ahead of the whole mix, artillery too (the artillery floor still
+      // comes first, AI-19): against the Vrax swarms the Aegis mix wants Hammers so often that artillery ahead of walkers
+      // left the Aegis half as many walkers as the Vrax (ROS-4). The usual mix keeps the other slots.
       const walker = walkerOf(allowed);
       const walkerNow = walker !== null && wantsWalker(walkerValue, armyValue, share, walker) ? walker : null;
       const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker);
@@ -2130,7 +2137,7 @@ export class AI {
             rifle ??
             gun ??
             mender ??
-            skimOr(walkerNow ?? (skimFirst ? (screen ?? skimmer) : null), usual()));
+            walkerOr(walkerNow, skimFirst ? (screen ?? skimmer) : null, usual()));
       if (walkerNow !== null) {
         this.stats.walkerPasses.wanted++;
         if (pick !== walkerNow) this.stats.walkerPasses.instead[pick ?? '-'] = (this.stats.walkerPasses.instead[pick ?? '-'] ?? 0) + 1;

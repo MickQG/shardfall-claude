@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, crushOrders, DEFAULT_RULES, DIFFICULTIES, MOSTLY_HEAVY, roleOf, skimOr, walkerOf, walkerShare, wantsWalker, type Personality } from '../../src/ai/ai';
+import { AI, crushOrders, DEFAULT_RULES, DIFFICULTIES, MOSTLY_HEAVY, roleOf, walkerOf, walkerOr, walkerShare, wantsWalker, type Personality } from '../../src/ai/ai';
 import { provenHarasser } from '../../src/ai/harass';
 import { crusherOf } from '../../src/ai/steamroll';
 import { canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef } from '../../src/data/defs';
@@ -237,7 +237,7 @@ describe('walker balance (WLK-6)', () => {
 });
 
 describe('the AI trains walkers (WLK-7)', () => {
-  it('WLK-7: a walker has its own AI role; the walker share is a third, a half against armour; Doomsday a half and two thirds; Raider a fifth and a third', () => {
+  it('WLK-7: a walker has its own AI role; the walker share is a third, a half against armour; Doomsday a half and two thirds; Raider a fifth and a third; a walker due comes ahead of the mix, artillery too', () => {
     expect(roleOf(unitDef(SEN))).toBe('walker');
     expect(roleOf(unitDef(THR))).toBe('walker');
     expect(walkerOf(trainableAt('hum_factory'))).toBe(SEN);
@@ -255,9 +255,13 @@ describe('the AI trains walkers (WLK-7)', () => {
     expect(wantsWalker(0, 0, 1 / 3, SEN)).toBe(true);
     expect(wantsWalker(c, c, 1 / 3, SEN)).toBe(false);
     expect(wantsWalker(c, 4 * c, 1 / 3, SEN)).toBe(true);
-    // Artillery the mix wants still comes first (AI-19).
-    expect(skimOr(SEN, 'hum_artillery')).toBe('hum_artillery');
-    expect(skimOr(SEN, 'hum_tank')).toBe(SEN);
+    // A walker that is due comes ahead of the whole mix, artillery the mix wants too (the artillery floor still comes first).
+    expect(walkerOr(SEN, null, 'hum_artillery')).toBe(SEN);
+    expect(walkerOr(SEN, null, 'hum_tank')).toBe(SEN);
+    expect(walkerOr(THR, 'ali_skimmer', 'ali_lobber')).toBe(THR);
+    expect(walkerOr(null, null, 'hum_artillery')).toBe('hum_artillery');
+    expect(walkerOr(null, 'ali_skimmer', 'ali_lobber')).toBe('ali_lobber');
+    expect(walkerOr(null, 'ali_skimmer', 'ali_brute')).toBe('ali_skimmer');
   });
 
   it('WLK-7, HAR-6: the AI rule `walkers` is on by default and can be switched off for measurement', () => {
