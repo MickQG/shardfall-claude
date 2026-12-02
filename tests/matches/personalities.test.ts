@@ -64,7 +64,7 @@ describe('AI personalities in full matches', () => {
     // Value of what it trained: tanks, artillery, walkers and heroes against everything (unit costs of either faction, roughly).
     const value = (r: MatchResult): { tech: number; all: number } => {
       const p = r.ai[0].produced;
-      const v = { inf: p.inf * 90, at: p.at * 235, tank: p.tank * 815, art: p.art * 850, hero: p.hero * 2000, walker: p.walker * 2000, air: 0, scout: p.scout * 235 };
+      const v = { inf: p.inf * 90, at: p.at * 235, tank: p.tank * 815, art: p.art * 850, hero: p.hero * 2000, walker: p.walker * 1500, air: 0, scout: p.scout * 235 };
       return { tech: v.tank + v.art + v.walker + v.hero, all: Object.values(v).reduce((t, x) => t + x, 0) };
     };
     const share = (ms: MatchResult[]): number => ms.reduce((t, r) => t + value(r).tech / Math.max(1, value(r).all), 0) / ms.length;

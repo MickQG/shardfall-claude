@@ -28,10 +28,12 @@ const moveTo = (g: Game, owner: number, kind: string, tx: number, ty: number): v
 };
 
 describe('the walkers in the data', () => {
-  it('WLK-1: the Sentinel: an Aegis tier 3 walker from the Motor Pool once a Tech Lab stands, not a hero, heavy, over three Bulwark Tanks of health, a ground-only rail cannon at range 8', () => {
+  it('WLK-1: the Sentinel: an Aegis tier 3 walker from the Motor Pool once a Tech Lab stands, not a hero, heavy, over two Bulwark Tanks of health and cheaper than the hero, a ground-only rail cannon at range 8', () => {
     const d = unitDef(SEN);
-    expect(d).toMatchObject({ faction: 'human', name: 'Sentinel', builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', speed: 35, cost: 2000, buildTime: 700, vision: 8, role: 'walker', walker: true });
-    expect(d.hp).toBeGreaterThanOrEqual(3 * unitDef('hum_tank').hp);
+    expect(d).toMatchObject({ faction: 'human', name: 'Sentinel', builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', speed: 32, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
+    expect(d.hp).toBe(1250);
+    expect(d.hp).toBeGreaterThanOrEqual(2 * unitDef('hum_tank').hp);
+    expect(d.cost).toBeLessThan(unitDef('hum_paladin').cost);
     expect(d.hero).toBeFalsy();
     expect(d.regen).toBeUndefined();
     expect(d.repair).toBeUndefined();
@@ -41,10 +43,12 @@ describe('the walkers in the data', () => {
     expect(trainableAt('hum_factory')).toContain(SEN);
   });
 
-  it('WLK-2: the Thresher: a Vrax tier 3 walker from the Brood Pit once an Evolution Chamber stands, not a hero, heavy, regenerating, a ground-only rail spine at range 8', () => {
+  it('WLK-2: the Thresher: a Vrax tier 3 walker from the Brood Pit once an Evolution Chamber stands, not a hero, heavy, regenerating, cheaper than the hero, a ground-only rail spine at range 8', () => {
     const d = unitDef(THR);
-    expect(d).toMatchObject({ faction: 'alien', name: 'Thresher', builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, speed: 35, cost: 2000, buildTime: 700, vision: 8, role: 'walker', walker: true });
-    expect(d.hp).toBeGreaterThanOrEqual(3 * unitDef('hum_tank').hp);
+    expect(d).toMatchObject({ faction: 'alien', name: 'Thresher', builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, speed: 32, cost: 1500, buildTime: 700, vision: 8, role: 'walker', walker: true });
+    expect(d.hp).toBe(1200);
+    expect(d.hp).toBeGreaterThanOrEqual(2 * unitDef('hum_tank').hp);
+    expect(d.cost).toBeLessThan(unitDef('ali_strider').cost);
     expect(d.hero).toBeFalsy();
     expect(d.weapon).toMatchObject({ damage: 110, cooldown: 50, range: 8, type: 'rail', antiAir: false, antiGround: true });
     expect(d.requires).toEqual(unitDef('ali_lobber').requires);
