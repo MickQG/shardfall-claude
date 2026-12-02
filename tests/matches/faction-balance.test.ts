@@ -34,7 +34,7 @@ describe('faction balance in full matches', () => {
     // Per game (HAR-8): the winner, and each side's answers to harassers (AI-40, AI-45) and turns on sight (AI-46).
     const detail = results.map((r, i) => {
       const g = games[i]!;
-      const side = (p: 0 | 1): string => { const a = r.ai[p]; return `${g.factions[p] === 'human' ? 'Aegis' : 'Vrax'} hold ${a.harassResponses.hold} fallBack ${a.harassResponses.fallBack} chase ${a.harassResponses.chase} push ${a.harassResponses.push} sight ${a.sightTurns} cover ${a.cover.chase}/${a.cover.run}/${a.cover.hold}`; };
+      const side = (p: 0 | 1): string => { const a = r.ai[p]; return `${g.factions[p] === 'human' ? 'Aegis' : 'Vrax'} hold ${a.harassResponses.hold} fallBack ${a.harassResponses.fallBack} chase ${a.harassResponses.chase} push ${a.harassResponses.push} sight ${a.sightTurns} cover ${a.cover.chase}/${a.cover.run}/${a.cover.hold} lab ${a.labAt < 0 ? '-' : (a.labAt / 1200).toFixed(1)} armouredPasses ${a.walkerPasses.armoured}/${a.walkerPasses.lab} produced ${Object.entries(a.produced).filter(([, v]) => v > 0).map(([k, v]) => `${k}${v}`).join(' ')} lost ${r.traded[p].lostUnits}`; };
       return `  ${g.map} seed ${g.seed}: ${r.winner === null ? 'undecided' : g.factions[r.winner] === 'human' ? 'Aegis won' : 'Vrax won'} at ${(r.ticks / 1200).toFixed(1)} min; ${side(0)}; ${side(1)}`;
     });
     await printTally([`ROS-4: Aegis ${wins.human} - Vrax ${wins.alien}, ${results.length - decided} undecided of ${results.length} (FACTION_SEEDS=${env('FACTION_SEEDS') || '-'} MATCH_SHARD=${env('MATCH_SHARD') || '-'})`, ...detail]);
