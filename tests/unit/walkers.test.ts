@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, crushOrders, DEFAULT_RULES, DIFFICULTIES, MOSTLY_HEAVY, roleOf, walkerOf, walkerOr, walkerShare, wantsWalker, type Personality } from '../../src/ai/ai';
 import { provenHarasser } from '../../src/ai/harass';
 import { crusherOf } from '../../src/ai/steamroll';
-import { canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef } from '../../src/data/defs';
+import { buildingDef, canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, damageAgainst, FP, snapshot, submit, tick, type Command, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
 import { queueRefusal } from '../../src/ui/feedback';
@@ -262,6 +262,21 @@ describe('the AI trains walkers (WLK-7)', () => {
     expect(walkerOr(null, null, 'hum_artillery')).toBe('hum_artillery');
     expect(walkerOr(null, 'ali_skimmer', 'ali_lobber')).toBe('ali_lobber');
     expect(walkerOr(null, 'ali_skimmer', 'ali_brute')).toBe('ali_skimmer');
+    // While artillery is under a fifth of the army's value, artillery the mix wants comes ahead of a due walker (AI-19).
+    expect(DEFAULT_RULES.walkerArt).toBe(0.2);
+    expect(walkerOr(SEN, null, 'hum_artillery', true)).toBe('hum_artillery');
+    expect(walkerOr(SEN, null, 'hum_tank', true)).toBe(SEN);
+    expect(walkerOr(THR, 'ali_skimmer', 'ali_lobber', true)).toBe('ali_lobber');
+  });
+
+  it('WLK-15: the Vrax economy matches the Aegis one: Gorger and Shard Hauler, and each Vrax building against its Aegis counterpart', () => {
+    const pairs: [string, string][] = [['ali_generator', 'hum_reactor'], ['ali_extractor', 'hum_refinery'], ['ali_nest', 'hum_barracks'], ['ali_pit', 'hum_factory']];
+    for (const [v, a] of pairs) {
+      expect(buildingDef(v).cost, v).toBe(buildingDef(a).cost);
+      expect(buildingDef(v).buildTime, v).toBe(buildingDef(a).buildTime);
+    }
+    expect(unitDef('ali_gorger').speed).toBe(unitDef('hum_hauler').speed);
+    expect(unitDef('ali_gorger').cost).toBe(unitDef('hum_hauler').cost);
   });
 
   it('WLK-7, HAR-6: the AI rule `walkers` is on by default and can be switched off for measurement', () => {

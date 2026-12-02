@@ -198,7 +198,8 @@ describe('dock pad', () => {
 
   it('ECO-8: three haulers on one refinery earn within 10% of before beside their field, within 15% off any side, both factions alike', () => {
     // Beside the field: credits after three minutes from the same scene before the dock pad.
-    const beside = { human: 16890, alien: 18010 };
+    // Since WLK-15 the Gorger moves and carries as the Shard Hauler, so its before-the-pad numbers are the Hauler's.
+    const beside = { human: 16890, alien: 16890 };
     for (const faction of ['human', 'alien'] as const) {
       const make = (): Game => scene(faction, [[19, 23], [20, 23], [21, 23]]);
       const g = make();
@@ -211,7 +212,7 @@ describe('dock pad', () => {
     // rhythm, which favoured whichever unit's round trip happened to fit it, averages out), before the dock pad.
     const before = {
       human: { east: 108060, west: 114380, south: 116370, north: 115030 },
-      alien: { east: 114560, west: 121380, south: 122710, north: 121570 },
+      alien: { east: 108060, west: 114380, south: 116370, north: 115030 },
     };
     const at: Record<keyof (typeof before)['human'], (gap: number) => [number, number]> = {
       east: (gap) => [35 + gap, 31],

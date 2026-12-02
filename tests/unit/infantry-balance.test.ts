@@ -389,7 +389,8 @@ describe('Vrax speed', () => {
     const s = (k: string) => unitDef(k).speed;
     expect([s('ali_skitter'), s('ali_spitter'), s('ali_stalker'), s('ali_lobber')]).toEqual([47, 29, 86, 25]);
     expect(unitDef('ali_skitter').hp).toBe(77);
-    expect([s('ali_brute'), s('ali_gorger'), s('ali_strider')]).toEqual([38, 34, 20]);
+    // The Gorger has moved as the Shard Hauler since WLK-15 (30, was 34); the Brute and the Dreadstrider are unchanged.
+    expect([s('ali_brute'), s('ali_gorger'), s('ali_strider')]).toEqual([38, s('hum_hauler'), 20]);
   });
 });
 
