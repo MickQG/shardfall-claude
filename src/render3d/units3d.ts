@@ -1773,13 +1773,16 @@ function sentinel(): RigDef {
 }
 
 /** The Thresher's model scale, its hips' height (and its body's) and how far out from the middle they sit, model units (WLK-9). */
-export const THRESHER_SCALE = 1.1;
-export const THRESHER_HIP_Y = 0.72;
-const THRESHER_HIP_R = 0.29;
-/** Where each foot rests from the body's middle, and its two long leg bones (WLK-9). */
-const THRESHER_FOOT_R = 0.85;
-const THRESHER_THIGH = 0.62;
-const THRESHER_SHIN = 1.08;
+export const THRESHER_SCALE = 1;
+export const THRESHER_HIP_Y = 1.0;
+const THRESHER_HIP_R = 0.24;
+/**
+ * Where each foot rests from the body's middle (a compact stance, a little over the unit's half-tile body radius), and
+ * its leg bones: a thigh down and out to a modest knee, and a long, near-upright shin (WLK-9).
+ */
+export const THRESHER_FOOT_R = 0.58;
+const THRESHER_THIGH = 0.44;
+const THRESHER_SHIN = 0.88;
 /** The three legs, a third of a circle apart (radians from ahead, toward +Z): two forward, one behind; each swings in turn. */
 export const THRESHER_LEGS: readonly (readonly [number, number])[] = [
   [Math.PI / 3, 0],
@@ -1788,15 +1791,18 @@ export const THRESHER_LEGS: readonly (readonly [number, number])[] = [
 ];
 /** Each foot is planted two thirds of the cycle, so only one is ever in the air (WLK-9). */
 export const THRESHER_DUTY = 2 / 3;
-/** Tiles per full gait cycle (each leg steps once). */
-export const THRESHER_STRIDE = 1.5;
-/** The spine's mount under the belly (body frame), the spine's pivot below it, and how far it pitches, radians (AIM-2). */
-export const THRESHER_MOUNT: V3 = [0, -0.13, 0];
-export const THRESHER_SPINE_DROP = 0.06;
+/** Tiles per full gait cycle (each leg steps once): each foot steps 0.9 tiles, in proportion to its long legs. */
+export const THRESHER_STRIDE = 1.35;
+/**
+ * The spine's mount under the belly (body frame), the spine's pivot hung below it on a fleshy stalk, and how far it
+ * pitches, radians (AIM-2). It hangs low between the legs, inside their shins, so it turns all round clear of them.
+ */
+export const THRESHER_MOUNT: V3 = [0, -0.12, 0];
+export const THRESHER_SPINE_DROP = 0.19;
 export const THRESHER_PITCH = { lo: -0.04, hi: 0.12 } as const;
 /** The spine's tip, where the spike leaves, and its sinew coils along it (WLK-10). */
-export const THRESHER_MUZZLE = 0.5;
-export const THRESHER_COILS: readonly number[] = [0.05, 0.15, 0.25, 0.35];
+export const THRESHER_MUZZLE = 0.46;
+export const THRESHER_COILS: readonly number[] = [0.05, 0.14, 0.23, 0.32];
 /** Darker, older bone for the spine's ribs. */
 const RIB = 0xa39274;
 
@@ -1808,18 +1814,19 @@ function thresherLeg(angle: number, phase: number): RigNode {
   return {
     geo: 'thigh',
     at: [THRESHER_HIP_R * c, THRESHER_HIP_Y, THRESHER_HIP_R * sn],
-    anim: { k: 'stalk', carry: true, phase, duty: THRESHER_DUTY, reach: (THRESHER_STRIDE * THRESHER_DUTY) / (2 * THRESHER_SCALE), lift: 0.14, foot: [out * c, out * sn], thigh: THRESHER_THIGH, shin: THRESHER_SHIN },
+    anim: { k: 'stalk', carry: true, phase, duty: THRESHER_DUTY, reach: (THRESHER_STRIDE * THRESHER_DUTY) / (2 * THRESHER_SCALE), lift: 0.16, foot: [out * c, out * sn], thigh: THRESHER_THIGH, shin: THRESHER_SHIN },
     kids: [{ geo: 'shin', at: [THRESHER_THIGH, 0, 0] }],
   };
 }
 
 /**
- * The Thresher (WLK-9): the Vrax walker, an original design in the style of the other Vrax creatures. A high, bulbous
- * carapace (team-coloured plates over dark chitin, rows of glowing vents, a crest of bone spikes and a small eyed head)
- * rides on three long, thin, jointed legs set a third of a circle apart, their knees high like a harvestman's and their
- * bone-tipped feet planted far out. Slung beneath the belly on a fleshy mount that turns all round, the rail spine: a long
- * ribbed bone barrel ringed with glowing sinew coils, fed from a sac at its breech, ending in bone prongs round a glowing
- * core. It walks one leg at a time, the body leaning toward the planted pair.
+ * The Thresher (WLK-9): the Vrax walker, an original design in the style of the other Vrax creatures. A tall, upright
+ * tripod: an egg-shaped carapace (team-coloured plates over dark chitin, rows of glowing vents, a crest of bone spikes
+ * and a small eyed head) carried high on three long legs set a third of a circle apart, each a short thigh out to a
+ * modest knee and a long, near-upright shin angled a little outward to a bone-tipped foot planted close under the body.
+ * Slung low beneath the belly on a fleshy stalk that turns all round, inside the shins, the rail spine: a ribbed bone
+ * barrel ringed with bright sinew coils, fed from a sac at its breech, ending in bone prongs round a glowing core. It
+ * walks one leg at a time, the body leaning toward the planted pair.
  */
 function thresher(): RigDef {
   return {
@@ -1829,69 +1836,75 @@ function thresher(): RigDef {
     stride: THRESHER_STRIDE,
     walk: { bob: 0.02, sway: 0.035, blend: 3.5, feet: THRESHER_LEGS, duty: THRESHER_DUTY },
     turn: 4,
-    radius: 1.0,
-    height: 1.22,
+    radius: 0.72,
+    height: 1.5,
     scale: THRESHER_SCALE,
     weapon: 'railSpike',
-    coils: THRESHER_COILS.map((x) => THRESHER_MUZZLE - x - 0.05),
+    coils: THRESHER_COILS.map((x) => THRESHER_MUZZLE - x),
     thrown: ['spine', 'shin', 'thigh'],
     shapes: {
       body: () => {
         const s = shape();
-        // The bulbous carapace, a little longer than it is wide: dark chitin, a team-dark shell over its upper half, a pale
-        // belly, and two team-coloured plates over the back.
-        s.ball(0.3, CHITIN, { at: [0, 0.18, 0], scale: [1.3, 0.95, 1.0], seg: 18 });
-        s.ball(0.3, 'teamDark', { at: [0, 0.2, 0], scale: [1.28, 0.92, 0.98], seg: 18, cut: 0.42 });
-        s.ball(0.26, BELLY, { at: [0, 0.07, 0], scale: [1.3, 0.6, 1.0], seg: 14 });
-        for (const x of [0.13, -0.1]) s.ball(0.14, 'team', { at: [x, 0.425, 0], scale: [1.15, 0.34, 1.5], seg: 12 });
-        // A crest of bone spikes down the back.
-        for (const [x, h] of [[0.2, 0.1], [0.02, 0.15], [-0.2, 0.12]] as const) s.cone(0.032, h, BONE, { at: [x, 0.44 + h / 2, 0], rot: [0, 0, 0.3], seg: 6 });
-        // Glowing gill vents down each flank, and pores over the rump.
+        // An upright egg of a carapace, a little taller than it is long and wide: dark chitin, a team-dark shell over its
+        // upper half, a pale belly, and two team-coloured plates over the back.
+        s.ball(0.27, CHITIN, { at: [0, 0.17, 0], scale: [1.08, 1.12, 0.98], seg: 18 });
+        s.ball(0.27, 'teamDark', { at: [0, 0.19, 0], scale: [1.06, 1.09, 0.96], seg: 18, cut: 0.42 });
+        s.ball(0.2, BELLY, { at: [0, -0.04, 0], scale: [1.15, 0.6, 1.1], seg: 14 });
+        for (const x of [0.1, -0.1]) s.ball(0.12, 'team', { at: [x, 0.44, 0], scale: [1.1, 0.32, 1.4], seg: 12 });
+        // A crest of bone spikes down the back, rising from the shell.
+        const top = (x: number): number => 0.17 + 0.3 * Math.sqrt(1 - (x / 0.29) ** 2);
+        for (const [x, h] of [[0.14, 0.07], [0, 0.1], [-0.14, 0.08]] as const) s.cone(0.026, h, BONE, { at: [x, top(x) - 0.015 + h / 2, 0], rot: [0, 0, 0.3], seg: 6 });
+        // Tall glowing gill vents down each flank, and pores over the rump.
         for (const side of [1, -1])
-          for (const x of [-0.16, 0, 0.16]) s.ball(0.02, ACID, { at: [x, 0.2, side * 0.297 * Math.sqrt(1 - (x / 0.39) ** 2)], scale: [0.7, 3.2, 0.6], seg: 6, glow: true });
-        for (const [x, z] of [[-0.3, 0.06], [-0.31, -0.06], [-0.27, 0]] as const) s.ball(0.018, ACID, { at: [x, 0.33, z], seg: 6, glow: true });
-        // A small head low at the front with glowing eyes and bone mandibles.
-        s.ball(0.1, CHITIN2, { at: [0.42, 0.1, 0], scale: [1.2, 0.85, 1.05], seg: 10 });
-        for (const z of [0.045, -0.045]) s.ball(0.018, GREEN, { at: [0.53, 0.13, z], seg: 6, glow: true });
-        for (const z of [0.05, -0.05]) s.cone(0.018, 0.1, BONE, { at: [0.53, 0.04, z], rot: [0, 0, -2.4], seg: 5 });
+          for (const x of [-0.13, 0, 0.13]) s.ball(0.02, ACID, { at: [x, 0.2, side * 0.262 * Math.sqrt(1 - (x / 0.29) ** 2 - 0.01)], scale: [0.7, 4, 0.6], seg: 6, glow: true });
+        for (const [x, z] of [[-0.27, 0.06], [-0.28, -0.06], [-0.25, 0]] as const) s.ball(0.018, ACID, { at: [x, 0.3, z], seg: 6, glow: true });
+        // A small head at the front with glowing eyes and bone mandibles.
+        s.ball(0.09, CHITIN2, { at: [0.3, 0.15, 0], scale: [1.15, 0.9, 1.05], seg: 10 });
+        for (const z of [0.042, -0.042]) s.ball(0.017, GREEN, { at: [0.39, 0.18, z], seg: 6, glow: true });
+        for (const z of [0.045, -0.045]) s.cone(0.017, 0.09, BONE, { at: [0.39, 0.08, z], rot: [0, 0, -2.4], seg: 5 });
         return s;
       },
-      // A long, thin upper leg along +X from the hip socket to the high knee, chitin with a team-dark plate.
+      // The upper leg along +X from the hip socket to the knee, chitin with a team-dark plate.
       thigh: () => {
         const s = shape();
-        s.ball(0.06, CHITIN2, { seg: 10 }); // the hip socket
-        s.strut([0, 0, 0], [THRESHER_THIGH, 0, 0], 0.042, CHITIN, { r2: 0.032 });
-        s.ball(0.04, 'teamDark', { at: [THRESHER_THIGH * 0.56, 0.02, 0], scale: [3.8, 0.6, 0.9], seg: 8 });
-        s.ball(0.042, CHITIN2, { at: [THRESHER_THIGH, 0, 0], seg: 8 }); // the knee
-        s.ball(0.012, ACID, { at: [THRESHER_THIGH, 0.04, 0], seg: 5, glow: true });
+        s.ball(0.058, CHITIN2, { seg: 10 }); // the hip socket
+        s.strut([0, 0, 0], [THRESHER_THIGH, 0, 0], 0.05, CHITIN, { r2: 0.042 });
+        s.ball(0.046, 'teamDark', { at: [THRESHER_THIGH * 0.5, 0.024, 0], scale: [3.2, 0.6, 0.95], seg: 8 });
+        s.ball(0.048, CHITIN2, { at: [THRESHER_THIGH, 0, 0], seg: 8 }); // the knee
+        s.ball(0.013, ACID, { at: [THRESHER_THIGH, 0.045, 0], seg: 5, glow: true });
         return s;
       },
-      // The lower leg along +X from the knee to the bone spike it stands on.
+      // The long lower leg along +X from the knee to the bone spike it stands on: a team-dark plate high on it, ridged chitin below.
       shin: () => {
         const s = shape();
-        s.strut([0, 0, 0], [THRESHER_SHIN * 0.86, 0, 0], 0.032, CHITIN, { r2: 0.016 });
-        for (const x of [0.22, 0.48]) s.ball(0.03, CHITIN2, { at: [x, 0, 0], scale: [1.8, 0.8, 0.8], seg: 6 });
-        s.cone(0.018, THRESHER_SHIN * 0.15, BONE, { at: [THRESHER_SHIN * 0.925, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 6 });
+        s.strut([0, 0, 0], [THRESHER_SHIN * 0.86, 0, 0], 0.042, CHITIN, { r2: 0.022 });
+        s.ball(0.044, 'teamDark', { at: [0.14, 0, 0], scale: [2.6, 0.85, 0.85], seg: 8 });
+        for (const x of [0.33, 0.5]) s.ball(0.033, CHITIN2, { at: [x, 0, 0], scale: [1.8, 0.8, 0.8], seg: 6 });
+        s.cone(0.022, THRESHER_SHIN * 0.14, BONE, { at: [THRESHER_SHIN * 0.93, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 6 });
         return s;
       },
-      // The fleshy mount under the belly that the spine turns on.
+      // The fleshy mount under the belly that the spine turns on, and the stalk the spine hangs from.
       mount: () => {
         const s = shape();
         s.ball(0.1, FLESH, { scale: [1.15, 0.65, 1.15], seg: 12 });
         s.ring(0.1, 0.012, BONE, { at: [0, -0.01, 0], seg: 14 });
+        s.cyl(0.04, THRESHER_SPINE_DROP, FLESH, { at: [0, -THRESHER_SPINE_DROP / 2, 0], r2: 0.05, seg: 10 });
         return s;
       },
-      // The rail spine, along +X from its pivot: the breech sac, the ribbed bone barrel with glowing sinew coils, the pronged tip.
+      // The rail spine, along +X from its pivot: the breech sac, the ribbed bone barrel ringed with bright sinew coils, the
+      // pronged tip. Thick and lit, so it reads under the body.
       spine: () => {
         const s = shape();
-        s.ball(0.06, SAC, { at: [-0.08, 0, 0], scale: [1.3, 0.85, 0.9], seg: 10 });
-        s.ball(0.065, 'team', { at: [-0.06, 0.01, 0], scale: [1.4, 0.8, 1.0], seg: 10, cut: 0.5 });
-        s.tube(0.034, 0.52, BONE, { at: [0.2, 0, 0], r2: 0.024, seg: 10 });
-        for (const [x, r] of [[0.0, 0.042], [0.1, 0.04], [0.2, 0.037], [0.3, 0.034], [0.4, 0.031]] as const) s.ring(r, 0.009, RIB, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 12 });
-        for (const x of THRESHER_COILS) s.ring(0.035 - x * 0.02, 0.007, GREEN, { at: [x + 0.05, 0, 0], rot: [0, 0, Math.PI / 2], seg: 12, glow: true });
-        s.ball(0.034, CHITIN2, { at: [0.46, 0, 0], scale: [1.3, 0.9, 1], seg: 8 });
-        for (const z of [1, -1]) s.cone(0.012, 0.09, BONE, { at: [0.51, 0, z * 0.024], rot: [z * 0.2, 0, -Math.PI / 2], seg: 5 });
-        s.ball(0.02, GREEN, { at: [0.495, 0, 0], seg: 8, glow: true });
+        s.ball(0.07, SAC, { at: [-0.07, 0, 0], scale: [1.3, 0.9, 0.95], seg: 10 });
+        s.ball(0.074, 'team', { at: [-0.05, 0.014, 0], scale: [1.35, 0.85, 1.0], seg: 10, cut: 0.5 });
+        s.ball(0.05, FLESH, { at: [0, 0.035, 0], seg: 8 }); // the knuckle it hangs from
+        s.tube(0.048, 0.4, RIB, { at: [0.19, 0, 0], r2: 0.032, seg: 12 });
+        for (const x of [0.0, 0.09, 0.18, 0.27, 0.36]) s.ring(0.058 - x * 0.05, 0.01, BONE, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 12 });
+        for (const x of THRESHER_COILS) s.ring(0.065 - x * 0.05, 0.015, ACID, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 14, glow: true });
+        s.tube(0.009, 0.34, GREEN, { at: [0.18, 0.046, 0], r2: 0.006, seg: 6, glow: true }); // a lit sinew along its back
+        s.ball(0.042, CHITIN2, { at: [0.4, 0, 0], scale: [1.3, 0.9, 1], seg: 8 });
+        for (const z of [1, -1]) s.cone(0.015, 0.09, BONE, { at: [0.44, 0, z * 0.027], rot: [z * 0.2, 0, -Math.PI / 2], seg: 5 });
+        s.ball(0.026, GREEN, { at: [THRESHER_MUZZLE - 0.02, 0, 0], seg: 8, glow: true });
         return s;
       },
     },

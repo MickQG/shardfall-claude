@@ -347,25 +347,30 @@ function sentinel(): UnitModel {
 }
 
 /**
- * The Thresher (WLK-9) in the classic view: a high, round carapace with team plates and glowing vents on three long,
- * thin, jointed legs a third of a circle apart, and the rail spine slung beneath it.
+ * The Thresher (WLK-9) in the classic view: a tall, upright tripod. An egg-shaped carapace with team plates and tall
+ * glowing vents rides high on three long legs a third of a circle apart, each out to a modest knee and down, near
+ * upright, to a foot close under the body; the rail spine hangs low beneath it, ringed with glowing coils.
  */
 function thresher(): UnitModel {
-  const m = unit(28, 28, 24, [HIVE, HIVE_D, HIVE_L, TEAM, BONE, SAC]);
-  const c = 14;
+  const m = unit(22, 22, 26, [HIVE, HIVE_D, HIVE_L, TEAM, BONE, SAC]);
+  const c = 11;
   for (const a of [Math.PI / 3, -Math.PI / 3, Math.PI]) {
     const at = (r: number, z: number): [number, number, number] => [Math.round(c + Math.cos(a) * r), Math.round(c - Math.sin(a) * r), z];
-    line(m, at(4, 13), at(9, 18), 2); // thigh up to the high knee
-    line(m, at(9, 18), at(12, 0), 2); // shin down to the foot
-    box(m, ...at(12, 0), 1, 1, 1, 5); // bone foot spike
+    line(m, at(3, 16), at(8, 13), 2); // thigh out to the knee
+    line(m, at(8, 13), at(9, 1), 2); // shin down, near upright, to the foot
+    box(m, ...at(9, 0), 1, 1, 1, 5); // bone foot spike
   }
-  sphere(m, c, c, 16, 5.5, 1); // carapace
-  sphere(m, c, c, 13, 4.5, 2); // belly
-  box(m, c - 3, c - 1, 20, 6, 3, 2, 4); // team plates
-  for (const y of [c - 5, c + 4]) box(m, c - 2, y, 16, 4, 1, 1, 6); // glowing vents
-  sphere(m, c + 6, c, 13, 2, 3); // head
-  box(m, c - 2, c, 9, 10, 1, 1, 5); // the rail spine beneath
-  box(m, c + 8, c, 9, 1, 1, 1, 6);
+  sphere(m, c, c, 18, 4.8, 1); // carapace, an upright egg
+  sphere(m, c, c, 21, 4.2, 1);
+  sphere(m, c, c, 15, 3.6, 2); // belly
+  box(m, c - 3, c - 1, 24, 6, 3, 1, 4); // team plates
+  box(m, c - 2, c - 2, 23, 4, 5, 1, 4);
+  for (const y of [c - 5, c + 4]) for (const x of [c - 2, c + 1]) box(m, x, y, 17, 1, 1, 4, 6); // tall glowing vents
+  sphere(m, c + 5, c, 17, 2, 3); // head
+  box(m, c, c, 11, 1, 1, 3, 2); // the stalk the spine hangs from
+  box(m, c - 3, c, 10, 11, 1, 2, 5); // the rail spine, low beneath
+  for (const x of [c, c + 2, c + 4, c + 6]) box(m, x, c - 1, 9, 1, 3, 4, 6); // its glowing coils
+  box(m, c + 8, c, 10, 1, 1, 2, 6); // the glowing tip
   return { hull: m };
 }
 

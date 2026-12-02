@@ -8,7 +8,8 @@ import { UNIT_MODELS } from '../../src/render/voxel/models';
 import { chargeDelay, CombatFx, LOOKS, RAIL_CHARGE_MS, RAIL_FADE_MS, shotDuration, WALKER_BURST_MS } from '../../src/render3d/fx3d';
 import { bodyPose, gaitPhase, heroHeave, restingMotion, walkerSag, WALKER_SAG_MS, type MotionState } from '../../src/render3d/motion';
 import { bodyTurnsToAim, poseRig, rigTree, stepPath, turretReach, walk, type AnimatedNode, type RigDef, type RigPose, type RigTree } from '../../src/render3d/rig';
-import { SENTINEL_PITCH, THRESHER_LEGS, THRESHER_PITCH, UNIT_RIGS } from '../../src/render3d/units3d';
+import { SENTINEL_PITCH, THRESHER_HIP_Y, THRESHER_LEGS, THRESHER_PITCH, UNIT_RIGS } from '../../src/render3d/units3d';
+import { topLayer } from '../../src/render/voxel/model';
 import { buttonKinds, SCENE_CAST, sceneSlots } from '../../src/render/menuPlan';
 import { fitPicture, project, viewDir } from '../../src/render3d/iconFit';
 import { PREVIEW_FOV, PREVIEW_PITCH, restFitPoints } from '../../src/render3d/preview3d';
@@ -46,6 +47,25 @@ function height(def: RigDef): number {
     }
   }
   return top * (def.scale ?? 1);
+}
+
+/** How far a rig standing still spreads from its middle across the ground, tiles: the farthest drawn point. */
+function spread(def: RigDef): number {
+  const t = rigTree(def);
+  poseRig(t, { ...STILL, walker: def.move === 'walker' });
+  t.root.updateMatrixWorld(true);
+  let far = 0;
+  const v = new THREE.Vector3();
+  for (const d of t.drawn) {
+    for (const p of def.shapes[d.geo]!().pieces) {
+      const pos = p.geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(d.obj.matrixWorld);
+        far = Math.max(far, Math.hypot(v.x, v.z));
+      }
+    }
+  }
+  return far * (def.scale ?? 1);
 }
 
 const paints = (def: RigDef, geo: string) => def.shapes[geo]!().pieces;
@@ -196,14 +216,14 @@ describe('the Thresher (WLK-9)', () => {
   const legs = (t: RigTree): AnimatedNode[] => t.anims.filter((a) => a.anim.k === 'stalk');
   const tip = (leg: AnimatedNode): THREE.Vector3 => world(THRESHER, leg.links![0]!, (leg.anim as { shin: number }).shin, 0, 0);
 
-  it('WLK-9: a high bulbous carapace on three long thin jointed legs a third of a circle apart', () => {
+  it('WLK-9: a tall, upright tripod: a carapace carried high on three long legs a third of a circle apart, its feet planted close under it', () => {
     const t = rigTree(THRESHER);
     expect(legs(t)).toHaveLength(3);
     const angles = THRESHER_LEGS.map(([a]) => a).sort((a, b) => a - b);
     for (let i = 0; i < 3; i++) expect(Math.abs(((angles[(i + 1) % 3]! - angles[i]! + Math.PI * 4) % (Math.PI * 2)) - (Math.PI * 2) / 3)).toBeLessThan(1e-9);
     poseRig(t, STILL);
     t.root.updateMatrixWorld(true);
-    // The carapace rides high: its underside is higher than a tank is tall, and its legs reach far out.
+    // The carapace rides high: its underside is well above a tank's top.
     const body = t.drawn.find((d) => d.geo === 'body')!;
     let low = Infinity;
     const v = new THREE.Vector3();
@@ -211,11 +231,23 @@ describe('the Thresher (WLK-9)', () => {
       const pos = p.geo.getAttribute('position');
       for (let i = 0; i < pos.count; i++) low = Math.min(low, v.fromBufferAttribute(pos, i).applyMatrix4(body.obj.matrixWorld).y);
     }
-    expect(low * THRESHER.scale!).toBeGreaterThan(height(UNIT_RIGS.hum_tank!()));
+    expect(low * THRESHER.scale!).toBeGreaterThan(1.2 * height(UNIT_RIGS.hum_tank!()));
+    // A compact stance: each foot stands a little outside the unit's half-tile body, well within 0.7 tiles of its middle.
+    const r = unitDef('ali_thresher').radius / FP;
+    let reach = 0;
     for (const leg of legs(t)) {
-      expect(Math.hypot(tip(leg).x, tip(leg).z)).toBeGreaterThan(0.8);
+      const foot = Math.hypot(tip(leg).x, tip(leg).z);
+      expect(foot).toBeGreaterThan(r);
+      expect(foot).toBeLessThan(0.65);
       expect(Math.abs(tip(leg).y)).toBeLessThan(0.02);
+      reach = Math.max(reach, foot);
     }
+    // Upright: clearly taller than its footprint is wide, in the Sentinel's height class, and far less spread than the Dreadstrider.
+    const h = height(THRESHER);
+    expect(h).toBeGreaterThan(1.25 * 2 * reach);
+    expect(h).toBeGreaterThan(0.95 * height(SENTINEL));
+    expect(h).toBeLessThan(1.1 * height(SENTINEL));
+    expect(spread(THRESHER)).toBeLessThan(0.5 * spread(UNIT_RIGS.ali_strider!()));
     expect(paints(THRESHER, 'body').some((p) => p.paint === 'team')).toBe(true);
     expect(paints(THRESHER, 'body').some((p) => p.glow)).toBe(true);
   });
@@ -251,7 +283,7 @@ describe('the Thresher (WLK-9)', () => {
     expect(high).toBeGreaterThan(0.1);
   });
 
-  it('WLK-9: one leg swings at a time and the body leans toward the planted pair; its knees ride high, above the hips', () => {
+  it('WLK-9: one leg swings at a time and the body leans toward the planted pair; its legs stand near upright, each knee bent a little outward', () => {
     const t = rigTree(THRESHER);
     const stride = THRESHER.stride!;
     let leaned = 0;
@@ -271,9 +303,38 @@ describe('the Thresher (WLK-9)', () => {
         leaned++;
       }
       pose(THRESHER, t, m);
-      for (const leg of legs(t)) expect(world(THRESHER, leg.links![0]!).y).toBeGreaterThan(world(THRESHER, leg.obj).y + 0.15);
+      for (const [k, leg] of legs(t).entries()) {
+        const hip = world(THRESHER, leg.obj);
+        const knee = world(THRESHER, leg.links![0]!);
+        const foot = tip(leg);
+        // The knee sits about level with the hip or below it (no high harvestman's knee), high above the ground, and bends
+        // out from the line from hip to foot, away from the body.
+        expect(knee.y).toBeLessThan(hip.y + 0.05);
+        expect(knee.y).toBeGreaterThan(0.6 * hip.y);
+        const u = foot.clone().sub(hip).normalize();
+        const off = knee.clone().sub(hip);
+        off.addScaledVector(u, -off.dot(u));
+        const [a] = THRESHER_LEGS[k]!;
+        expect(off.x * Math.cos(a) + off.z * Math.sin(a)).toBeGreaterThan(0.05);
+        // A modest knee: on a planted leg the shin turns less than a right angle from the thigh (a swinging leg folds more).
+        if (lifts[k] === 0) expect(knee.clone().sub(hip).angleTo(foot.clone().sub(knee))).toBeLessThan(Math.PI / 2);
+      }
     }
     expect(leaned).toBeGreaterThan(10);
+    // Standing, each leg's line from hip to foot is within 20 degrees of upright.
+    poseRig(t, STILL);
+    t.root.updateMatrixWorld(true);
+    for (const leg of legs(t)) {
+      const d = tip(leg).sub(world(THRESHER, leg.obj));
+      expect(Math.atan2(Math.hypot(d.x, d.z), -d.y)).toBeLessThan((20 * Math.PI) / 180);
+    }
+  });
+
+  it('WLK-9: its stride suits its long legs: each step is most of a hip height long, about two steps a leg a second at full speed', () => {
+    const step = THRESHER.stride! * THRESHER.walk!.duty!;
+    expect(step).toBeGreaterThan(0.6 * THRESHER_HIP_Y * THRESHER.scale!);
+    expect(step).toBeLessThan(1.0 * THRESHER_HIP_Y * THRESHER.scale!);
+    expect(speedOf('ali_thresher') / THRESHER.stride!).toBeLessThan(2.2);
   });
 
   it('WLK-9: the rail spine is slung beneath the body on a mount that turns all round, pitching a little, its coils glowing', () => {
@@ -293,12 +354,46 @@ describe('the Thresher (WLK-9)', () => {
     expect(Math.atan2(-d.z, d.x)).toBeCloseTo(-1.1, 5);
   });
 
-  it('WLK-9: the classic view draws it as a voxel model with legs reaching out from a high body', () => {
+  it('WLK-9: the rail spine is big and lit enough to read: it hangs low, reaches out past the carapace, and its thick coils glow', () => {
+    const t = rigTree(THRESHER);
+    poseRig(t, STILL);
+    t.root.updateMatrixWorld(true);
+    const muzzle = world(THRESHER, t.muzzles[0]!);
+    // Well below the body, about two thirds of a hip height up, and its tip out past the carapace's front.
+    expect(muzzle.y).toBeLessThan(0.75 * THRESHER_HIP_Y * THRESHER.scale!);
+    const body = t.drawn.find((d) => d.geo === 'body')!;
+    const v = new THREE.Vector3();
+    let front = -Infinity;
+    for (const p of paints(THRESHER, 'body')) {
+      const pos = p.geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) front = Math.max(front, v.fromBufferAttribute(pos, i).applyMatrix4(body.obj.matrixWorld).x);
+    }
+    expect(muzzle.x).toBeGreaterThan(front * THRESHER.scale!);
+    // At least four coils and a lit sinew, the coils as thick as the barrel's ribs and wider than it.
+    const lit = paints(THRESHER, 'spine').filter((p) => p.glow);
+    expect(lit.length).toBeGreaterThanOrEqual(5);
+    const box = new THREE.Box3();
+    const widths = lit.map((p) => box.setFromBufferAttribute(p.geo.getAttribute('position') as THREE.BufferAttribute).getSize(v).y);
+    expect(widths.filter((w) => w >= 0.1).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('WLK-9: the classic view draws it as a tall voxel tripod, its feet close in and its body high', () => {
     const m = UNIT_MODELS.ali_thresher!().hull;
-    // Its legs reach the ground at the model's edges while its body sits high above it.
+    // Its body sits high above the ground in the middle, and the rail spine hangs below it.
     let lowMid = Infinity;
     for (let z = 0; z < m.sz; z++) if (m.cells[(z * m.sy + (m.sy >> 1)) * m.sx + (m.sx >> 1)]) lowMid = Math.min(lowMid, z);
     expect(lowMid).toBeGreaterThan(6);
+    // Its feet (the cells on the ground) spread less wide than the model stands tall.
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let y = 0; y < m.sy; y++)
+      for (let x = 0; x < m.sx; x++)
+        if (m.cells[y * m.sx + x]) {
+          xs.push(x);
+          ys.push(y);
+        }
+    const wide = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1;
+    expect(topLayer(m) + 1).toBeGreaterThan(1.25 * wide);
   });
 });
 

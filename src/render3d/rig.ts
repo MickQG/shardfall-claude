@@ -47,8 +47,9 @@ export type Anim =
    * the hip and draws the thigh along its own +X, its first kid (the knee, `thigh` along) draws the shin along +X to the
    * tip, `shin` long. The tip rests at `foot` ([x, z] from the hip, in the body's frame) on the ground and, planted for
    * `duty` of the cycle, moves back along the body's X by `reach` either side of it, exactly as fast as the walker travels;
-   * then it swings forward lifted by `lift`. The hip turns about Y toward the tip and the knee bends up, above the line from
-   * hip to tip, like a harvestman's. The hip rides up and down with the hull.
+   * then it swings forward lifted by `lift`. The knee bends away from the line from hip to tip toward the leg's outward
+   * direction (the way its tip rests from the hip), so it points out wherever the tip is. The hip rides up and down with
+   * the hull.
    */
   | { k: 'stalk'; carry?: boolean; phase: number; duty: number; reach: number; lift: number; foot: readonly [number, number]; thigh: number; shin: number }
   /** A missile pod: tilts its mouth up by `open` radians as the pod opens (HERO-7). */
@@ -217,8 +218,9 @@ export function rigTree(def: RigDef): RigTree {
       animated.links = [shin, foot];
     }
     if (animated?.anim.k === 'stalk') {
-      // The hip turns toward the tip first, then the thigh pitches in that upright plane (WLK-9).
+      // The hip turns toward the knee first, then the thigh pitches up or down to it; the shin likewise toward the tip (WLK-9).
       o.rotation.order = 'YZX';
+      o.children[0]!.rotation.order = 'YZX';
       animated.links = [o.children[0]!];
     }
     return o;
@@ -281,6 +283,12 @@ export interface RigPose {
  * Set one rotation axis only when it changes (PERF-1): every write makes three.js rebuild the node's quaternion, and many
  * parts (idle legs, parked turrets) hold still from frame to frame.
  */
+/** Scratch for a stalking leg's IK (WLK-9): the tip, then the shin; the knee; the outward pole; the thigh's turn undone. */
+const STALK_T = new THREE.Vector3();
+const STALK_K = new THREE.Vector3();
+const STALK_P = new THREE.Vector3();
+const STALK_Q = new THREE.Quaternion();
+
 function turn(obj: THREE.Object3D, axis: 'x' | 'y' | 'z', v: number): void {
   if (obj.rotation[axis] !== v) obj.rotation[axis] = v;
 }
@@ -324,13 +332,12 @@ export function stepPath(u: number, duty = 0.5): { fore: number; lift: number } 
 /**
  * Two-bone IK in a plane (HERO-6): with the hip at the origin, the knee of a thigh `l1` long and a shin `l2` long that
  * puts the ankle at (`tx`, `ty`), bending back (the knee behind the line from hip to ankle, to -X when the foot hangs
- * below), or with `up` the other way (above the line: a harvestman's high knee, WLK-9). An ankle out of reach is drawn in
- * to it.
+ * below). An ankle out of reach is drawn in to it.
  */
-export function kneeFor(l1: number, l2: number, tx: number, ty: number, up = false): [number, number] {
+export function kneeFor(l1: number, l2: number, tx: number, ty: number): [number, number] {
   const d = Math.max(Math.abs(l1 - l2) + 1e-6, Math.min(l1 + l2 - 1e-6, Math.hypot(tx, ty)));
   const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
-  const th = Math.atan2(ty, tx) + (up ? a : -a);
+  const th = Math.atan2(ty, tx) - a;
   return [l1 * Math.cos(th), l1 * Math.sin(th)];
 }
 
@@ -430,19 +437,31 @@ export function poseRig(tree: RigTree, p: RigPose): void {
         const { fore, lift } = stepPath(p.phase + an.phase, an.duty);
         const hipY = a.pos.y + p.bob;
         // The tip's target from the hip, in the body's frame: moved fore and aft along X, on the ground or lifted.
-        const fx = an.foot[0] + an.reach * fore * e;
-        const fz = an.foot[1];
-        const fy = -(hipY - an.lift * lift * e);
-        const h = Math.hypot(fx, fz);
-        const [kx, ky] = kneeFor(an.thigh, an.shin, h, fy, true);
-        const thigh = Math.atan2(ky, kx);
+        STALK_T.set(an.foot[0] + an.reach * fore * e, -(hipY - an.lift * lift * e), an.foot[1]);
+        // Two-bone IK in 3D: the knee bends away from the line from hip to tip toward the leg's own outward direction
+        // (where its tip rests), so it keeps pointing out however far the tip moves fore or aft.
+        const d = Math.max(Math.abs(an.thigh - an.shin) + 1e-6, Math.min(an.thigh + an.shin - 1e-6, STALK_T.length()));
+        const along = (an.thigh * an.thigh + d * d - an.shin * an.shin) / (2 * d);
+        const out = Math.sqrt(Math.max(0, an.thigh * an.thigh - along * along));
+        STALK_T.normalize();
+        STALK_P.set(an.foot[0], 0, an.foot[1]).normalize();
+        STALK_P.addScaledVector(STALK_T, -STALK_P.dot(STALK_T)).normalize();
+        STALK_K.copy(STALK_T).multiplyScalar(along).addScaledVector(STALK_P, out);
+        STALK_T.multiplyScalar(d).sub(STALK_K); // now the shin, knee to tip
         obj.position.y = hipY;
         if (an.carry) obj.position.x = a.pos.x + p.lunge * p.reach;
-        // Turn to face the tip (a yaw of a about Y sends +X to (cos a, -sin a) in x and z), then pitch the thigh up to the knee.
-        const yaw = Math.atan2(-fz, fx);
+        // Turn to face the knee (a yaw of a about Y sends +X to (cos a, -sin a) in x and z), then pitch the thigh up to it.
+        const yaw = Math.atan2(-STALK_K.z, STALK_K.x);
+        const pitch = Math.atan2(STALK_K.y, Math.hypot(STALK_K.x, STALK_K.z));
         const r = obj.rotation;
-        if (r.y !== yaw || r.z !== thigh) r.set(0, yaw, thigh);
-        turn(shin!, 'z', Math.atan2(fy - ky, h - kx) - thigh);
+        if (r.y !== yaw || r.z !== pitch) r.set(0, yaw, pitch);
+        // The shin, in the thigh's own frame, turned and pitched the same way.
+        STALK_Q.setFromEuler(r).invert();
+        STALK_T.applyQuaternion(STALK_Q);
+        const sy = Math.atan2(-STALK_T.z, STALK_T.x);
+        const sz = Math.atan2(STALK_T.y, Math.hypot(STALK_T.x, STALK_T.z));
+        const sr = shin!.rotation;
+        if (sr.y !== sy || sr.z !== sz) sr.set(0, sy, sz);
         break;
       }
       case 'tip': {
