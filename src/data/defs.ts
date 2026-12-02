@@ -142,10 +142,10 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
 
   // ---- Aliens (Vrax Hive): fast, organic, regenerating ----
   ali_hq: { faction: 'alien', name: 'Hive Heart', w: 3, h: 3, hp: 1400, cost: 0, buildTime: 0, requires: [], power: 20, vision: 9, hq: true, tier: 1 },
-  ali_generator: { faction: 'alien', name: 'Bio-Generator', w: 2, h: 2, hp: 500, cost: 300, buildTime: 300, requires: ['ali_hq'], power: 60, vision: 5, tier: 1 },
-  ali_extractor: { faction: 'alien', name: 'Shard Extractor', w: 3, h: 2, hp: 800, cost: 600, buildTime: 500, requires: ['ali_generator'], power: -12, vision: 6, refinery: true, tier: 1 },
-  ali_nest: { faction: 'alien', name: 'Spawn Nest', w: 2, h: 2, hp: 600, cost: 400, buildTime: 400, requires: ['ali_generator'], power: -8, vision: 6, tier: 1 },
-  ali_pit: { faction: 'alien', name: 'Brood Pit', w: 3, h: 3, hp: 1000, cost: 900, buildTime: 700, requires: ['ali_extractor', 'ali_nest'], power: -22, vision: 6, tier: 2 },
+  ali_generator: { faction: 'alien', name: 'Bio-Generator', w: 2, h: 2, hp: 500, cost: 250, buildTime: 300, requires: ['ali_hq'], power: 60, vision: 5, tier: 1 },
+  ali_extractor: { faction: 'alien', name: 'Shard Extractor', w: 3, h: 2, hp: 800, cost: 550, buildTime: 500, requires: ['ali_generator'], power: -12, vision: 6, refinery: true, tier: 1 },
+  ali_nest: { faction: 'alien', name: 'Spawn Nest', w: 2, h: 2, hp: 600, cost: 350, buildTime: 400, requires: ['ali_generator'], power: -8, vision: 6, tier: 1 },
+  ali_pit: { faction: 'alien', name: 'Brood Pit', w: 3, h: 3, hp: 1000, cost: 850, buildTime: 700, requires: ['ali_extractor', 'ali_nest'], power: -22, vision: 6, tier: 2 },
   ali_spire: {
     faction: 'alien', name: 'Spine Spire', w: 1, h: 1, hp: 700, cost: 400, buildTime: 320, requires: ['ali_nest'], power: -12, vision: 8, needsPower: true, tier: 1,
     weapon: { damage: 32, range: 6.8, cooldown: 18, type: 'claw', antiAir: false, antiGround: true },
@@ -209,7 +209,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
 
   // ---- Aliens ----
-  ali_gorger: { faction: 'alien', name: 'Gorger', speed: 30, hp: 350, radius: 96, vision: 6, cost: 400, buildTime: 420, builtAt: 'ali_pit', requires: ['ali_extractor'], armor: 'heavy', capacity: 200, regen: 2, role: 'harvester' },
+  ali_gorger: { faction: 'alien', name: 'Gorger', speed: 34, hp: 350, radius: 96, vision: 6, cost: 350, buildTime: 420, builtAt: 'ali_pit', requires: ['ali_extractor'], armor: 'heavy', capacity: 200, regen: 2, role: 'harvester' },
   ali_skitter: {
     faction: 'alien', name: 'Skitterer', speed: 47, hp: 77, radius: 70, vision: 7, cost: 80, buildTime: 100, builtAt: 'ali_nest', requires: [], armor: 'light', regen: 1, squad: 3, role: 'raider',
     weapon: { damage: 7, range: 1.5, cooldown: 8, type: 'bite', antiAir: false, antiGround: true },

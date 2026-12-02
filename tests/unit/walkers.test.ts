@@ -269,14 +269,13 @@ describe('the AI trains walkers (WLK-7)', () => {
     expect(walkerOr(THR, 'ali_skimmer', 'ali_lobber', true)).toBe('ali_lobber');
   });
 
-  it('WLK-15: the Vrax economy matches the Aegis one: Gorger and Shard Hauler, and each Vrax building against its Aegis counterpart', () => {
+  it('WLK-15: each Vrax building takes as long to build as its Aegis counterpart; the Vrax keep their cheaper buildings and faster Gorger', () => {
     const pairs: [string, string][] = [['ali_generator', 'hum_reactor'], ['ali_extractor', 'hum_refinery'], ['ali_nest', 'hum_barracks'], ['ali_pit', 'hum_factory']];
     for (const [v, a] of pairs) {
-      expect(buildingDef(v).cost, v).toBe(buildingDef(a).cost);
       expect(buildingDef(v).buildTime, v).toBe(buildingDef(a).buildTime);
+      expect(buildingDef(v).cost, v).toBe(buildingDef(a).cost - 50);
     }
-    expect(unitDef('ali_gorger').speed).toBe(unitDef('hum_hauler').speed);
-    expect(unitDef('ali_gorger').cost).toBe(unitDef('hum_hauler').cost);
+    expect(unitDef('ali_gorger').speed).toBeGreaterThan(unitDef('hum_hauler').speed);
   });
 
   it('WLK-7, HAR-6: the AI rule `walkers` is on by default and can be switched off for measurement', () => {
