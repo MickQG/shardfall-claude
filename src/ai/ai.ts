@@ -325,7 +325,7 @@ export const wantsWalker = (walkerValue: number, armyValue: number, share: numbe
  * A factory's choice after its hero, scout, artillery floor and Field Mender (WLK-7): a walker that is due, `walker`, ahead
  * of everything in the mix, artillery included; otherwise the Skimmer or the usual choice as skimOr picks.
  */
-export const walkerOr = (walker: string | null, skim: string | null, usual: string | null): string | null => walker ?? skimOr(skim, usual);
+export const walkerOr = (walker: string | null, skim: string | null, usual: string | null, artFirst = false): string | null => (artFirst ? skimOr(walker ?? skim, usual) : (walker ?? skimOr(skim, usual)));
 
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
@@ -715,6 +715,11 @@ export interface AiRules {
   skimAt: number;
   /** (WLK-7) Trains walkers once its lab stands, about a third of its army's value; off: never trains them. */
   walkers: boolean;
+  /**
+   * (WLK-7, AI-19) Artillery's share of its army's value (alive and queued, by cost) below which artillery the mix wants
+   * still comes ahead of a due walker; at or above it the walker comes first. 0: the walker always first.
+   */
+  walkerArt: number;
   /** (AI-29) Aegis trains Field Menders, one for every three tanks; off: none (so neither of the two below applies). */
   menders: boolean;
   /** (AI-29) Badly damaged tanks fall back to a Field Mender until mended. */
@@ -772,6 +777,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   skimmers: true,
   skimAt: MOSTLY_HEAVY,
   walkers: true,
+  walkerArt: 0.2,
   menders: true,
   menderFallback: true,
   menderLoad: true,
@@ -2064,11 +2070,13 @@ export class AI {
     }
     let armyValue = 0;
     let walkerValue = 0;
+    let artValue = 0;
     const tally = (kind: string, n: number): void => {
       const d = unitDef(kind);
       if (!d.weapon || d.capacity !== undefined || d.repair) return;
       armyValue += d.cost * n;
       if (d.walker) walkerValue += d.cost * n;
+      if (roleOf(d) === 'art') artValue += d.cost * n;
     };
     for (const u of this.strengthOf(c)) tally(u.kind, 1);
     for (const [kind, n] of queued) tally(kind, n);
@@ -2137,7 +2145,7 @@ export class AI {
             rifle ??
             gun ??
             mender ??
-            walkerOr(walkerNow, skimFirst ? (screen ?? skimmer) : null, usual()));
+            walkerOr(walkerNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
       if (walkerNow !== null) {
         this.stats.walkerPasses.wanted++;
         if (pick !== walkerNow) this.stats.walkerPasses.instead[pick ?? '-'] = (this.stats.walkerPasses.instead[pick ?? '-'] ?? 0) + 1;

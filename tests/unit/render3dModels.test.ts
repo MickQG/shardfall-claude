@@ -555,6 +555,8 @@ describe('smooth movement', () => {
     for (const [kind, make] of Object.entries(UNIT_RIGS)) {
       const def = make();
       if (def.move === 'tracked' || def.move === 'wheeled') expect(def.turn, kind).toBeGreaterThanOrEqual(5);
+      // Walkers turn a little slower than other units, for weight (WLK-5).
+      else if (kind === 'hum_sentinel' || kind === 'ali_thresher') expect(def.turn ?? 4, kind).toBeGreaterThanOrEqual(3);
       else expect(def.turn ?? 4, kind).toBeGreaterThanOrEqual(4);
     }
     // A quarter turn while standing: the heading gets there within a third of a second at the tank's rate.
