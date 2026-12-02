@@ -5,7 +5,7 @@
 
 export type Faction = 'human' | 'alien';
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
-export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance';
+export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail';
 
 export interface WeaponDef {
   damage: number;
@@ -62,6 +62,8 @@ export interface UnitDef {
   aura?: { range: number; pct: number };
   /** A heavy vehicle that crushes enemy infantry squads it drives over (BAL-1). */
   crusher?: boolean;
+  /** A walker (WLK-4): a tier 3 legged battle unit that crushes every enemy ground unit but heroes and other walkers. */
+  walker?: boolean;
   /** How far from its centre a crusher flattens, fixed-point (default its radius); a hero crushes all under its body (BAL-16). */
   crushRadius?: number;
   /** Keeps shooting at enemies in range while on a move order, without stopping (SKM-3); crushers do so too (BAL-11). */
@@ -79,7 +81,7 @@ export interface UnitDef {
   /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
   carries?: readonly string[];
   /** Role hint used by the AI for composition. */
-  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support';
+  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker';
 }
 
 export interface BuildingDef {
@@ -116,6 +118,8 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   beam: { light: 100, heavy: 100, structure: 100, air: 100 },
   // The Glare Skimmer's lance (SKM-2): burns through armour, little use against infantry or walls, cannot reach aircraft.
   lance: { light: 50, heavy: 160, structure: 60, air: 0 },
+  // The walkers' rail (WLK-3): strong against armour, middling against infantry, cannot reach aircraft.
+  rail: { light: 70, heavy: 140, structure: 80, air: 0 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
@@ -197,6 +201,13 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon2: { damage: 14, range: 9, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 12, splash: 1, indirect: true, arc: 43, salvo: { count: 4, gap: 3 } },
   },
 
+  // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
+  // smaller ground unit (WLK-4) and fires on the move (WLK-5).
+  hum_sentinel: {
+    faction: 'human', name: 'Sentinel', speed: 35, hp: 1800, radius: 128, vision: 8, cost: 1600, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
+    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
+  },
+
   // ---- Aliens ----
   ali_gorger: { faction: 'alien', name: 'Gorger', speed: 34, hp: 350, radius: 96, vision: 6, cost: 350, buildTime: 420, builtAt: 'ali_pit', requires: ['ali_extractor'], armor: 'heavy', capacity: 200, regen: 2, role: 'harvester' },
   ali_skitter: {
@@ -224,6 +235,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Glare Skimmer', speed: 40, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
+  // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
+  // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
+  ali_thresher: {
+    faction: 'alien', name: 'Thresher', speed: 35, hp: 1650, radius: 128, vision: 8, cost: 1600, buildTime: 700, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, crusher: true, walker: true, firesMoving: true, role: 'walker',
+    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
+  },
   // The Vrax hero (HERO-2): a towering six-legged bio-walker whose acid cannon hits ground and air; one at a time, and
   // it regenerates.
   ali_strider: {
@@ -239,14 +256,17 @@ export const unitDef = (kind: string): UnitDef => {
 };
 
 /**
- * Whether a unit of kind `crusher` runs over an enemy unit of kind `victim` (BAL-1, BAL-10): every crusher flattens
- * infantry squads, and a hero flattens any ground unit but another hero. Aircraft are never crushed.
+ * Whether a unit of kind `crusher` runs over an enemy unit of kind `victim` (BAL-1, BAL-10, WLK-4): every crusher
+ * flattens infantry squads, a walker flattens any ground unit but a hero or another walker, and a hero flattens any
+ * ground unit but another hero. Aircraft are never crushed.
  */
 export function canCrush(crusher: string, victim: string): boolean {
   const c = unitDef(crusher);
   const v = unitDef(victim);
   if (!c.crusher || v.air || v.hero) return false;
-  return (v.squad ?? 1) > 1 || c.hero === true;
+  if (c.hero) return true;
+  if (c.walker) return !v.walker;
+  return (v.squad ?? 1) > 1;
 }
 
 export const buildingDef = (kind: string): BuildingDef => {
