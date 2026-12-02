@@ -41,7 +41,16 @@ export type Anim =
    * then swings forward lifted by `lift`; two-bone IK poses thigh and shin, and the foot stays level. The hip rides up
    * and down with the hull. The node may splay about X; its rest turn about Z is not used.
    */
-  | { k: 'step'; carry?: boolean; phase: number; fore?: number; reach: number; lift: number; knee: readonly [number, number]; ankle: readonly [number, number]; sole: number }
+  | { k: 'step'; carry?: boolean; phase: number; fore?: number; reach: number; lift: number; knee: readonly [number, number]; ankle: readonly [number, number]; sole: number; duty?: number }
+  /**
+   * A long jointed leg that plants its tip (WLK-9), the same gait as `step` with the IK turned to face the foot: the node is
+   * the hip and draws the thigh along its own +X, its first kid (the knee, `thigh` along) draws the shin along +X to the
+   * tip, `shin` long. The tip rests at `foot` ([x, z] from the hip, in the body's frame) on the ground and, planted for
+   * `duty` of the cycle, moves back along the body's X by `reach` either side of it, exactly as fast as the walker travels;
+   * then it swings forward lifted by `lift`. The hip turns about Y toward the tip and the knee bends up, above the line from
+   * hip to tip, like a harvestman's. The hip rides up and down with the hull.
+   */
+  | { k: 'stalk'; carry?: boolean; phase: number; duty: number; reach: number; lift: number; foot: readonly [number, number]; thigh: number; shin: number }
   /** A missile pod: tilts its mouth up by `open` radians as the pod opens (HERO-7). */
   | { k: 'pod'; open: number }
   /** Rotors, radar dishes: spin with time. */
@@ -92,7 +101,7 @@ export interface RigNode {
 export type Locomotion = 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air' | 'static';
 
 /** How a weapon looks when it fires (chosen by the shooter's kind). */
-export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance';
+export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike';
 
 export interface RigDef {
   shapes: Record<string, () => Shape>;
@@ -119,7 +128,19 @@ export interface RigDef {
   vents?: readonly V3[];
   /** Shapes shown only while a squad rides inside (a carrier's hatch light, R3D-38): previews, which show it empty, leave them out. */
   loadedOnly?: readonly string[];
+  /**
+   * A walker whose legs keep to its path while only its torso turns to aim, as a tank's turret does (WLK-5): its body faces
+   * the way it walks, never its target, so its planted feet stay put.
+   */
+  torso?: boolean;
+  /** Parts a dying walker throws out as it bursts (WLK-11): the first drawn node of each of these shapes. */
+  thrown?: readonly string[];
+  /** Where a rail's coils sit along its barrel, model units behind the muzzle: they light up as it charges (WLK-10). */
+  coils?: readonly number[];
 }
+
+/** Whether a unit's whole body turns to face what it shoots (AIM-1): a lone walker does, but not one that aims with its torso (WLK-5). */
+export const bodyTurnsToAim = (def: RigDef): boolean => def.move === 'walker' && !def.torso;
 
 /** Whether a preview (unit sheet, build pictures, menu scene) draws shape `geo` of `def`: all but those shown only when loaded (R3D-38). */
 export const previewDraws = (def: RigDef, geo: string): boolean => !def.loadedOnly?.includes(geo);
@@ -153,7 +174,7 @@ export interface AnimatedNode {
   anim: Anim;
   pos: THREE.Vector3;
   rot: THREE.Euler;
-  /** A stepping leg's shin and foot (HERO-6). */
+  /** A stepping leg's shin and foot (HERO-6), or a stalking leg's shin (WLK-9). */
   links?: readonly THREE.Object3D[];
 }
 
@@ -194,6 +215,11 @@ export function rigTree(def: RigDef): RigTree {
       // The foot turns back by the leg's splay last, so it can sit level whatever the leg does.
       foot.rotation.order = 'ZYX';
       animated.links = [shin, foot];
+    }
+    if (animated?.anim.k === 'stalk') {
+      // The hip turns toward the tip first, then the thigh pitches in that upright plane (WLK-9).
+      o.rotation.order = 'YZX';
+      animated.links = [o.children[0]!];
     }
     return o;
   };
@@ -276,29 +302,35 @@ export const smoothstep = (x: number): number => {
 
 /**
  * Where a stepping foot is through its cycle at phase `u` (HERO-6): `fore` from the hip, in units of the leg's reach
- * (+1 front, -1 back), and `lift` 0..1. Planted while cos(u) <= 0, it moves back from +1 to -1 at a constant rate, so
- * it stays put on the ground as the body passes over it; then it swings forward on a curve whose speed matches the
- * stance at both ends (a cubic Hermite), lifting with the eased `footLift`, so it leaves and meets the ground smoothly.
+ * (+1 front, -1 back), and `lift` 0..1. Planted for `duty` of the cycle (half by default: while cos(u) <= 0), it moves
+ * back from +1 to -1 at a constant rate, so it stays put on the ground as the body passes over it; then it swings forward
+ * on a curve whose speed matches the stance at both ends (a cubic Hermite), lifting smoothly (sin^2 over the swing, at
+ * half duty the eased `footLift`), so it leaves and meets the ground smoothly. A longer `duty` (two thirds for a
+ * three-legged walker, WLK-9) shortens the swing, so only one of its feet is ever in the air.
  */
-export function stepPath(u: number): { fore: number; lift: number } {
+export function stepPath(u: number, duty = 0.5): { fore: number; lift: number } {
   const TAU = Math.PI * 2;
-  // s runs 0..1 over the swing (u from -pi/2 to pi/2), then 1..2 over the stance.
-  const s = ((((u + Math.PI / 2) % TAU) + TAU) % TAU) / Math.PI;
-  if (s >= 1) return { fore: 1 - 2 * (s - 1), lift: 0 };
-  // Positions -1 and +1, both end slopes -2 (the stance's own speed).
-  const fore = -8 * s ** 3 + 12 * s ** 2 - 2 * s - 1;
-  return { fore, lift: footLift(u, true) };
+  const swing = 1 - duty;
+  // c runs 0..1 over the whole cycle: the swing first (0..swing, centred on u = 0), then the stance.
+  const c = ((((u + Math.PI * swing) % TAU) + TAU) % TAU) / TAU;
+  if (c >= swing) return { fore: 1 - (2 * (c - swing)) / duty, lift: 0 };
+  // Positions -1 and +1, both end slopes the stance's own speed in units of the swing.
+  const s = c / swing;
+  const m = (-2 * swing) / duty;
+  const fore = -4 * s ** 3 + 6 * s ** 2 - 1 + m * (2 * s ** 3 - 3 * s ** 2 + s);
+  return { fore, lift: Math.sin(Math.PI * s) ** 2 };
 }
 
 /**
  * Two-bone IK in a plane (HERO-6): with the hip at the origin, the knee of a thigh `l1` long and a shin `l2` long that
  * puts the ankle at (`tx`, `ty`), bending back (the knee behind the line from hip to ankle, to -X when the foot hangs
- * below). An ankle out of reach is drawn in to it.
+ * below), or with `up` the other way (above the line: a harvestman's high knee, WLK-9). An ankle out of reach is drawn in
+ * to it.
  */
-export function kneeFor(l1: number, l2: number, tx: number, ty: number): [number, number] {
+export function kneeFor(l1: number, l2: number, tx: number, ty: number, up = false): [number, number] {
   const d = Math.max(Math.abs(l1 - l2) + 1e-6, Math.min(l1 + l2 - 1e-6, Math.hypot(tx, ty)));
   const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
-  const th = Math.atan2(ty, tx) - a;
+  const th = Math.atan2(ty, tx) + (up ? a : -a);
   return [l1 * Math.cos(th), l1 * Math.sin(th)];
 }
 
@@ -370,7 +402,7 @@ export function poseRig(tree: RigTree, p: RigPose): void {
       case 'step': {
         const [shin, foot] = a.links!;
         const e = smoothstep(p.stride);
-        const { fore, lift } = stepPath(p.phase + an.phase);
+        const { fore, lift } = stepPath(p.phase + an.phase, an.duty);
         const hipY = a.pos.y + p.bob;
         const splay = a.rot.x;
         // The ankle's target in the leg's plane: under the hip, moved fore and aft, at the height that sets the sole on
@@ -390,6 +422,27 @@ export function poseRig(tree: RigTree, p: RigPose): void {
         // Level: undo the leg's swing and its splay.
         const fr = foot!.rotation;
         if (fr.x !== -splay || fr.z !== -total) fr.set(-splay, 0, -total);
+        break;
+      }
+      case 'stalk': {
+        const [shin] = a.links!;
+        const e = smoothstep(p.stride);
+        const { fore, lift } = stepPath(p.phase + an.phase, an.duty);
+        const hipY = a.pos.y + p.bob;
+        // The tip's target from the hip, in the body's frame: moved fore and aft along X, on the ground or lifted.
+        const fx = an.foot[0] + an.reach * fore * e;
+        const fz = an.foot[1];
+        const fy = -(hipY - an.lift * lift * e);
+        const h = Math.hypot(fx, fz);
+        const [kx, ky] = kneeFor(an.thigh, an.shin, h, fy, true);
+        const thigh = Math.atan2(ky, kx);
+        obj.position.y = hipY;
+        if (an.carry) obj.position.x = a.pos.x + p.lunge * p.reach;
+        // Turn to face the tip (a yaw of a about Y sends +X to (cos a, -sin a) in x and z), then pitch the thigh up to the knee.
+        const yaw = Math.atan2(-fz, fx);
+        const r = obj.rotation;
+        if (r.y !== yaw || r.z !== thigh) r.set(0, yaw, thigh);
+        turn(shin!, 'z', Math.atan2(fy - ky, h - kx) - thigh);
         break;
       }
       case 'tip': {
