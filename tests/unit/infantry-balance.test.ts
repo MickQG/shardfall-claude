@@ -37,9 +37,9 @@ describe('crushing', () => {
     expect(g.state.players[1]!.stats.unitsLost).toBe(1);
   });
 
-  it('BAL-1: tanks, Brutes and both heroes crush; harvesters, artillery, scouts and infantry do not', () => {
+  it('BAL-1, WLK-4: tanks, Brutes, both heroes and both walkers crush; harvesters, artillery, scouts and infantry do not', () => {
     const crushers = Object.keys(UNIT_DEFS).filter((k) => unitDef(k).crusher);
-    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'hum_paladin', 'hum_tank']);
+    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'ali_thresher', 'hum_paladin', 'hum_sentinel', 'hum_tank']);
     const crushes = (kind: string, victim: string): boolean => {
       const g = game([
         { owner: 0, kind, tx: 5, ty: 10 },
@@ -267,7 +267,7 @@ describe('the AI crushes', () => {
 
   it('BAL-6: against an infantry-heavy enemy the AI builds tanks and rifles rather than more anti-armour', () => {
     const cands = ['hum_rifleman', 'hum_rocketeer', 'hum_tank'];
-    const counts: Record<Role, number> = { inf: 3, at: 2, tank: 2, art: 0, air: 0, scout: 1 };
+    const counts: Record<Role, number> = { inf: 3, at: 2, tank: 2, art: 0, air: 0, scout: 1, walker: 0 };
     const pickMany = (squads: number): string[] => {
       const c = { ...counts };
       const out: string[] = [];
