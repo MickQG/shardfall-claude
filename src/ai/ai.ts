@@ -132,7 +132,7 @@ const RING: readonly (readonly [number, number])[] = [
   [Math.SQRT1_2, -Math.SQRT1_2],
 ];
 
-export type Role = 'inf' | 'at' | 'tank' | 'art' | 'air' | 'scout';
+export type Role = 'inf' | 'at' | 'tank' | 'art' | 'air' | 'scout' | 'walker';
 
 /** A shard field: a patch of shard tiles (8-way neighbours), by its tiles and centre (AI-18). */
 export interface ShardField {
@@ -187,7 +187,7 @@ export function homeFields(map: MapDef, home: { tx: number; ty: number }): Shard
 }
 
 export const roleOf = (d: UnitDef): Role =>
-  d.role === 'infantry' || d.role === 'raider' ? 'inf' : d.role === 'antiarmor' ? 'at' : d.role === 'tank' ? 'tank' : d.role === 'artillery' ? 'art' : d.role === 'air' ? 'air' : 'scout';
+  d.role === 'infantry' || d.role === 'raider' ? 'inf' : d.role === 'antiarmor' ? 'at' : d.role === 'tank' ? 'tank' : d.role === 'artillery' ? 'art' : d.role === 'air' ? 'air' : d.role === 'walker' ? 'walker' : 'scout';
 
 export interface Intel {
   /** Fractions (0..1) of recently seen armed enemy units. */
@@ -199,7 +199,8 @@ export interface Intel {
   total: number;
 }
 
-const BASE_WEIGHTS: Record<Role, number> = { inf: 0.28, at: 0.2, tank: 0.32, art: 0.08, air: 0.08, scout: 0.04 };
+// Walkers are not in the weighted mix: the walker share (WLK-7, walkerShare) decides when the factory trains one.
+const BASE_WEIGHTS: Record<Role, number> = { inf: 0.28, at: 0.2, tank: 0.32, art: 0.08, air: 0.08, scout: 0.04, walker: 0 };
 /** The Doomsday mix (AI-15): tech units (tanks, artillery) over cheap ones; its rifles come from the infantry floor. */
 const TECH_TILT: Partial<Record<Role, number>> = { tank: 0.4, art: 0, at: -0.08, inf: -0.22 };
 
@@ -298,6 +299,27 @@ export function heavyShareByCost(seen: Iterable<{ kind: string; t: number }>, ti
 export const skimmerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).firesMoving && unitDef(u).weapon?.type === 'lance') ?? null;
 /** Share of infantry squads among the armed enemies seen above which the enemy is infantry-heavy (BAL-6). */
 export const INFANTRY_HEAVY = 0.45;
+
+/** Of the kinds a building can train, its walker (the Sentinel or Thresher, WLK-7), or null. */
+export const walkerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).walker === true) ?? null;
+
+/**
+ * The share of its army's value an AI keeps in walkers once its lab stands (WLK-7): about a third, a half against an
+ * armour-heavy enemy (heavyShareByCost above MOSTLY_HEAVY, as SKM-6); Doomsday a half, two thirds against armour; Raider
+ * a fifth, a third against armour.
+ */
+export function walkerShare(plan: Personality, armoured: boolean): number {
+  if (plan === 'doomsday') return armoured ? 2 / 3 : 1 / 2;
+  if (plan === 'raider') return armoured ? 1 / 3 : 1 / 5;
+  return armoured ? 1 / 2 : 1 / 3;
+}
+
+/**
+ * Whether the next unit from a building that can train walker `walker` should be one (WLK-7): while the credits' worth
+ * of walkers (alive and queued) stays below `share` of the army's value with this walker added. With no army yet the
+ * first combat unit is a walker; after that about `share` of the value goes to walkers.
+ */
+export const wantsWalker = (walkerValue: number, armyValue: number, share: number, walker: string): boolean => walkerValue < share * (armyValue + unitDef(walker).cost);
 
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
@@ -683,6 +705,8 @@ export interface AiRules {
   skimmers: boolean;
   /** (SKM-6) The share of heavy armour by cost among the enemies seen above which it trains Skimmers. */
   skimAt: number;
+  /** (WLK-7) Trains walkers once its lab stands, about a third of its army's value; off: never trains them. */
+  walkers: boolean;
   /** (AI-29) Aegis trains Field Menders, one for every three tanks; off: none (so neither of the two below applies). */
   menders: boolean;
   /** (AI-29) Badly damaged tanks fall back to a Field Mender until mended. */
@@ -739,6 +763,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   splitRatio: SPLIT_RATIO,
   skimmers: true,
   skimAt: MOSTLY_HEAVY,
+  walkers: true,
   menders: true,
   menderFallback: true,
   menderLoad: true,
@@ -833,7 +858,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [] };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [] };
   /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
   protected readonly menders: MenderPlan;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -1950,7 +1975,7 @@ export class AI {
 
   /** Its army by role, the units queued in its buildings counted in, and the queued units by kind. */
   private roleCounts(c: Ctx): { counts: Record<Role, number>; queued: Map<string, number> } {
-    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0 };
+    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0 };
     for (const u of this.strengthOf(c)) counts[roleOf(unitDef(u.kind))]++;
     if (this.scoutId >= 0) counts.scout++;
     if (this.standing >= 0) counts.scout++;
@@ -2020,7 +2045,21 @@ export class AI {
     const raiderScouts = scoutKind !== null && this.raiderScoutRule();
     let extraScouts = 0;
     // Against mostly heavy armour (by cost, seen in the last two minutes) Vrax trains Skimmers as its main anti-armour (SKM-6).
-    const armoured = this.rules.skimmers && heavyShareByCost(this.intel.values(), c.tick) > this.rules.skimAt;
+    const heavyShare = heavyShareByCost(this.intel.values(), c.tick);
+    const armoured = this.rules.skimmers && heavyShare > this.rules.skimAt;
+    // Walkers once the lab stands (WLK-7): about `share` of the army's value (alive and queued, by cost), a higher share
+    // against an armour-heavy enemy (as SKM-6 measures it). Off with rules.walkers.
+    const share = walkerShare(this.plan, heavyShare > MOSTLY_HEAVY);
+    let armyValue = 0;
+    let walkerValue = 0;
+    const tally = (kind: string, n: number): void => {
+      const d = unitDef(kind);
+      if (!d.weapon || d.capacity !== undefined || d.repair) return;
+      armyValue += d.cost * n;
+      if (d.walker) walkerValue += d.cost * n;
+    };
+    for (const u of this.strengthOf(c)) tally(u.kind, 1);
+    for (const [kind, n] of queued) tally(kind, n);
     if (raiderScouts) {
       const queuedScouts = queued.get(scoutKind) ?? 0;
       this.standingOrdered = Math.min(this.standingOrdered, queuedScouts);
@@ -2041,7 +2080,11 @@ export class AI {
       // A hero only while the player has none, alive or queued (HERO-1).
       // No more artillery while rules.artilleryCap pieces are in production (AI-22); the steamroll opponent trains none.
       const allowed = trainable.filter(
-        (k) => unitDef(k).requires.every((r) => c.buildings.some((x) => x.kind === r)) && !(unitDef(k).hero && (queued.has(k) || c.own.some((u) => u.kind === k))) && !(roleOf(unitDef(k)) === 'art' && guns >= gunCap),
+        (k) =>
+          unitDef(k).requires.every((r) => c.buildings.some((x) => x.kind === r)) &&
+          !(unitDef(k).hero && (queued.has(k) || c.own.some((u) => u.kind === k))) &&
+          !(roleOf(unitDef(k)) === 'art' && guns >= gunCap) &&
+          !(unitDef(k).walker && !this.rules.walkers),
       );
       // Its hero takes the field whenever it is available and affordable with credits to spare (HERO-1).
       const hero = allowed.find((k) => unitDef(k).hero && c.credits >= unitDef(k).cost + 400);
@@ -2057,10 +2100,14 @@ export class AI {
       // The Skimmer only against armour (SKM-6): then it is in this building's mix as its anti-armour choice, and it comes
       // ahead of the rest of the mix (not of artillery) unless the enemy is infantry-heavy by count, which crushers answer (BAL-6).
       const skimmer = skimmerOf(allowed);
-      const mix = armoured ? allowed : allowed.filter((k) => k !== skimmer);
+      // Walkers are trained only for their share (WLK-7), ahead of the rest of the mix (not of artillery); the usual mix
+      // keeps the other slots.
+      const walker = walkerOf(allowed);
+      const walkerNow = walker !== null && wantsWalker(walkerValue, armyValue, share, walker) ? walker : null;
+      const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker);
       const skimFirst = armoured && skimmer !== null && (intel.squads ?? 0) <= INFANTRY_HEAVY;
       // A few Brutes beside the Skimmers to screen them (AI-33): one for every SCREEN_PER Skimmers, alive and queued.
-      const brute = skimFirst && this.rules.screen ? allowed.find((k) => unitDef(k).crusher && !unitDef(k).hero) : undefined;
+      const brute = skimFirst && this.rules.screen ? allowed.find((k) => unitDef(k).crusher && !unitDef(k).hero && !unitDef(k).walker) : undefined;
       const have = (k: string): number => c.own.filter((u) => u.kind === k).length + (queued.get(k) ?? 0);
       const screen = brute !== undefined && skimmer !== null && have(brute) < Math.floor(have(skimmer) / SCREEN_PER) ? brute : undefined;
       // Field Menders are not part of the fighting mix (AI-29).
@@ -2077,7 +2124,7 @@ export class AI {
             rifle ??
             gun ??
             mender ??
-            skimOr(skimFirst ? (screen ?? skimmer) : null, usual()));
+            skimOr(walkerNow ?? (skimFirst ? (screen ?? skimmer) : null), usual()));
       if (!pick) continue;
       if (unitDef(pick).repair) {
         // A Field Mender: bought like any unit, but outside the fighting mix (AI-29).
@@ -2095,6 +2142,7 @@ export class AI {
       c.credits -= cost;
       out.push({ type: 'produce', player: this.player, source: b.id, kind: pick });
       counts[roleOf(unitDef(pick))]++;
+      tally(pick, 1);
       if (pick !== this.kit.hauler) this.stats.produced[unitDef(pick).hero ? 'hero' : roleOf(unitDef(pick))]++;
       if (pick === this.kit.hauler || unitDef(pick).hero) queued.set(pick, (queued.get(pick) ?? 0) + 1);
       if (pick === scout) scoutWanted = false;
