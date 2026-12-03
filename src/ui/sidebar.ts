@@ -1,8 +1,8 @@
-import { buildingDef, hqOf, structuresOf, UNIT_DEFS, unitDef, type Faction } from '../data/defs';
+import { buildingDef, hqOf, structuresOf, unitDef, type Faction } from '../data/defs';
 import { cancelPlan } from './cancelPlan';
 import { ensureTheme, type SkinId } from './theme';
 import { fireState, queueRefusal, rallyHint, SellConfirm, superweaponRows } from './feedback';
-import { newestQueued, trainSource } from './production';
+import { newestQueued, trainKinds, trainSource } from './production';
 import { QUEUE_MAX, TICKS_PER_SECOND, type BuildingSnap, type Snapshot } from '../sim';
 
 const CSS = `
@@ -335,7 +335,7 @@ export class Sidebar {
   }
 
   private renderTrain(snap: Snapshot, faction: Faction, credits: number, mine: BuildingSnap[]): void {
-    for (const kind of Object.keys(UNIT_DEFS).filter((k) => unitDef(k).faction === faction)) {
+    for (const kind of trainKinds(faction)) {
       {
         const d = unitDef(kind);
         const producers = mine.filter((b) => b.kind === d.builtAt);

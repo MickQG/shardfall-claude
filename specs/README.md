@@ -37,5 +37,6 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `031-glare-skimmer.md` | The Glare Skimmer: a Vrax hover tank with a long-range lance against armour, the `lance` damage type, fire on the move apart from crushing, its model, beam, sounds and AI use | 31 |
 | `032-field-mender.md` | Field Mender: an Aegis repair vehicle that carries one infantry squad; repair, passenger, board and unload controls, panel, model, sound and AI use | 32 |
 | `033-ai-retreat-and-cohesion.md` | The AI judges strength fairly, retreats to friendly strength (fighting retreat when it cannot outrun), regroups, refuses harassers' bait, holds an army ball and a concave, keeps the ideal haulers per field and crawls to new fields; Crossroads redrawn around one massive centre field and three lanes; value-traded, kite and overwhelm harness scenarios | 33 |
+| `034-walkers.md` | Walkers: the Aegis Sentinel and the Vrax Thresher, tier 3 legged anti-armour crushers built in any number after the lab; the `rail` damage type, walker crushing, balance targets against a pre-tech army, AI use, models, rail shot, death and sounds | 34 |
 
 Umbrella spec: GitHub issue #1.

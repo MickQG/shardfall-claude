@@ -151,7 +151,8 @@ export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: 
 export function provenHarasser(group: readonly { id: number; kind: string; hp: number; rank?: number; x: number; y: number }[], kiting: (id: number) => boolean): boolean {
   if (group.length === 0) return false;
   const main = mainUnits(group);
-  if (main.every((f) => unitDef(f.kind).firesMoving)) return true;
+  // Walkers fire on the move too (WLK-5), but slowly come to fight: they are no harassers by that alone.
+  if (main.every((f) => unitDef(f.kind).firesMoving && !unitDef(f.kind).walker)) return true;
   return main.filter((f) => kiting(f.id)).length * 2 >= main.length;
 }
 

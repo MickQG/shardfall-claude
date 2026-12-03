@@ -158,7 +158,8 @@ export class GameView implements WorldRenderer {
   }
 
   spawn(e: SimEvent, now: number): void {
-    this.effects.spawn(e, now);
+    // The effects tell a Sentinel's rail from a Thresher's by the shooter's kind (WLK-10).
+    this.effects.spawn(e, now, (id) => this.sprites.get(id)?.art.kind);
     this.aim(e, now);
   }
 

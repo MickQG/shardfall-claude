@@ -59,8 +59,8 @@ export function battle(a: Army, b: Army, seat: 0 | 1, micro = false): Result {
   return { margin: (100 * (va - vb)) / ((cost(a) + cost(b)) / 2), aLost: 100 * (1 - va / cost(a)), bLost: 100 * (1 - vb / cost(b)), crushed, aCostLost: costLost[seat] as number, bCostLost: costLost[1 - seat] as number };
 }
 
-/** Results over two army sizes, fought from both seats. */
-export const rounds = (a: Army, b: Army, micro = false): Result[] => [1600, 3200].flatMap((budget) => [0, 1].map((seat) => battle(scale(a, budget), scale(b, budget), seat as 0 | 1, micro)));
+/** Results over two army sizes (by default 1600 and 3200 credits), fought from both seats. */
+export const rounds = (a: Army, b: Army, micro = false, budgets: readonly number[] = [1600, 3200]): Result[] => budgets.flatMap((budget) => [0, 1].map((seat) => battle(scale(a, budget), scale(b, budget), seat as 0 | 1, micro)));
 
 export const mean = (rs: Result[], k: keyof Result): number => rs.reduce((s, r) => s + r[k], 0) / rs.length;
 

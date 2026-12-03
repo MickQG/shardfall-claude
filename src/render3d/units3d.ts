@@ -1617,6 +1617,321 @@ function strider(): RigDef {
   };
 }
 
+// ---------------------------------------------------------------- Walkers (WLK-8, WLK-9)
+
+/** The Sentinel's model scale, its hips' height (and its body's) and how far out they sit, model units (WLK-8). */
+export const SENTINEL_SCALE = 1.45;
+export const SENTINEL_HIP_Y = 0.48;
+const SENTINEL_HIP_Z = 0.17;
+/** The Sentinel's leg joints in the leg's plane, the knee from the hip and the ankle from the knee, and its soles below the ankles. */
+const SENTINEL_KNEE = [-0.19, -0.2] as const;
+const SENTINEL_ANKLE = [0.21, -0.235] as const;
+const SENTINEL_KNEE3: V3 = [...SENTINEL_KNEE, 0];
+const SENTINEL_ANKLE3: V3 = [...SENTINEL_ANKLE, 0];
+const SENTINEL_SOLE = 0.045;
+/** Tiles per full gait cycle (two steps): a long stride for its height, so the walk reads heavy rather than busy. */
+export const SENTINEL_STRIDE = 1.86;
+/** Where the rail cannon pivots on the torso's right side, torso frame, and how far it pitches toward a target, radians (AIM-2). */
+export const SENTINEL_GUN: V3 = [0, 0.2, 0.235];
+export const SENTINEL_PITCH = { lo: -0.05, hi: 0.14 } as const;
+/** The cannon's muzzle, along it from the pivot, and the coils along the barrel (WLK-10: they light up as it charges). */
+export const SENTINEL_MUZZLE = 0.62;
+export const SENTINEL_COILS: readonly number[] = [0.14, 0.24, 0.34, 0.44];
+/** The rail coils' blue-white glow. */
+const RAIL_COIL = 0xa8ecff;
+
+/** One of the Sentinel's legs on side `side`, stepping at gait phase `phase`: the Paladin's planted-foot walk (HERO-6) on two legs. */
+function sentinelLeg(side: 1 | -1, phase: number): RigNode {
+  return {
+    geo: 'thigh',
+    at: [0, SENTINEL_HIP_Y, side * SENTINEL_HIP_Z],
+    anim: { k: 'step', carry: true, phase, fore: -0.02, reach: SENTINEL_STRIDE / (4 * SENTINEL_SCALE), lift: 0.08, knee: SENTINEL_KNEE, ankle: SENTINEL_ANKLE, sole: SENTINEL_SOLE },
+    kids: [{ geo: 'shin', at: SENTINEL_KNEE3, kids: [{ geo: 'foot', at: SENTINEL_ANKLE3 }] }],
+  };
+}
+
+/**
+ * The Sentinel (WLK-8): the Aegis walker, an original design in the grounded science fiction of the other Aegis vehicles
+ * (R3D-35). Two reverse-jointed legs (thigh, shin and a broad armoured foot) plant their feet and stride under a compact
+ * hip block; on it a boxy armoured torso with a sloped, team-plated chest, a low sensor head with a cyan visor and a sealed
+ * power pack swivels all round, as a tank's turret does, while the legs keep to their path (WLK-5). A long rail cannon rides
+ * on the torso's right side: two rails through four glowing coils, a breech with its capacitor; it pitches a little toward
+ * its target, clear of the body (AIM-2). Taller than a Bulwark Tank, clearly smaller than the Paladin.
+ */
+function sentinel(): RigDef {
+  return {
+    move: 'walker',
+    torso: true,
+    stride: SENTINEL_STRIDE,
+    // Two feet, right then left (WLK-8): the hull dips a little while a foot swings and leans over the planted one.
+    walk: { bob: 0.012, sway: 0.02, blend: 3.5, feet: [[Math.PI / 2, 0], [-Math.PI / 2, Math.PI]], duty: 0.5 },
+    // The body turns slower than a tank's hull, for weight (WLK-5).
+    turn: 3,
+    radius: 0.9,
+    height: 0.88,
+    scale: SENTINEL_SCALE,
+    weapon: 'rail',
+    coils: SENTINEL_COILS.map((x) => SENTINEL_MUZZLE - x),
+    thrown: ['cannon', 'shin', 'foot'],
+    shapes: {
+      // The hip block the legs hang from and the torso turns on.
+      hull: () => {
+        const s = shape();
+        s.box(0.22, 0.13, 0.2, STEEL2, { bevel: 0.2 });
+        s.box(0.06, 0.09, 0.16, GUN, { at: [0.12, -0.01, 0], bevel: 0.25 }); // front guard
+        s.box(0.05, 0.09, 0.16, GUN, { at: [-0.12, -0.01, 0], bevel: 0.25 }); // rear guard
+        s.box(0.012, 0.02, 0.1, CYAN, { at: [0.15, 0.01, 0], glow: true, bevel: 0 }); // status light
+        return s;
+      },
+      // A reverse-jointed leg (WLK-8), as the Paladin's (HERO-6): a thigh back and down from the hip to the knee, a shin
+      // forward and down to the ankle, and a foot that stays level. The hip hub is coaxial with the joint, so it turns in place.
+      thigh: () => {
+        const s = shape();
+        s.cyl(0.06, 0.14, GUN, { rot: [Math.PI / 2, 0, 0], seg: 14 }); // hip hub, reaching in to the hip block
+        s.strut([0, 0, 0], SENTINEL_KNEE3, 0.05, STEEL, { r2: 0.042 });
+        s.box(0.2, 0.14, 0.11, 'team', { at: [-0.1, -0.105, 0], rot: [0, 0, 0.81], bevel: 0.2 });
+        s.cyl(0.048, 0.12, GUN, { at: SENTINEL_KNEE3, rot: [Math.PI / 2, 0, 0], seg: 12 });
+        return s;
+      },
+      shin: () => {
+        const s = shape();
+        s.strut([0, 0, 0], SENTINEL_ANKLE3, 0.042, STEEL, { r2: 0.034 });
+        s.box(0.1, 0.17, 0.09, STEEL2, { at: [0.11, -0.12, 0], rot: [0, 0, 0.73], bevel: 0.2 }); // shin guard
+        s.tube(0.02, 0.24, GUN, { at: [0.09, -0.12, 0.06], rot: [0, 0, 0.84] }); // actuator
+        s.box(0.012, 0.03, 0.012, CYAN, { at: [0.15, -0.155, 0.05], glow: true, bevel: 0 });
+        return s;
+      },
+      foot: () => {
+        // From the ankle: the sole lies SENTINEL_SOLE below it; a broad plate with a toe and a heel spur.
+        const s = shape();
+        s.cyl(0.045, 0.1, GUN, { rot: [Math.PI / 2, 0, 0], seg: 10 });
+        s.box(0.26, 0.05, 0.15, STEEL2, { at: [0.03, -0.02, 0], bevel: 0.2 });
+        s.box(0.08, 0.045, 0.17, GUN, { at: [0.15, -0.0225, 0], bevel: 0.2 });
+        s.box(0.07, 0.045, 0.11, GUN, { at: [-0.11, -0.0225, 0], bevel: 0.2 });
+        return s;
+      },
+      torso: () => {
+        const s = shape();
+        s.cyl(0.075, 0.05, GUN, { at: [0, 0.025, 0], seg: 14 }); // the swivel ring on the hip block
+        // A boxy armoured torso with a sloped chest, team plates over the chest and shoulders.
+        s.slab([[-0.15, 0.05], [0.11, 0.05], [0.17, 0.13], [0.14, 0.27], [-0.12, 0.28], [-0.17, 0.17]], 0.28, STEEL, { bevel: 0.025 });
+        s.box(0.02, 0.11, 0.22, 'team', { at: [0.162, 0.2, 0], rot: [0, 0, 0.21], bevel: 0.2 });
+        for (const z of [0.1, -0.1]) s.box(0.2, 0.03, 0.07, 'team', { at: [-0.01, 0.285, z], bevel: 0.25 });
+        s.box(0.18, 0.1, 0.012, 'team', { at: [-0.01, 0.17, -0.146], bevel: 0 }); // left flank panel
+        s.box(0.012, 0.018, 0.16, CYAN, { at: [0.168, 0.11, 0], glow: true, bevel: 0 }); // chest vent light
+        // A low sensor head with a cyan visor, a sensor dome and an antenna.
+        s.box(0.13, 0.075, 0.13, STEEL2, { at: [0.03, 0.315, -0.03], bevel: 0.25 });
+        s.box(0.012, 0.022, 0.1, CYAN, { at: [0.097, 0.32, -0.03], glow: true, bevel: 0 });
+        s.ball(0.028, DARK, { at: [-0.01, 0.352, -0.06], seg: 8, cut: 0.55 });
+        s.cyl(0.005, 0.14, DARK, { at: [-0.05, 0.42, -0.08], seg: 4 });
+        // A sealed power pack on the back with vent slats and a cyan core light.
+        s.box(0.07, 0.16, 0.2, STEEL2, { at: [-0.19, 0.17, 0], bevel: 0.2 });
+        for (let i = 0; i < 3; i++) s.box(0.012, 0.012, 0.16, GUN, { at: [-0.228, 0.12 + i * 0.04, 0], bevel: 0 });
+        s.box(0.012, 0.02, 0.06, CYAN, { at: [-0.228, 0.235, 0], glow: true, bevel: 0 });
+        // A countermeasure box on the left shoulder; the cannon's bracket on the right.
+        s.box(0.12, 0.08, 0.05, STEEL2, { at: [-0.02, 0.22, -0.165], bevel: 0.2 });
+        s.box(0.1, 0.09, 0.05, GUN, { at: [0, 0.2, 0.16], bevel: 0.2 });
+        return s;
+      },
+      // The rail cannon, along +X from its trunnion: breech and capacitor, two rails through glowing coils, a muzzle block.
+      cannon: () => {
+        const s = shape();
+        s.cyl(0.028, 0.05, GUN, { at: [0, 0, -0.045], rot: [Math.PI / 2, 0, 0], seg: 10 }); // trunnion into the bracket
+        s.box(0.2, 0.085, 0.085, GUN, { at: [-0.03, 0, 0], bevel: 0.2 });
+        s.box(0.06, 0.092, 0.092, 'team', { at: [-0.075, 0, 0], bevel: 0.2 });
+        s.box(0.12, 0.03, 0.05, STEEL2, { at: [-0.04, 0.055, 0], bevel: 0.2 }); // capacitor
+        s.box(0.02, 0.012, 0.03, CYAN, { at: [0.025, 0.072, 0], glow: true, bevel: 0 });
+        for (const y of [0.026, -0.026]) s.box(0.5, 0.022, 0.05, STEEL, { at: [0.32, y, 0], bevel: 0.2 }); // the rails
+        s.tube(0.016, 0.5, DARK, { at: [0.32, 0, 0], seg: 8, shadow: false });
+        for (const x of SENTINEL_COILS) s.ring(0.042, 0.011, RAIL_COIL, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 14, glow: true });
+        s.box(0.05, 0.075, 0.065, GUN, { at: [0.585, 0, 0], bevel: 0.2 });
+        s.box(0.006, 0.03, 0.03, RAIL_COIL, { at: [0.612, 0, 0], glow: true, bevel: 0 });
+        return s;
+      },
+    },
+    root: {
+      kids: [
+        {
+          anim: { k: 'body' },
+          at: [0, SENTINEL_HIP_Y, 0],
+          geo: 'hull',
+          kids: [
+            {
+              // The torso turns all round on the hip block (WLK-5), its underside well clear of the hip hubs.
+              geo: 'torso',
+              at: [0, 0.065, 0],
+              anim: { k: 'turret' },
+              kids: [{ geo: 'cannon', at: SENTINEL_GUN, anim: { k: 'aim', ...SENTINEL_PITCH }, kids: [{ muzzle: true, at: [SENTINEL_MUZZLE, 0, 0] }] }],
+            },
+          ],
+        },
+        // Hung from the ground, not the hip block, so the feet plant while the body bobs and sways above them (HERO-6).
+        sentinelLeg(1, 0),
+        sentinelLeg(-1, Math.PI),
+      ],
+    },
+  };
+}
+
+/** The Thresher's model scale, its hips' height (and its body's) and how far out from the middle they sit, model units (WLK-9). */
+export const THRESHER_SCALE = 1;
+export const THRESHER_HIP_Y = 1.0;
+const THRESHER_HIP_R = 0.24;
+/**
+ * Where each foot rests from the body's middle (a compact stance, a little over the unit's half-tile body radius), and
+ * its leg bones: a thigh down and out to a modest knee, and a long, near-upright shin (WLK-9).
+ */
+export const THRESHER_FOOT_R = 0.58;
+const THRESHER_THIGH = 0.44;
+const THRESHER_SHIN = 0.88;
+/** The three legs, a third of a circle apart (radians from ahead, toward +Z): two forward, one behind; each swings in turn. */
+export const THRESHER_LEGS: readonly (readonly [number, number])[] = [
+  [Math.PI / 3, 0],
+  [-Math.PI / 3, (Math.PI * 2) / 3],
+  [Math.PI, (Math.PI * 4) / 3],
+];
+/** Each foot is planted two thirds of the cycle, so only one is ever in the air (WLK-9). */
+export const THRESHER_DUTY = 2 / 3;
+/** Tiles per full gait cycle (each leg steps once): each foot steps 0.9 tiles, in proportion to its long legs. */
+export const THRESHER_STRIDE = 1.35;
+/**
+ * The spine's mount under the belly (body frame), the spine's pivot hung below it on a fleshy stalk, and how far it
+ * pitches, radians (AIM-2). It hangs low between the legs, inside their shins, so it turns all round clear of them.
+ */
+export const THRESHER_MOUNT: V3 = [0, -0.12, 0];
+export const THRESHER_SPINE_DROP = 0.19;
+export const THRESHER_PITCH = { lo: -0.04, hi: 0.12 } as const;
+/** The spine's tip, where the spike leaves, and its sinew coils along it (WLK-10). */
+export const THRESHER_MUZZLE = 0.46;
+export const THRESHER_COILS: readonly number[] = [0.05, 0.14, 0.23, 0.32];
+/** Darker, older bone for the spine's ribs. */
+const RIB = 0xa39274;
+
+/** One of the Thresher's legs at direction `angle` from the body's middle, stepping at gait phase `phase` (WLK-9). */
+function thresherLeg(angle: number, phase: number): RigNode {
+  const c = Math.cos(angle);
+  const sn = Math.sin(angle);
+  const out = THRESHER_FOOT_R - THRESHER_HIP_R;
+  return {
+    geo: 'thigh',
+    at: [THRESHER_HIP_R * c, THRESHER_HIP_Y, THRESHER_HIP_R * sn],
+    anim: { k: 'stalk', carry: true, phase, duty: THRESHER_DUTY, reach: (THRESHER_STRIDE * THRESHER_DUTY) / (2 * THRESHER_SCALE), lift: 0.16, foot: [out * c, out * sn], thigh: THRESHER_THIGH, shin: THRESHER_SHIN },
+    kids: [{ geo: 'shin', at: [THRESHER_THIGH, 0, 0] }],
+  };
+}
+
+/**
+ * The Thresher (WLK-9): the Vrax walker, an original design in the style of the other Vrax creatures. A tall, upright
+ * tripod: an egg-shaped carapace (team-coloured plates over dark chitin, rows of glowing vents, a crest of bone spikes
+ * and a small eyed head) carried high on three long legs set a third of a circle apart, each a short thigh out to a
+ * modest knee and a long, near-upright shin angled a little outward to a bone-tipped foot planted close under the body.
+ * Slung low beneath the belly on a fleshy stalk that turns all round, inside the shins, the rail spine: a ribbed bone
+ * barrel ringed with bright sinew coils, fed from a sac at its breech, ending in bone prongs round a glowing core. It
+ * walks one leg at a time, the body leaning toward the planted pair.
+ */
+function thresher(): RigDef {
+  return {
+    move: 'walker',
+    torso: true,
+    organic: true,
+    stride: THRESHER_STRIDE,
+    walk: { bob: 0.02, sway: 0.035, blend: 3.5, feet: THRESHER_LEGS, duty: THRESHER_DUTY },
+    // The body turns slower than a tank's hull, for weight (WLK-5).
+    turn: 3,
+    radius: 0.72,
+    height: 1.5,
+    scale: THRESHER_SCALE,
+    weapon: 'railSpike',
+    coils: THRESHER_COILS.map((x) => THRESHER_MUZZLE - x),
+    thrown: ['spine', 'shin', 'thigh'],
+    shapes: {
+      body: () => {
+        const s = shape();
+        // An upright egg of a carapace, a little taller than it is long and wide: dark chitin, a team-dark shell over its
+        // upper half, a pale belly, and two team-coloured plates over the back.
+        s.ball(0.27, CHITIN, { at: [0, 0.17, 0], scale: [1.08, 1.12, 0.98], seg: 18 });
+        s.ball(0.27, 'teamDark', { at: [0, 0.19, 0], scale: [1.06, 1.09, 0.96], seg: 18, cut: 0.42 });
+        s.ball(0.2, BELLY, { at: [0, -0.04, 0], scale: [1.15, 0.6, 1.1], seg: 14 });
+        for (const x of [0.1, -0.1]) s.ball(0.12, 'team', { at: [x, 0.44, 0], scale: [1.1, 0.32, 1.4], seg: 12 });
+        // A crest of bone spikes down the back, rising from the shell.
+        const top = (x: number): number => 0.17 + 0.3 * Math.sqrt(1 - (x / 0.29) ** 2);
+        for (const [x, h] of [[0.14, 0.07], [0, 0.1], [-0.14, 0.08]] as const) s.cone(0.026, h, BONE, { at: [x, top(x) - 0.015 + h / 2, 0], rot: [0, 0, 0.3], seg: 6 });
+        // Tall glowing gill vents down each flank, and pores over the rump.
+        for (const side of [1, -1])
+          for (const x of [-0.13, 0, 0.13]) s.ball(0.02, ACID, { at: [x, 0.2, side * 0.262 * Math.sqrt(1 - (x / 0.29) ** 2 - 0.01)], scale: [0.7, 4, 0.6], seg: 6, glow: true });
+        for (const [x, z] of [[-0.27, 0.06], [-0.28, -0.06], [-0.25, 0]] as const) s.ball(0.018, ACID, { at: [x, 0.3, z], seg: 6, glow: true });
+        // A small head at the front with glowing eyes and bone mandibles.
+        s.ball(0.09, CHITIN2, { at: [0.3, 0.15, 0], scale: [1.15, 0.9, 1.05], seg: 10 });
+        for (const z of [0.042, -0.042]) s.ball(0.017, GREEN, { at: [0.39, 0.18, z], seg: 6, glow: true });
+        for (const z of [0.045, -0.045]) s.cone(0.017, 0.09, BONE, { at: [0.39, 0.08, z], rot: [0, 0, -2.4], seg: 5 });
+        return s;
+      },
+      // The upper leg along +X from the hip socket to the knee, chitin with a team-dark plate.
+      thigh: () => {
+        const s = shape();
+        s.ball(0.058, CHITIN2, { seg: 10 }); // the hip socket
+        s.strut([0, 0, 0], [THRESHER_THIGH, 0, 0], 0.05, CHITIN, { r2: 0.042 });
+        s.ball(0.046, 'teamDark', { at: [THRESHER_THIGH * 0.5, 0.024, 0], scale: [3.2, 0.6, 0.95], seg: 8 });
+        s.ball(0.048, CHITIN2, { at: [THRESHER_THIGH, 0, 0], seg: 8 }); // the knee
+        s.ball(0.013, ACID, { at: [THRESHER_THIGH, 0.045, 0], seg: 5, glow: true });
+        return s;
+      },
+      // The long lower leg along +X from the knee to the bone spike it stands on: a team-dark plate high on it, ridged chitin below.
+      shin: () => {
+        const s = shape();
+        s.strut([0, 0, 0], [THRESHER_SHIN * 0.86, 0, 0], 0.042, CHITIN, { r2: 0.022 });
+        s.ball(0.044, 'teamDark', { at: [0.14, 0, 0], scale: [2.6, 0.85, 0.85], seg: 8 });
+        for (const x of [0.33, 0.5]) s.ball(0.033, CHITIN2, { at: [x, 0, 0], scale: [1.8, 0.8, 0.8], seg: 6 });
+        s.cone(0.022, THRESHER_SHIN * 0.14, BONE, { at: [THRESHER_SHIN * 0.93, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 6 });
+        return s;
+      },
+      // The fleshy mount under the belly that the spine turns on, and the stalk the spine hangs from.
+      mount: () => {
+        const s = shape();
+        s.ball(0.1, FLESH, { scale: [1.15, 0.65, 1.15], seg: 12 });
+        s.ring(0.1, 0.012, BONE, { at: [0, -0.01, 0], seg: 14 });
+        s.cyl(0.04, THRESHER_SPINE_DROP, FLESH, { at: [0, -THRESHER_SPINE_DROP / 2, 0], r2: 0.05, seg: 10 });
+        return s;
+      },
+      // The rail spine, along +X from its pivot: the breech sac, the ribbed bone barrel ringed with bright sinew coils, the
+      // pronged tip. Thick and lit, so it reads under the body.
+      spine: () => {
+        const s = shape();
+        s.ball(0.07, SAC, { at: [-0.07, 0, 0], scale: [1.3, 0.9, 0.95], seg: 10 });
+        s.ball(0.074, 'team', { at: [-0.05, 0.014, 0], scale: [1.35, 0.85, 1.0], seg: 10, cut: 0.5 });
+        s.ball(0.05, FLESH, { at: [0, 0.035, 0], seg: 8 }); // the knuckle it hangs from
+        s.tube(0.048, 0.4, RIB, { at: [0.19, 0, 0], r2: 0.032, seg: 12 });
+        for (const x of [0.0, 0.09, 0.18, 0.27, 0.36]) s.ring(0.058 - x * 0.05, 0.01, BONE, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 12 });
+        for (const x of THRESHER_COILS) s.ring(0.065 - x * 0.05, 0.015, ACID, { at: [x, 0, 0], rot: [0, 0, Math.PI / 2], seg: 14, glow: true });
+        s.tube(0.009, 0.34, GREEN, { at: [0.18, 0.046, 0], r2: 0.006, seg: 6, glow: true }); // a lit sinew along its back
+        s.ball(0.042, CHITIN2, { at: [0.4, 0, 0], scale: [1.3, 0.9, 1], seg: 8 });
+        for (const z of [1, -1]) s.cone(0.015, 0.09, BONE, { at: [0.44, 0, z * 0.027], rot: [z * 0.2, 0, -Math.PI / 2], seg: 5 });
+        s.ball(0.026, GREEN, { at: [THRESHER_MUZZLE - 0.02, 0, 0], seg: 8, glow: true });
+        return s;
+      },
+    },
+    root: {
+      kids: [
+        {
+          anim: { k: 'body' },
+          at: [0, THRESHER_HIP_Y, 0],
+          geo: 'body',
+          kids: [
+            {
+              geo: 'mount',
+              at: THRESHER_MOUNT,
+              anim: { k: 'turret' },
+              kids: [{ geo: 'spine', at: [0, -THRESHER_SPINE_DROP, 0], anim: { k: 'aim', ...THRESHER_PITCH }, kids: [{ muzzle: true, at: [THRESHER_MUZZLE, 0, 0] }] }],
+            },
+          ],
+        },
+        // Hung from the ground, not the body, so the feet plant while the body sways above them.
+        ...THRESHER_LEGS.map(([a, ph]) => thresherLeg(a, ph)),
+      ],
+    },
+  };
+}
+
 export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_rifleman: () => infantry(false),
   hum_rocketeer: () => infantry(true),
@@ -1625,6 +1940,7 @@ export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_artillery: artillery,
   hum_hauler: hauler,
   hum_paladin: paladin,
+  hum_sentinel: sentinel,
   hum_mender: mender,
   ali_skitter: skitterer,
   ali_spitter: spitter,
@@ -1633,5 +1949,6 @@ export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   ali_lobber: lobber,
   ali_skimmer: skimmer,
   ali_gorger: gorger,
+  ali_thresher: thresher,
   ali_strider: strider,
 };

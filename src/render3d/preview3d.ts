@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { UNIT_DEFS, type UnitDef } from '../data/defs';
 import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
-import { CombatFx } from './fx3d';
+import { chargeDelay, CombatFx, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { poseRig, previewDraws, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigTree } from './rig';
+import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
@@ -324,15 +324,16 @@ export class UnitPreview {
     const squad = s.members.length > 0;
     if (squad) {
       stepSquad(s.members, { x: s.follow.x, z: s.follow.z, vx: s.follow.vx, vz: s.follow.vz, heading: mo.heading, aiming: firing, aim: s.aim, alive: s.members.length, t: now, dt, seed: SEED, free: () => true });
-    } else if (def.move === 'walker') s.figureYaw = turnToward(s.figureYaw, walkerFacing(firing, s.aim, mo.heading), 8 * dt);
+    } else if (bodyTurnsToAim(def)) s.figureYaw = turnToward(s.figureYaw, walkerFacing(firing, s.aim, mo.heading), 8 * dt);
     // Shots, as the game fires them: once the turret is on target, every standing figure a beat apart (R3D-9).
     if (firing && def.weapon && now >= s.nextShot) {
       // As in a match (AIM-1): a turret or a lone walker's body must point at the aim before the shot leaves.
       const reach = turretReach(def);
-      const turreted = reach > 0 || (!squad && def.move === 'walker');
-      const body = !squad && def.move === 'walker' ? s.figureYaw : mo.heading;
+      const turreted = reach > 0 || (!squad && bodyTurnsToAim(def));
+      const body = !squad && bodyTurnsToAim(def) ? s.figureYaw : mo.heading;
       if (readyToFire(turreted, gunYaw(body, s.turretYaw, reach), s.aim, now - s.nextShot) && elevationReady(def.weapon === 'howitzer', s.elev, now - s.nextShot)) {
-        for (let i = 0; i < m.trees.length; i++) s.pending.push({ at: now + i * 55, figure: i });
+        // A rail gathers its charge first (WLK-10).
+        for (let i = 0; i < m.trees.length; i++) s.pending.push({ at: now + i * 55 + chargeDelay(def.weapon), figure: i });
         if (def.weapon === 'claw') {
           s.lunge = now;
           s.strikeAt = now;
@@ -363,6 +364,7 @@ export class UnitPreview {
     }
     // The rig, posed exactly as poseUnit poses it in a match.
     const walker = def.move === 'walker';
+    const turns = bodyTurnsToAim(def);
     m.trees.forEach((tree, i) => {
       const mm = squad ? s.members[i]! : null;
       const fm = mm ? mm.motion : mo;
@@ -371,7 +373,7 @@ export class UnitPreview {
         tree.root.rotation.set(0, -mm.yaw, 0);
       } else {
         tree.root.position.set(0, 0, 0);
-        tree.root.rotation.set(0, -(walker ? s.figureYaw : mo.heading), 0);
+        tree.root.rotation.set(0, -(turns ? s.figureYaw : mo.heading), 0);
       }
       const phase = gaitPhase(fm.dist, def.stride ?? 1) + i * 1.7 + SEED;
       const pose = bodyPose(def.move, fm, phase, now, SEED + i, mm ? undefined : def.walk);
@@ -383,7 +385,7 @@ export class UnitPreview {
       }
       const heave = heroHeave(def.weapon, now - (s.lastFire[i] ?? -1e9));
       poseRig(tree, {
-        turret: turretOnBody(s.turretYaw, !mm && walker ? s.figureYaw : mo.heading),
+        turret: turretOnBody(s.turretYaw, !mm && turns ? s.figureYaw : mo.heading),
         kick: recoil(now - (s.lastFire[i] ?? -1e9)),
         lunge: now - s.lunge < 260 ? Math.sin(((now - s.lunge) / 260) * Math.PI) : 0,
         strike: strikeAfter(now - s.strikeAt),
@@ -424,7 +426,16 @@ export class UnitPreview {
     const flight = ((w?.flight ?? 0) * 1000) / TICKS_PER_SECOND;
     const melee = look === 'claw';
     s.pending = s.pending.filter((p) => {
-      if (p.at > now) return true;
+      if (p.at > now) {
+        // The coils light up while a rail charges (WLK-10).
+        const muzzle = m.trees[p.figure]?.muzzles[0];
+        if (muzzle && chargeDelay(look) > 0 && p.at - now <= RAIL_CHARGE_MS) {
+          muzzle.getWorldPosition(this.v);
+          this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
+          this.fx.railCharge(look, this.v, this.v2, (m.def.coils ?? []).map((c) => c * (m.def.scale ?? 1)), 1 - (p.at - now) / RAIL_CHARGE_MS, now);
+        }
+        return true;
+      }
       const tree = m.trees[p.figure];
       if (!tree) return false;
       // Shots fly out to the weapon's real range, off the plinth, as at a target in a match; claws strike just ahead.

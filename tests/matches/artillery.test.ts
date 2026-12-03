@@ -12,7 +12,7 @@ describe('AI artillery in full matches', () => {
     const rs = await playMatches(sides.map(([seed, a, b]) => ({ seed, factions: [a, b] as ['human' | 'alien', 'human' | 'alien'], difficulties: [DIFFICULTIES.medium, DIFFICULTIES.medium] as [typeof DIFFICULTIES.medium, typeof DIFFICULTIES.medium], maxTicks: 20 * 60 * 14, personalities: ['balanced', 'raider'] as [Personality, Personality], rules: aiRules() })));
     const share = rs.map((r) => {
       const p = r.ai[0].produced;
-      const v = [p.inf * 90, p.at * 235, p.tank * 815, p.art * 850, p.hero * 2000, p.scout * 235];
+      const v = [p.inf * 90, p.at * 235, p.tank * 815, p.art * 850, p.hero * 3000, p.scout * 235];
       return v[3]! / Math.max(1, v.reduce((a, b) => a + b, 0));
     });
     // The measurement, for balance work (HAR-6): each game's sides, artillery share and what each AI trained, by role.

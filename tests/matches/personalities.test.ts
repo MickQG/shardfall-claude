@@ -59,13 +59,13 @@ describe('AI personalities in full matches', () => {
     expect(share(rs)).toBeGreaterThan(share(b));
   }, LONG);
 
-  it('AI-15, HAR-11: Doomsday techs up first, fields more tanks, artillery and heroes but keeps rifles, builds its superweapon only when strong, and wins its share', async () => {
+  it('AI-15, HAR-11, WLK-7: Doomsday techs up first, fields more tanks, artillery, walkers and heroes but keeps rifles, builds its superweapon only when strong, and wins its share', async () => {
     const [d, b] = await Promise.all([series('doomsday'), series('balanced')]);
-    // Value of what it trained: tanks, artillery and heroes against everything (unit costs of either faction, roughly).
+    // Value of what it trained: tanks, artillery, walkers and heroes against everything (unit costs of either faction, roughly).
     const value = (r: MatchResult): { tech: number; all: number } => {
       const p = r.ai[0].produced;
-      const v = { inf: p.inf * 90, at: p.at * 235, tank: p.tank * 815, art: p.art * 850, hero: p.hero * 2000, air: 0, scout: p.scout * 235 };
-      return { tech: v.tank + v.art + v.hero, all: Object.values(v).reduce((t, x) => t + x, 0) };
+      const v = { inf: p.inf * 90, at: p.at * 235, tank: p.tank * 815, art: p.art * 850, hero: p.hero * 3000, walker: p.walker * 1500, air: 0, scout: p.scout * 235 };
+      return { tech: v.tank + v.art + v.walker + v.hero, all: Object.values(v).reduce((t, x) => t + x, 0) };
     };
     const share = (ms: MatchResult[]): number => ms.reduce((t, r) => t + value(r).tech / Math.max(1, value(r).all), 0) / ms.length;
     // Measurement first, so a failing run still shows it: each game's winner (D Doomsday, B Balanced, - undecided) by side.

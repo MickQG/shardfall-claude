@@ -16,6 +16,8 @@ export interface UnitCard {
   work: string | null;
   /** A hero's aura (HERO-9) in plain words, or null. */
   aura: string | null;
+  /** What a crusher runs over (BAL-1, BAL-10, WLK-4), in plain words, or null for a unit that crushes nothing. */
+  crushes: string | null;
   /** Armour classes the weapon deals full damage or more to, with the enemy kinds of that class. */
   strong: { armour: string; units: string[] }[];
   /** Enemy kinds that can hit this unit for full damage or more, but those it kites (fires on the move and out-ranges, hurting them). */
@@ -54,7 +56,7 @@ export function statMax(): UnitStats {
 /** How full a bar is, 0..1: the square root of the share of the largest, so small units still show (INF-7). */
 export const statFill = (value: number, max: number): number => (max > 0 ? Math.sqrt(Math.max(0, value) / max) : 0);
 
-const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Repair and transport' };
+const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Repair and transport', walker: 'Anti-armour' };
 const ARMOUR: readonly [ArmorType, string][] = [
   ['light', 'Light'],
   ['heavy', 'Heavy'],
@@ -90,6 +92,14 @@ export function workOf(d: UnitDef): string | null {
 /** A hero's aura (HERO-9) in plain words, or null. */
 export const auraOf = (d: UnitDef): string | null => (d.aura ? `Boosts the firepower of friendly units within ${d.aura.range} tiles by ${d.aura.pct}%` : null);
 
+/** What a crusher runs over (BAL-1, BAL-10, WLK-4) in plain words, or null. */
+export function crushesOf(d: UnitDef): string | null {
+  if (!d.crusher) return null;
+  if (d.hero) return 'Every ground unit but a hero';
+  if (d.walker) return 'Infantry and smaller vehicles (not heroes or other walkers)';
+  return 'Infantry squads';
+}
+
 /** One card per unit kind of `faction`, in definition order. */
 export function unitCards(faction: Faction): UnitCard[] {
   const all = Object.entries(UNIT_DEFS);
@@ -111,6 +121,7 @@ export function unitCards(faction: Faction): UnitCard[] {
         canAttack: !!w,
         work: workOf(d),
         aura: auraOf(d),
+        crushes: crushesOf(d),
         // Unit armour classes the enemy fields no unit of (no aircraft, since the heroes replaced them) are left out.
         strong: w
           ? ARMOUR.filter(([a]) => hurts(w, a))

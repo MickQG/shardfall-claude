@@ -19,7 +19,8 @@
 - **Map** – the battlefield a skirmish is played on, chosen before the game: a hand-made map (Crossroads, Riverbed or Highlands) or a generated map; every map is the same for both players, turned half a turn.
 - **Generated map** – a map produced from a map seed; the same seed always gives the same map.
 - **Map seed** – the number that identifies a generated map; shown so a map can be replayed or shared.
-- **Tier** – depth in the tech tree (1–3).
+- **Tier** – depth in the tech tree (1–3). A building's tier is its own; a unit's tier is the highest tier of the buildings it needs, both where it is built and what it requires (Rifleman tier 1, Bulwark Tank tier 2, Hammer Artillery tier 3).
+- **Pre-tech army** – an army made only of tier 1 and tier 2 units, everything a player can field before a Tech Lab or Evolution Chamber stands. _Avoid_: tier 1 spam.
 - **Power grid** – total power produced versus consumed; a deficit slows production and disables power-hungry buildings.
 - **Fog of war** – per-player visibility: hidden, explored (remembered), visible.
 - **Superweapon** – a faction's long-charging area-effect weapon.
@@ -29,9 +30,10 @@
 - **Rally point** – where a production building sends newly built units.
 - **Combat unit** – any unit that can attack; haulers are not combat units.
 - **Infantry squad** – a unit made of several foot soldiers that move, fight and die as one (Rifleman, Rocketeer, Skitterer, Spitter). _Avoid_: infantry blob, troop.
-- **Crusher** – a heavy unit that kills enemy infantry squads by driving over them (Bulwark Tank, Brute, and both heroes; a hero also crushes vehicles).
+- **Crusher** – a heavy unit that kills enemy infantry squads by driving over them (Bulwark Tank, Brute, both walkers and both heroes); a walker also crushes every smaller ground unit, and a hero crushes every ground unit but another hero.
 - **Steamroll** – the strategy of out-producing the enemy and driving one large mixed army, built around crushers, forward as one body, the crushers flattening infantry squads on the way. _Avoid_: tank spam, tank rush.
 - **Hero** – a faction's one giant unit (the Paladin or the Dreadstrider): a durable meat-shield tank, at most one per player at a time. _Avoid_: epic unit.
+- **Walker** – a tier 3 legged battle unit that is not a hero and can be built in any number: the Aegis Sentinel (two legs) and the Vrax Thresher (three legs). Strong against armour, middling against infantry. _Avoid_: mech, titan, tripod (as a name).
 - **Unit kind** – what a unit is (Rifleman, Bulwark Tank, Brute…). "Type" is reserved for damage types and armour types.
 - **Difficulty** – how well the AI plays (Easy, Medium, Hard): its reaction time, actions per minute and resource bonus; never its vision or the rules.
 - **Personality** – the strategy an AI opponent commits to for a match (Raider, Balanced or Doomsday); chosen independently of Difficulty, and changes only what the AI chooses to do.

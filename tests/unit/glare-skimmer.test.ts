@@ -74,7 +74,7 @@ describe('the Glare Skimmer in the simulation', () => {
     expect(shotAt(10).hits).toBe(0);
   });
 
-  it('SKM-3: on a plain move order it keeps firing at enemies in range without stopping; a unit without the flag holds fire', () => {
+  it('SKM-3, WLK-5: on a plain move order it keeps firing at enemies in range without stopping; a unit without the flag holds fire', () => {
     const drive = (kind: string): { shots: number; moved: boolean } => {
       const g = game([
         { owner: 0, kind, tx: 3, ty: 4 },
@@ -93,8 +93,9 @@ describe('the Glare Skimmer in the simulation', () => {
     expect(sk.moved).toBe(true);
     expect(sk.shots).toBeGreaterThan(0);
     expect(drive('ali_spitter')).toEqual({ shots: 0, moved: true });
-    // The flag is not crushing: crushers keep their own rule (BAL-11).
-    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving)).toEqual([SKIM]);
+    // The flag is not crushing: crushers keep their own rule (BAL-11). Besides the Skimmer only the walkers carry it (WLK-5).
+    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && !unitDef(k).walker)).toEqual([SKIM]);
+    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && unitDef(k).walker).sort()).toEqual(['ali_thresher', 'hum_sentinel']);
   });
 
   it('SKM-3: it crushes nothing: driving through an enemy squad flattens no one', () => {

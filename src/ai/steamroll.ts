@@ -136,8 +136,8 @@ const find = (faction: Faction, what: string, f: (k: string) => boolean): string
   return k;
 };
 
-/** A faction's crusher: its Bulwark Tank or Brute, the crushing unit that is not its hero (HAR-5). */
-export const crusherOf = (faction: Faction): string => find(faction, 'crusher', (u) => !!unitDef(u).crusher && !unitDef(u).hero && unitDef(u).capacity === undefined);
+/** A faction's crusher: its Bulwark Tank or Brute, the crushing unit that is neither its hero nor its walker (HAR-5). */
+export const crusherOf = (faction: Faction): string => find(faction, 'crusher', (u) => !!unitDef(u).crusher && !unitDef(u).hero && !unitDef(u).walker && unitDef(u).capacity === undefined);
 
 /** A faction's rifle infantry: its Rifleman or Skitterer, the barracks squad that needs nothing else (HAR-5). */
 export const rifleOf = (faction: Faction): string => find(faction, 'rifle', (u) => (unitDef(u).role === 'infantry' || unitDef(u).role === 'raider') && unitDef(u).requires.length === 0);

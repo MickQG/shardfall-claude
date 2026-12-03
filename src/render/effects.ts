@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { SimEvent } from '../sim';
-import { buildingDef } from '../data/defs';
+import { buildingDef, UNIT_DEFS } from '../data/defs';
 import { OWNER_COLORS } from './colors';
 import { muzzleFor, shadeCube } from './gfx';
 import { tileToScreen } from './iso';
@@ -14,7 +14,15 @@ interface Fx {
 
 const TICK_MS = 50;
 const toScreen = (x: number, y: number): { x: number; y: number } => tileToScreen(x / 256, y / 256);
-const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, lance: 0xc6ff6a };
+const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff };
+/**
+ * A rail shot in the classic view (WLK-10): the muzzle gathers a glow for RAIL_CHARGE_2D ms, then a dead-straight streak
+ * fades over RAIL_FADE_2D ms with a spark burst at the target; blue-white for the Sentinel, green ichor with a bone spike
+ * for the Thresher.
+ */
+export const RAIL_CHARGE_2D = 140;
+export const RAIL_FADE_2D = 500;
+const RAIL_VRAX = 0x9dff3c;
 /** How long the classic view holds a lance beam, ms (SKM-4). */
 const LANCE_MS = 420;
 /** Shots fired by top-rank (elite) units, in both renderers (BAL-7). */
@@ -37,9 +45,11 @@ export class Effects {
     return g;
   }
 
-  spawn(e: SimEvent, now: number): void {
+  /** Draw a simulation event; `kindOf` names the kind of a unit by id, where the view knows it (a rail's look, WLK-10). */
+  spawn(e: SimEvent, now: number, kindOf?: (id: number) => string | undefined): void {
     switch (e.t) {
       case 'shot':
+        if (e.weapon === 'rail') return this.rail(e, now, (kindOf?.(e.src) ?? '').startsWith('ali_'));
         return this.shot(e, now);
       case 'boom':
         return this.boom(e.x, e.y, e.r, now);
@@ -114,6 +124,43 @@ export class Effects {
     }
   }
 
+  /** A rail shot (WLK-10): a charge glow at the muzzle, then a streak drawn whole at once that fades, and sparks at the target. */
+  private rail(e: Extract<SimEvent, { t: 'shot' }>, now: number, vrax: boolean): void {
+    const a = toScreen(e.x, e.y);
+    const b = toScreen(e.tx, e.ty);
+    const aY = a.y - 14;
+    const bY = b.y - 8;
+    const color = e.elite ? ELITE_SHOT_2D : vrax ? RAIL_VRAX : WEAPON_COLOR.rail!;
+    const core = vrax ? 0xf0e6cc : 0xffffff;
+    this.add(RAIL_CHARGE_2D, now, (k, g) => g.clear().circle(a.x, aY, 2 + 6 * k).fill({ color, alpha: 0.4 + 0.6 * k }), a.y);
+    const fired = now + RAIL_CHARGE_2D;
+    this.add(RAIL_FADE_2D, fired, (k, g) => {
+      const fade = (1 - k) * (1 - k);
+      g.clear().moveTo(a.x, aY).lineTo(b.x, bY).stroke({ color, width: 2 + 4 * fade, alpha: fade });
+      g.moveTo(a.x, aY).lineTo(b.x, bY).stroke({ color: core, width: 1.4 * fade + 0.4, alpha: fade });
+      // The Thresher's bone spike crosses the streak in a blink.
+      if (vrax && k < 0.14) {
+        const f = k / 0.14;
+        const sx = a.x + (b.x - a.x) * f;
+        const sy = aY + (bY - aY) * f;
+        const ang = Math.atan2(bY - aY, b.x - a.x);
+        g.moveTo(sx - Math.cos(ang) * 10, sy - Math.sin(ang) * 10).lineTo(sx, sy).stroke({ color: 0xf0e6cc, width: 3 });
+      }
+    }, b.y);
+    // A sharp burst of sparks at the target.
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + (e.x % 5);
+      const sp = 14 + ((i * 29 + e.tx) % 16);
+      this.add(260 + (i % 3) * 60, fired, (k, g) => {
+        const x = b.x + Math.cos(ang) * sp * k;
+        const y = bY + Math.sin(ang) * sp * 0.6 * k + 18 * k * k;
+        g.clear().circle(x, y, 1.6 * (1 - k) + 0.6).fill({ color: i % 2 ? core : color, alpha: 1 - k });
+      }, b.y);
+    }
+    this.add(140, fired, (k, g) => g.clear().circle(b.x, bY, 9 * (1 - k) + 2).fill({ color: core, alpha: 1 - k }), b.y);
+    this.shake = Math.max(this.shake, 1.5);
+  }
+
   private boom(x: number, y: number, r: number, now: number): void {
     const p = toScreen(x, y);
     const size = 26 + r * 22;
@@ -130,12 +177,15 @@ export class Effects {
   private die(e: Extract<SimEvent, { t: 'die' }>, now: number): void {
     const p = toScreen(e.x, e.y);
     if (e.crushed) return this.crushed(p, e.kind.startsWith('ali_'), now);
-    const n = e.big ? 16 : 7;
-    const sc = e.big ? 1.8 : 1;
+    // A walker (WLK-11) goes up bigger than a tank and throws out a leg and its gun.
+    const walker = !!UNIT_DEFS[e.kind]?.walker;
+    if (walker) this.walkerParts(e, p, now);
+    const n = walker ? 20 : e.big ? 16 : 7;
+    const sc = walker ? 2.3 : e.big ? 1.8 : 1;
     // Fireball and shockwave.
     this.add(e.big ? 700 : 420, now, (k, g) => {
       g.clear();
-      g.circle(p.x, p.y - 8, 18 * sc * (0.4 + k)).fill({ color: 0xff9a3c, alpha: (1 - k) * 0.85 });
+      g.circle(p.x, p.y - 8, 18 * sc * (0.4 + k)).fill({ color: walker && e.kind.startsWith('ali_') ? 0x9dff3c : 0xff9a3c, alpha: (1 - k) * 0.85 });
       g.circle(p.x, p.y - 8, 9 * sc * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
       g.ellipse(p.x, p.y + 2, 34 * sc * k, 14 * sc * k).stroke({ color: 0xffe0a0, width: 2, alpha: (1 - k) * 0.7 });
     }, p.y);
@@ -165,6 +215,22 @@ export class Effects {
       }
     }
     this.shake = Math.max(this.shake, e.big ? 6 : 1.5);
+  }
+
+  /** A dying walker's thrown parts (WLK-11): a leg and its gun tumble out, trailing smoke (Aegis) or ichor (Vrax). */
+  private walkerParts(e: Extract<SimEvent, { t: 'die' }>, p: { x: number; y: number }, now: number): void {
+    const vrax = e.kind.startsWith('ali_');
+    const trail = vrax ? 0x9dff3c : 0x4a4a4a;
+    const parts: [number, number, number][] = [[-0.6 + (e.id % 3) * 0.2, 30, 3], [2.4 + (e.id % 2) * 0.3, 38, 2]];
+    for (const [ang, sp, w] of parts) {
+      this.add(900, now, (k, g) => {
+        const x = p.x + Math.cos(ang) * sp * k;
+        const y = p.y - 14 + Math.sin(ang) * sp * 0.5 * k - 46 * k * (1 - k);
+        const spin = k * 7 + ang;
+        g.clear().moveTo(x - Math.cos(spin) * 7, y - Math.sin(spin) * 7).lineTo(x + Math.cos(spin) * 7, y + Math.sin(spin) * 7).stroke({ color: vrax ? 0x6a3f8a : 0x5c6470, width: w + 1 });
+        g.circle(x - Math.cos(ang) * 4, y + 3, 3 * (1 - k) + 1).fill({ color: trail, alpha: 0.6 * (1 - k) });
+      }, p.y + 1);
+    }
   }
 
   /** A squad run over by a heavy vehicle (BAL-2): a flat puff of dust (Aegis) or ichor (Vrax) and a lasting mark. */

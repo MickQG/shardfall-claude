@@ -12,13 +12,13 @@ import type { Projector } from '../render/projector';
 import { crystalLevel, propAt, rockVariant } from '../render/voxel/props';
 import { BUILDING_RIGS, crystalShape, DOCK_RIGS, dockFrame, dockModelYaw, dockYaw, grassShape, propShape, reedShape } from './buildings3d';
 import { cameraPose, FOV, PX_PER_UNIT } from './camera3d';
-import { CombatFx } from './fx3d';
+import { chargeDelay, CombatFx, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
 import { Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
-import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
+import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
 import { newMember, stepSquad, type Member } from './squad3d';
-import { poseRig, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigTree } from './rig';
+import { bodyTurnsToAim, poseRig, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigTree } from './rig';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
@@ -205,7 +205,9 @@ interface UnitObj {
   lastPuff: number;
   alive: number;
   seed: number;
-  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
+  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush' | 'collapse'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
+  /** The pose its first figure was last drawn in, so a dying walker buckles from where it stood (WLK-11). */
+  lastPose: RigPose | null;
   lastDust: number;
   lastBurn: number;
 }
@@ -775,7 +777,7 @@ export class View3D {
       aim: heading,
       aimHold: 0,
       turretYaw: heading,
-      turreted: figures[0]!.anims.some((a) => a.anim.k === 'turret') || (size <= 1 && def.move === 'walker' && !!def.weapon),
+      turreted: figures[0]!.anims.some((a) => a.anim.k === 'turret') || (size <= 1 && bodyTurnsToAim(def) && !!def.weapon),
       reach: turretReach(def),
       figureYaw: figures.map(() => heading),
       lastFire: figures.map(() => -1e9),
@@ -802,6 +804,7 @@ export class View3D {
       alive: size,
       seed,
       dying: null,
+      lastPose: null,
       lastDust: 0,
       lastBurn: 0,
     };
@@ -851,7 +854,9 @@ export class View3D {
       const kind = e.weapon === 'blast' ? scatterKind('howitzer') : e.weapon === 'claw' || e.weapon === 'bite' ? scatterKind('claw') : scatterKind(look);
       if (src && isUnit(src)) {
         // Every standing squad member fires from its own weapon, a beat apart, at its own point.
-        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + i * 55, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz) });
+        // A rail gathers its charge before the streak is drawn (WLK-10): drawing only, the damage is already done.
+        const charge = chargeDelay(look);
+        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + i * 55 + charge, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz) });
         if (look === 'claw') {
           src.lunge = now;
           src.strikeAt = now;
@@ -907,6 +912,13 @@ export class View3D {
           this.fx.crushed(at, !!u.def.organic, now);
           // A vehicle or walker flattened by a hero (BAL-10) also bursts.
           if (e.big) this.fx.explosion(at.clone().setY(at.y + 0.15), 0.5, now);
+          return;
+        }
+        // A walker's legs buckle, it drops onto its body and bursts, throwing out a few parts (WLK-11).
+        if (u.def.thrown && !(e.kind && UNIT_DEFS[e.kind]?.hero)) {
+          u.dying.mode = 'collapse';
+          u.dying.boomed = false;
+          this.fx.walkerDeath(at, !!u.def.organic, u.def.height * (u.def.scale ?? 1), now);
           return;
         }
         // A hero goes down in a long, violent death of its own (HERO-3).
@@ -1009,6 +1021,8 @@ export class View3D {
     for (const p of this.pending) {
       if (p.at > now) {
         later.push(p);
+        // The coils light up and a glow gathers at the muzzle while a rail charges (WLK-10).
+        if (p.src && isUnit(p.src) && p.at - now <= RAIL_CHARGE_MS && chargeDelay(p.look) > 0) this.railCharge(p.src, p.figure, p.look!, 1 - (p.at - now) / RAIL_CHARGE_MS, now);
         continue;
       }
       // A turret fires once it is on target (R3D-9); the shell then flies that much faster, so it lands with the damage.
@@ -1053,6 +1067,17 @@ export class View3D {
     this.fireMissiles(now);
   }
 
+  /** A rail charging on `src` (WLK-10): glow along its barrel's coils and at its muzzle, `k` 0..1 of the way to the shot. */
+  private railCharge(src: UnitObj, figure: number, look: NonNullable<RigDef['weapon']>, k: number, now: number): void {
+    const rig = src.figures[figure] ?? src.figures[0];
+    const muzzle = rig?.muzzles[0];
+    if (!muzzle || src.drawn !== this.frame) return;
+    muzzle.getWorldPosition(this.v);
+    this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
+    const scale = src.def.scale ?? 1;
+    this.fx.railCharge(look, this.v, this.v2, (src.def.coils ?? []).map((c) => c * scale), k, now);
+  }
+
   /** Launch the salvo missiles that are due, each from its own pod (HERO-7). */
   private fireMissiles(now: number): void {
     if (this.missiles.length === 0) return;
@@ -1088,7 +1113,7 @@ export class View3D {
   /** The world yaw a shooter's gun points along (AIM-1): its turret on its body, or the body itself. */
   private gunYawOf(src: UnitObj | BuildingObj, figure: number): number {
     if (!isUnit(src)) return src.turretYaw;
-    const body = src.def.move === 'walker' && src.members.length === 0 ? (src.figureYaw[figure] ?? src.motion.heading) : src.motion.heading;
+    const body = bodyTurnsToAim(src.def) && src.members.length === 0 ? (src.figureYaw[figure] ?? src.motion.heading) : src.motion.heading;
     return gunYaw(body, src.turretYaw, src.reach);
   }
 
@@ -1465,7 +1490,7 @@ export class View3D {
     for (const [id, o] of this.units) {
       if (seen.has(id)) continue;
       if (o.dying && this.animateDeath(o, t)) {
-        if (this.inView(o.x, 0, o.z, o.def.radius + (o.dying.mode === 'break' ? 3 : 0.5))) this.drawUnit(o, this.tint, t);
+        if (this.inView(o.x, 0, o.z, o.def.radius + (o.dying.mode === 'break' ? 3 : o.dying.mode === 'collapse' ? 2 : 0.5))) this.drawUnit(o, this.tint, t);
         continue;
       }
       // Gone (dead and finished, or out of sight); model geometry stays cached.
@@ -1616,13 +1641,13 @@ export class View3D {
       const mm = squad ? o.members[i]! : null;
       const mo = mm ? mm.motion : m;
       if (!posed) {
-        if (!mm && def.move === 'walker') o.figureYaw[i] = o.simFacing ? m.heading : turnToward(o.figureYaw[i] ?? m.heading, walkerFacing(aiming, o.aim, m.heading), 8 * dt);
+        if (!mm && bodyTurnsToAim(def)) o.figureYaw[i] = o.simFacing ? m.heading : turnToward(o.figureYaw[i] ?? m.heading, walkerFacing(aiming, o.aim, m.heading), 8 * dt);
         return;
       }
       if (mm) {
         f.root.position.set(mm.x - o.x, 0, mm.z - o.z);
         f.root.rotation.set(0, -mm.yaw, 0);
-      } else if (def.move === 'walker') {
+      } else if (bodyTurnsToAim(def)) {
         // A lone walker faces its target when shooting, walking or not, so its guns point where the shots go (AIM-1).
         // A hero's body turns only as the simulation turns it (HERO-5).
         o.figureYaw[i] = o.simFacing ? m.heading : turnToward(o.figureYaw[i] ?? m.heading, walkerFacing(aiming, o.aim, m.heading), 8 * dt);
@@ -1639,9 +1664,9 @@ export class View3D {
       }
       // A hero's whole body heaves with each heavy shot (HERO-4).
       const heave = heroHeave(def.weapon, t - (o.lastFire[i] ?? -1e9));
-      poseRig(f, {
+      const rp: RigPose = {
         // The turret turns on the body it sits on: a lone walker's body already faces the aim (AIM-1).
-        turret: turretOnBody(o.turretYaw, !mm && def.move === 'walker' ? (o.figureYaw[i] ?? m.heading) : m.heading),
+        turret: turretOnBody(o.turretYaw, !mm && bodyTurnsToAim(def) ? (o.figureYaw[i] ?? m.heading) : m.heading),
         kick: recoil(t - (o.lastFire[i] ?? -1e9)),
         lunge: t - o.lunge < 260 ? Math.sin(((t - o.lunge) / 260) * Math.PI) : 0,
         strike: strikeAfter(t - o.strikeAt),
@@ -1666,7 +1691,9 @@ export class View3D {
         aim: o.aimPitch,
         arm: o.arm,
         pod: podOpen(t - o.podSince, salvoOf(o.kind, this.msPerTick)),
-      });
+      };
+      poseRig(f, rp);
+      if (i === 0) o.lastPose = rp;
     });
   }
 
@@ -1674,13 +1701,17 @@ export class View3D {
    * Split a dying hero into its parts (HERO-3): each drawn part moves under a pivot at its centre, directly under the
    * unit's root (ground at y 0, Y up), so it can be thrown and spun on its own. Returns the pieces and their flights.
    */
-  private breakApart(o: UnitObj, seed: number): { pivot: THREE.Group; plan: Piece }[] {
+  private breakApart(o: UnitObj, seed: number, only?: readonly string[]): { pivot: THREE.Group; plan: Piece }[] {
     o.root.updateMatrixWorld(true);
     const toRoot = new THREE.Matrix4().copy(o.root.matrixWorld).invert();
     const pivots: THREE.Group[] = [];
-    const starts: PieceStart[] = [];
+    // A walker throws only a few parts (WLK-11): the first drawn node of each listed shape. Its body stays, standing in
+    // for the biggest piece, so every thrown part flies out rather than taking the body's short hop.
+    const starts: PieceStart[] = only ? [{ x: 0, y: 0.3, z: 0, size: 100 }] : [];
+    const picked = only ? only.map((g) => o.figures[0]?.drawn.find((d) => d.geo === g)?.obj) : null;
     for (const f of o.figures) {
       for (const part of f.parts) {
+        if (picked && !picked.includes(part.obj)) continue;
         const geo = part.lit ?? part.glow;
         if (!geo) continue;
         if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -1697,7 +1728,7 @@ export class View3D {
         starts.push({ x: c.x, y: c.y, z: c.z, size: sphere.radius * world.getMaxScaleOnAxis() });
       }
     }
-    const plans = planBreakup(starts, seed);
+    const plans = planBreakup(starts, seed).slice(only ? 1 : 0);
     return pivots.map((pivot, i) => ({ pivot, plan: plans[i]! }));
   }
 
@@ -1706,8 +1737,9 @@ export class View3D {
     const d = o.dying!;
     const age = t - d.t0;
     const rich = this.fx.quality.rich;
-    const life = d.mode === 'fall' || d.mode === 'crush' ? 2600 : d.mode === 'break' ? (rich ? 9000 : 5000) : rich ? 9000 : 3500;
+    const life = d.mode === 'fall' || d.mode === 'crush' ? 2600 : d.mode === 'break' ? (rich ? 9000 : 5000) : d.mode === 'collapse' ? (rich ? 6500 : 4000) : rich ? 9000 : 3500;
     if (age > life) return false;
+    if (d.mode === 'collapse') return this.collapse(o, age, life, t);
     if (d.mode === 'break') {
       // A hero blown apart (HERO-3): parts thrown out with the blasts, landing, scorched, and sinking away at the end.
       const sink = Math.max(0, (age - (life - 2500)) / 2500) * 0.6;
@@ -1779,6 +1811,34 @@ export class View3D {
       this.fx.burn(this.v.set(o.x, o.groundY + o.def.height * 0.6, o.z), age < 4000, o.def.radius, t);
     }
     this.tint.setScalar(0.2);
+    return true;
+  }
+
+  /**
+   * A walker's death (WLK-11), `age` ms in: its legs buckle and it sags, pitching and rolling, until it drops onto its
+   * body; then it bursts, throwing out a few of its parts (a leg, the gun), and the blackened wreck smokes and sinks away.
+   */
+  private collapse(o: UnitObj, age: number, life: number, t: number): boolean {
+    const d = o.dying!;
+    const last = o.lastPose ?? { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: t, reach: 0, walker: true };
+    if (!d.boomed) {
+      const k = walkerSag(age);
+      const hipY = o.figures[0]?.anims.find((a) => a.anim.k === 'body')?.pos.y ?? 0.5;
+      o.figures.forEach((f) => poseRig(f, { ...last, kick: 0, stride: last.stride * (1 - k), bob: -WALKER_DROP * hipY * k, pitch: -0.14 * k, roll: d.side * 0.22 * k, time: t }));
+      if (age >= WALKER_BURST_MS) {
+        d.boomed = true;
+        d.pieces = this.breakApart(o, o.seed + 17, o.def.thrown).map((p, i) => ({ pivot: p.pivot, plan: { ...p.plan, at: WALKER_BURST_MS + i * 45 } }));
+        this.debris.spawn(o.def.organic ? 'organic' : 'vehicle', { x: o.x, y: o.groundY, z: o.z }, o.seed, o.def.radius, o.team, t);
+      }
+    }
+    for (const b of d.pieces ?? []) {
+      const p = pieceAt(b.plan, age);
+      b.pivot.position.set(p.x, p.y, p.z);
+      b.pivot.quaternion.setFromAxisAngle(this.v.set(b.plan.ax, b.plan.ay, b.plan.az), p.angle);
+    }
+    const sink = Math.max(0, (age - (life - 2000)) / 2000);
+    o.root.position.y = o.groundY - sink * o.def.height * (o.def.scale ?? 1) * 0.5;
+    this.tint.setScalar(age < WALKER_BURST_MS ? 1 - 0.3 * walkerSag(age) : Math.max(0.22, 0.7 - ((age - WALKER_BURST_MS) / 900) * 0.48));
     return true;
   }
 

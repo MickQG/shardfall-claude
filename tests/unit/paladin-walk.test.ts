@@ -180,12 +180,12 @@ describe('the Paladin walks smoothly', () => {
     expect(snap.start).toBeGreaterThan(paladin.steady * 2);
   });
 
-  it('HERO-6: only the Paladin walks this way; the Dreadstrider and other walkers keep their gait', () => {
+  it('HERO-6: only the Paladin and the walkers (WLK-8, WLK-9) plant their feet; the Dreadstrider and other walkers keep their gait', () => {
     for (const [kind, mk] of Object.entries(UNIT_RIGS)) {
-      if (kind === 'hum_paladin') continue;
+      if (['hum_paladin', 'hum_sentinel', 'ali_thresher'].includes(kind)) continue;
       const d = mk();
       expect(d.walk, kind).toBeUndefined();
-      expect(rigTree(d).anims.some((a) => a.anim.k === 'step'), kind).toBe(false);
+      expect(rigTree(d).anims.some((a) => a.anim.k === 'step' || a.anim.k === 'stalk'), kind).toBe(false);
     }
     // Without a walk style a walker's body moves exactly as before.
     const m = { ...restingMotion(), stride: 1 };
