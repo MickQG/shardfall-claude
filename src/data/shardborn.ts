@@ -70,8 +70,8 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank',
-    // Three shots in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
-    weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
+    // Three crystal blasts in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
+    weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', flight: 8, antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
   },
 };
 
