@@ -104,3 +104,37 @@ export function modelMaterials(detail = true): { metal: THREE.MeshStandardMateri
   setSurface(organic, 'organic', detail);
   return { metal, organic };
 }
+
+/** Program cache key of the crystal material (SHB-4), distinct from the metal and organic ones. */
+export const CRYSTAL_KEY = 'surface-crystal';
+/** How see-through a crystal facet is (SHB-4): slightly. */
+export const CRYSTAL_OPACITY = 0.86;
+
+/**
+ * The crystal glow (SHB-4): each facet gives off a little of its own colour, more where it turns away from the eye (its
+ * rim) and the brighter the colour is, so the pale crystal glows faintly from inside and the team-coloured facets most.
+ * Injected after the emissive map, where the shaded `normal` and `vViewPosition` are known.
+ */
+const CRYSTAL_GLOW = `#include <emissivemap_fragment>
+  {
+    float rim = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+    float bright = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+    totalEmissiveRadiance += diffuseColor.rgb * ( 0.16 + 0.42 * rim * rim ) * ( 0.55 + 0.45 * bright );
+  }`;
+
+/** The crystal shader edit as plain text, so tests can see it without a GL context (SHB-4). */
+export const crystalChunk = (): string => CRYSTAL_GLOW;
+
+/**
+ * The Shardborn's crystal material (SHB-4), the third style beside metal and organic: faceted (flat-shaded, one normal per
+ * facet), glossy, a faint inner glow in each facet's own colour, and slightly transparent. Model colours come from the
+ * vertex colours as for the other styles, so team paint shows in the brightest facets.
+ */
+export function crystalMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.12, flatShading: true, transparent: true, opacity: CRYSTAL_OPACITY });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', CRYSTAL_GLOW);
+  };
+  m.customProgramCacheKey = () => CRYSTAL_KEY;
+  return m;
+}

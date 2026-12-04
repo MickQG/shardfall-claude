@@ -4,11 +4,11 @@ import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
 import { chargeDelay, CombatFx, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigTree } from './rig';
+import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
-import { modelMaterials } from './surface3d';
+import { crystalMaterial, modelMaterials } from './surface3d';
 import { extremePoints, fitPicture, viewDir, type V3 } from './iconFit';
 
 /**
@@ -73,7 +73,7 @@ export const tilesPerSecond = (speed: number): number => (speed * TICKS_PER_SECO
 export const PREVIEW_PACE = 0.42;
 
 /** Time between a unit's shots in a match, ms (its weapon cooldown), but at least 450 ms so each one reads. */
-export const shotEvery = (d: UnitDef): number => Math.max(450, ((d.weapon?.cooldown ?? 20) * 1000) / TICKS_PER_SECOND);
+export const shotEvery = (d: Pick<UnitDef, 'weapon'>): number => Math.max(450, ((d.weapon?.cooldown ?? 20) * 1000) / TICKS_PER_SECOND);
 
 /** Formation of squad figures on the plinth (tiles), first figure in front. */
 const SQUAD_SLOTS: readonly (readonly [number, number])[] = [
@@ -125,6 +125,24 @@ interface Live {
 
 const SEED = 11;
 
+/** What the preview needs to know of a unit beyond its model: how fast it goes, its squad, load and weapons. */
+export type PreviewUnit = Pick<UnitDef, 'speed' | 'squad' | 'capacity' | 'weapon' | 'weapon2'>;
+
+/**
+ * Models a preview can show besides the game's own (SHB-5): rigs by kind, and the unit definitions that drive the units
+ * among them. Render-side only; the Shardborn mockup passes its draft roster here, so it never enters UNIT_DEFS.
+ */
+export interface PreviewModels {
+  rigs: Readonly<Record<string, () => RigDef>>;
+  units?: Readonly<Record<string, PreviewUnit>>;
+}
+
+/** One model in a same-scale row (SHB-5's scale row). */
+export interface RowEntry {
+  kind: string;
+  owner: number;
+}
+
 export class UnitPreview {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -147,8 +165,10 @@ export class UnitPreview {
   private fx = new CombatFx();
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
+  /** The crystal material (SHB-4), made only when a crystal model is first shown. */
+  private crystal: THREE.MeshStandardMaterial | null = null;
 
-  constructor() {
+  constructor(private extra?: PreviewModels) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -181,9 +201,9 @@ export class UnitPreview {
   }
 
   /** Whether a WebGL context could be created (INF-8: the sheet works without pictures otherwise). */
-  static create(): UnitPreview | null {
+  static create(extra?: PreviewModels): UnitPreview | null {
     try {
-      return new UnitPreview();
+      return new UnitPreview(extra);
     } catch {
       return null;
     }
@@ -200,13 +220,30 @@ export class UnitPreview {
     return g;
   }
 
+  /** A kind's rig: one of the game's, or one of the extra models (SHB-5). */
+  private rigOf(kind: string): (() => RigDef) | undefined {
+    return this.extra?.rigs[kind] ?? UNIT_RIGS[kind] ?? BUILDING_RIGS[kind];
+  }
+
+  /** A unit kind's definition: the game's, or an extra model's (SHB-5); undefined for a building. */
+  private unitOf(kind: string): PreviewUnit | undefined {
+    return UNIT_DEFS[kind] ?? this.extra?.units?.[kind];
+  }
+
+  /** The lit material for a style (SHB-4): metal, chitin, or crystal (made on first use). */
+  private material(style: RigStyle): THREE.Material {
+    if (style === 'crystal') return (this.crystal ??= crystalMaterial());
+    return style === 'organic' ? this.organic : this.metal;
+  }
+
   private build(kind: string, owner: number): Model {
-    const make = UNIT_RIGS[kind] ?? BUILDING_RIGS[kind];
+    const make = this.rigOf(kind);
     if (!make) throw new Error(`no 3D model for ${kind}`);
     const def = make();
     const team = OWNER_COLORS[owner] ?? 0xffffff;
     const group = new THREE.Group();
-    const n = UNIT_DEFS[kind]?.squad ?? 1;
+    const n = this.unitOf(kind)?.squad ?? 1;
+    const lit = this.material(rigStyle(def));
     const trees: RigTree[] = [];
     for (let i = 0; i < n; i++) {
       const tree = rigTree(def);
@@ -214,7 +251,7 @@ export class UnitPreview {
         if (!previewDraws(def, d.geo)) continue; // shown empty (R3D-38)
         const g = this.geo(kind, def, d.geo, team);
         if (g.lit) {
-          const m = new THREE.Mesh(g.lit, def.organic ? this.organic : this.metal);
+          const m = new THREE.Mesh(g.lit, lit);
           m.castShadow = true;
           m.receiveShadow = true;
           d.obj.add(m);
@@ -248,11 +285,10 @@ export class UnitPreview {
   /** Point the camera at the model so it fills a canvas `aspect` wide. */
   private frame(aspect: number, margin: number): void {
     const m = this.model;
-    if (!m) return;
     const fit = this.pictureFit;
     if (fit) {
-      // A button picture (UI-17): aimed and backed off to fit the model's own bounds.
-      const dir = viewDir(PREVIEW_PITCH);
+      // A button picture (UI-17) or a row (SHB-5): aimed and backed off to fit the models' own bounds.
+      const dir = fit.dir ?? viewDir(PREVIEW_PITCH);
       this.camera.position.set(fit.target[0] + dir[0] * fit.dist, fit.target[1] + dir[1] * fit.dist, fit.target[2] + dir[2] * fit.dist);
       this.camera.lookAt(fit.target[0], fit.target[1], fit.target[2]);
       this.camera.near = fit.dist / 20;
@@ -261,6 +297,7 @@ export class UnitPreview {
       this.camera.updateProjectionMatrix();
       return;
     }
+    if (!m) return;
     const d = fitDistance(m.radius, aspect, margin);
     this.camera.position.set(Math.cos(PREVIEW_PITCH) * d * 0.72, m.centreY + Math.sin(PREVIEW_PITCH) * d, Math.cos(PREVIEW_PITCH) * d * 0.69);
     this.camera.lookAt(0, m.centreY, 0);
@@ -278,8 +315,7 @@ export class UnitPreview {
   }
 
   /** A still pose for pictures and reduced motion: standing in formation, turret a little to the side, bed full. */
-  private poseStill(): void {
-    const m = this.model;
+  private poseStill(m = this.model): void {
     if (!m) return;
     const n = m.trees.length;
     m.trees.forEach((tree, i) => {
@@ -298,7 +334,7 @@ export class UnitPreview {
     const m = this.model;
     const s = this.state;
     if (!m || !s) return;
-    const d = UNIT_DEFS[m.kind];
+    const d = this.unitOf(m.kind);
     const def = m.def;
     const harvester = (d?.capacity ?? 0) > 0;
     const beat = previewBeat(t, harvester);
@@ -307,7 +343,8 @@ export class UnitPreview {
       s.act = beat.act;
     }
     // Travel: the virtual position runs at the unit's match speed; the drawn one follows it as on the map (R3D-10).
-    if (beat.act === 'move') {
+    // A building (static) stays on its plinth and only turns (SHB-5).
+    if (beat.act === 'move' && def.move !== 'static') {
       const v = tilesPerSecond(d?.speed ?? 30) * PREVIEW_PACE * dt;
       s.tx += Math.cos(beat.steer) * v;
       s.tz += Math.sin(beat.steer) * v;
@@ -407,7 +444,7 @@ export class UnitPreview {
         head: s.work,
         feed: s.work,
         elev: s.elev,
-        pod: UNIT_DEFS[m.kind]?.weapon2 ? podOpen(now - s.podSince, salvoOf(m.kind, 1000 / TICKS_PER_SECOND)) : 0,
+        pod: this.unitOf(m.kind)?.weapon2 ? podOpen(now - s.podSince, salvoOf(m.kind, 1000 / TICKS_PER_SECOND)) : 0,
       });
     });
     m.group.rotation.y = START_YAW + (t / 1000) * SPIN;
@@ -422,7 +459,7 @@ export class UnitPreview {
     const s = this.state;
     if (!m || !s || !m.def.weapon) return;
     const look = m.def.weapon;
-    const w = UNIT_DEFS[m.kind]?.weapon;
+    const w = this.unitOf(m.kind)?.weapon;
     const flight = ((w?.flight ?? 0) * 1000) / TICKS_PER_SECOND;
     const melee = look === 'claw';
     s.pending = s.pending.filter((p) => {
@@ -454,7 +491,7 @@ export class UnitPreview {
         this.fx.shot(look, this.v, to, flight, now);
       } else this.fx.shot(look, tree.root.getWorldPosition(this.v).setY(0.3), to, flight, now);
       s.lastFire[p.figure] = now;
-      const pod = UNIT_DEFS[m.kind]?.weapon2;
+      const pod = this.unitOf(m.kind)?.weapon2;
       if (pod && now - s.podSince > (pod.cooldown * 1000) / TICKS_PER_SECOND) {
         // The pods open and send their salvo up out of the tubes with the cannon's shot (HERO-8, same as in a match).
         const v = salvoOf(m.kind, 1000 / TICKS_PER_SECOND);
@@ -471,7 +508,7 @@ export class UnitPreview {
     const m = this.model;
     const s = this.state;
     if (!m || !s || s.missiles.length === 0) return;
-    const w = UNIT_DEFS[m.kind]?.weapon2;
+    const w = this.unitOf(m.kind)?.weapon2;
     const tree = m.trees[0];
     if (!w || !tree) return;
     const pods = tree.drawn.filter((d) => d.geo === 'pod');
@@ -496,7 +533,7 @@ export class UnitPreview {
   }
 
   /** Set while a button picture is drawn: the camera's aim and distance (UI-17). */
-  private pictureFit: { target: V3; dist: number } | null = null;
+  private pictureFit: { target: V3; dist: number; dir?: V3 } | null = null;
 
   private draw(canvas: HTMLCanvasElement, margin = 1.32): void {
     const w = Math.max(1, canvas.clientWidth || canvas.width);
@@ -547,6 +584,60 @@ export class UnitPreview {
     this.fx.root.visible = true;
     this.scene.remove(m.group);
     this.model = null;
+    if (keep) this.show(keep, keepOwner);
+    return c.toDataURL('image/png');
+  }
+
+  /**
+   * A still picture of several models side by side at one scale (SHB-5's scale row), left to right, over a ground of
+   * one-tile squares, as a PNG data URL of `w` by `h` CSS pixels.
+   */
+  row(entries: readonly RowEntry[], w: number, h: number): string {
+    const keep = this.model;
+    const keepOwner = this.owner;
+    if (keep) this.scene.remove(keep.group);
+    this.model = null;
+    const row = new THREE.Group();
+    let x = 0;
+    for (const e of entries) {
+      const m = this.build(e.kind, e.owner);
+      this.poseStill(m);
+      // Turned three-quarters toward the camera, which looks from +Z.
+      m.group.rotation.y = -0.6;
+      m.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(m.group);
+      m.group.position.x = x - box.min.x;
+      x += box.max.x - box.min.x + 0.3;
+      row.add(m.group);
+    }
+    const span = Math.max(1, x - 0.3);
+    row.position.x = -span / 2;
+    this.scene.add(row);
+    const cells = Math.ceil(span) + 2;
+    const grid = new THREE.GridHelper(cells, cells, 0x34506a, 0x1f3142);
+    grid.position.y = 0.001;
+    this.scene.add(grid);
+    this.plinth.visible = false;
+    this.rim.visible = false;
+    this.fx.root.visible = false;
+    const dir: V3 = [0, Math.sin(0.38), Math.cos(0.38)];
+    this.pictureFit = { ...fitPicture(fitPoints(row), dir, PREVIEW_FOV, w / h, 0.04), dir };
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    this.renderer.setPixelRatio(1);
+    try {
+      this.draw(c, 1);
+    } finally {
+      this.pictureFit = null;
+      this.plinth.visible = true;
+      this.rim.visible = true;
+      this.fx.root.visible = true;
+      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      this.scene.remove(row, grid);
+      grid.geometry.dispose();
+      (grid.material as THREE.Material).dispose();
+    }
     if (keep) this.show(keep, keepOwner);
     return c.toDataURL('image/png');
   }
@@ -616,7 +707,7 @@ export class UnitPreview {
     this.geos.clear();
     this.plinth.geometry.dispose();
     this.rim.geometry.dispose();
-    for (const m of [this.metal, this.organic, this.glow]) m.dispose();
+    for (const m of [this.metal, this.organic, this.glow, this.crystal]) m?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
