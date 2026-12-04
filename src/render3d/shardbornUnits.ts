@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Shape, type Paint, type V3 } from './kit';
 import { crystalRigs, type RigDef, type RigNode } from './rig';
+import { CORE, DEEP, MID, PALE } from './shardbornPalette';
 
 /**
  * Shardborn unit models (SHB-2), milestone 0: shown only by the mockup page (`?mockup=shardborn`, SHB-5), never in a
@@ -41,11 +42,6 @@ import { crystalRigs, type RigDef, type RigNode } from './rig';
  *   `npx vitest run tests/unit/shardborn.test.ts` checks every model builds at a sensible size.
  */
 
-/** The crystal palette: pale body, mid facets, deep base, and the glowing core. */
-const PALE = 0xbfe3ee;
-const MID = 0x7fb4c8;
-const DEEP = 0x35566e;
-const CORE = 0xd6fbff;
 
 const shape = (): Shape => new Shape();
 

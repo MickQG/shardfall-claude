@@ -1,5 +1,6 @@
 import { Shape, type Paint, type V3 } from './kit';
 import { crystalRigs, type RigDef, type RigNode } from './rig';
+import { CORE, DEEP, MID, PALE } from './shardbornPalette';
 
 /**
  * Shardborn building models (SHB-3), milestone 0: shown only by the mockup page (`?mockup=shardborn`, SHB-5), never in a
@@ -30,10 +31,6 @@ import { crystalRigs, type RigDef, type RigNode } from './rig';
  *   `npx vitest run tests/unit/shardborn.test.ts` checks every model builds and fills its footprint.
  */
 
-const PALE = 0xbfe3ee;
-const MID = 0x7fb4c8;
-const DEEP = 0x35566e;
-const CORE = 0xd6fbff;
 /** The dark rooted ground the crystals grow from. */
 const BED = 0x1c2a36;
 
