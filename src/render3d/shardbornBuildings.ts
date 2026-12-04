@@ -1,11 +1,12 @@
+import * as THREE from 'three';
 import { Shape, type Paint, type V3 } from './kit';
 import { crystalRigs, type RigDef, type RigNode } from './rig';
-import { CORE, DEEP, MID, PALE } from './shardbornPalette';
+import { CORE, DEEP, MID, PALE, TEAL, VIOLET } from './shardbornPalette';
 
 /**
  * Shardborn building models (SHB-3), milestone 0: shown only by the mockup page (`?mockup=shardborn`, SHB-5), never in a
- * match. The buildings here are PLACEHOLDERS (faceted crystal growths filling their footprints) until the real models
- * replace them; the tables' names, keys and shapes stay as they are.
+ * match. Every building is grown, not built: clusters of faceted crystal rising out of a rooted bed veined with light,
+ * the team colour in the brightest facets, and a silhouette of its own per role.
  *
  * How to write a model here (the same conventions as `buildings3d.ts`; see `rig.ts` for every field):
  * - Axes and scale: forward is +X, up is +Y, +Z to the right; one tile is one unit; the origin is the footprint's ground
@@ -18,7 +19,8 @@ import { CORE, DEEP, MID, PALE } from './shardbornPalette';
  *   plus any extra nodes (a turret, a turning prism, a spinning ring).
  * - Material: every table goes through `crystalRigs`, which gives each rig the crystal style (SHB-4): flat-shaded facets,
  *   glossy, slightly transparent, each facet glowing faintly in its own colour. Do not set `organic` or `style`. Prefer
- *   few-sided pieces (`seg` 3 to 6, `rock` with `detail: 0`): they read as cut crystal.
+ *   few-sided pieces (`seg` 3 to 6, `rock` with `detail: 0`): they read as cut crystal. `crystal` below is the basic
+ *   growth (a six-sided prism with a pointed tip), `ground` the rooted bed every building stands on.
  * - Colours: the palette below for the crystal, `'team'` (the owner's colour) on the brightest facets so each building
  *   shows its team colour (SHB-3); `glow: true` for lit seeds, wells and intakes.
  * - Animation: `spin` (a turning prism head or ring), `breathe` (a pulsing seed), `turret` (the Refractor's head turns
@@ -33,6 +35,8 @@ import { CORE, DEEP, MID, PALE } from './shardbornPalette';
 
 /** The dark rooted ground the crystals grow from. */
 const BED = 0x1c2a36;
+/** Slate plates over the bed. */
+const SLATE = 0x2a3550;
 
 const shape = (): Shape => new Shape();
 
@@ -45,147 +49,496 @@ const def = (w: number, h: number, height: number, shapes: RigDef['shapes'], kid
   ...o,
 });
 
-/** A low faceted bed of crystal ground filling a `w` by `h` footprint. */
-function bed(s: Shape, w: number, h: number): Shape {
-  s.hull([[w / 2 - 0.05, -h / 2 + 0.2], [w / 2 - 0.05, h / 2 - 0.2], [w / 2 - 0.25, h / 2 - 0.04], [-w / 2 + 0.25, h / 2 - 0.04], [-w / 2 + 0.05, h / 2 - 0.2], [-w / 2 + 0.05, -h / 2 + 0.2], [-w / 2 + 0.25, -h / 2 + 0.04], [w / 2 - 0.25, -h / 2 + 0.04]], 0.08, BED, { bevel: 0.03 });
+/** A repeatable pseudo-random number in [0, 1) for growth `i` of seed `seed` (models must look the same every time). */
+function rnd(seed: number, i: number): number {
+  const x = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+const Y = new THREE.Vector3(0, 1, 0);
+
+/** The rotation (Euler XYZ) that turns +Y to point along `dir`. */
+function toward(dir: V3): V3 {
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, new THREE.Vector3(...dir).normalize()));
+  return [e.x, e.y, e.z];
+}
+
+/** The point `d` along the +Y axis of a piece standing at `at` turned by `rot`. */
+function along(at: V3, rot: V3, d: number): V3 {
+  const v = new THREE.Vector3(0, d, 0).applyEuler(new THREE.Euler(...rot));
+  return [at[0] + v.x, at[1] + v.y, at[2] + v.z];
+}
+
+/** A lean of `t` radians outward toward ground direction `a` (radians from +X toward +Z). */
+const lean = (a: number, t: number): V3 => [Math.sin(a) * t, 0, -Math.cos(a) * t];
+
+/**
+ * A crystal: a six-sided prism of radius `r` rising `len` from its foot at `at`, leaning by `rot`, ending in a point
+ * painted `tip` (the team colour on the brightest growths).
+ */
+function crystal(s: Shape, at: V3, len: number, r: number, paint: Paint, rot: V3 = [0, 0, 0], tip: Paint = paint, o: { seg?: number; glow?: boolean } = {}): Shape {
+  const seg = o.seg ?? 6;
+  const body = len * 0.7;
+  s.lathe([[r * 0.75, 0], [r, len * 0.08], [r * 0.9, body]], paint, { at, rot, seg, glow: o.glow });
+  return s.cone(r * 0.9, len - body, tip, { at: along(at, rot, body + (len - body) / 2), rot, seg, glow: o.glow });
+}
+
+/** A floating double-pointed prism (two pyramids base to base) of radius `r` and height `h`, centred on `at`. */
+function prism(s: Shape, at: V3, r: number, h: number, top: Paint, bottom: Paint = top, o: { seg?: number; rot?: V3; glow?: boolean } = {}): Shape {
+  const rot = o.rot ?? [0, 0, 0];
+  s.cone(r, h * 0.62, top, { at: along(at, rot, h * 0.31), rot, seg: o.seg ?? 4, glow: o.glow });
+  const down: V3 = [rot[0] + Math.PI, rot[1], rot[2]];
+  return s.cone(r, h * 0.38, bottom, { at: along(at, rot, -h * 0.19), rot: down, seg: o.seg ?? 4, glow: o.glow });
+}
+
+/**
+ * A cluster of `n` crystals bursting from one root at `at`: the first stands tallest and nearly upright, the rest lean
+ * out around it. `paints` cycles over the growths; every third one is tipped in the team colour.
+ */
+function cluster(s: Shape, at: V3, n: number, seed: number, len: number, r: number, paints: readonly Paint[], spread = 0.45): Shape {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd(seed, i) * 1.2;
+    const t = i === 0 ? 0.08 : spread * (0.6 + 0.6 * rnd(seed, i + 40));
+    const l = i === 0 ? len : len * (0.4 + 0.45 * rnd(seed, i + 80));
+    const foot: V3 = [at[0] + Math.cos(a) * r * 0.6 * (i ? 1 : 0), at[1], at[2] + Math.sin(a) * r * 0.6 * (i ? 1 : 0)];
+    crystal(s, foot, l, r * (i === 0 ? 1 : 0.6 + 0.3 * rnd(seed, i + 120)), paints[i % paints.length]!, lean(a, t), i % 3 === 1 ? 'team' : paints[i % paints.length]!);
+  }
   return s;
 }
 
-/** A crystal spike of radius `r` and height `len`, standing at `at` and leaning by `rot`. */
-function spike(s: Shape, at: V3, len: number, r: number, paint: Paint, rot: V3 = [0, 0, 0]): Shape {
-  return s.cone(r, len, paint, { at: [at[0], at[1] + len / 2, at[2]], rot, seg: 5 });
+/** A vein of light along the ground from `a` to `b`, kinked once on the way. */
+function vein(s: Shape, a: V3, b: V3, color: number, seed: number, thick = 0.018): void {
+  const k = (rnd(seed, 3) - 0.5) * 0.25;
+  const m: V3 = [(a[0] + b[0]) / 2 + (b[2] - a[2]) * k, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - (b[0] - a[0]) * k];
+  s.strut(a, m, thick, color, { glow: true, seg: 4, shadow: false });
+  s.strut(m, b, thick, color, { r2: thick * 0.5, glow: true, seg: 4, shadow: false });
 }
 
+/**
+ * The rooted bed every building grows from, filling a `w` by `h` footprint: a low rounded slab of dark rock with faceted
+ * outcrops at its rim, small shards along the edge, and veins of teal and violet light running out from `heart`.
+ */
+function ground(s: Shape, w: number, h: number, seed: number, heart: readonly [number, number] = [0, 0], veins = 7): Shape {
+  const n = 16;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const k = 1 - rnd(seed, i) * 0.07;
+    pts.push([Math.sign(c) * Math.abs(c) ** 0.35 * (w / 2 - 0.05) * k, Math.sign(sn) * Math.abs(sn) ** 0.35 * (h / 2 - 0.05) * k]);
+  }
+  s.hull(pts, 0.05, BED, { bevel: 0.02 });
+  // Flat faceted plates of rock over the bed, so its top breaks into facets instead of one glossy sheet.
+  const plates = Math.round(w * h * 1.6) + 2;
+  for (let i = 0; i < plates; i++) {
+    const x = (rnd(seed, i + 200) - 0.5) * (w - 0.6);
+    const z = (rnd(seed, i + 220) - 0.5) * (h - 0.6);
+    s.rock(0.32 + rnd(seed, i + 240) * 0.18, SLATE, seed + 300 + i, { at: [x, 0.05, z], scale: [1.4, 0.12, 1.4], rough: 0.5, shadow: false });
+  }
+  // Outcrops of dark rock at the rim, and small pale shards breaking through beside them.
+  const rim = Math.round((w + h) * 1.6);
+  for (let i = 0; i < rim; i++) {
+    const a = (i / rim) * Math.PI * 2 + rnd(seed, i + 20) * 0.4;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const x = Math.sign(c) * Math.abs(c) ** 0.35 * (w / 2 - 0.2);
+    const z = Math.sign(sn) * Math.abs(sn) ** 0.35 * (h / 2 - 0.2);
+    s.rock(0.11 + rnd(seed, i + 30) * 0.07, DEEP, seed + i, { at: [x, 0.07, z], rough: 0.4, scale: [1.2, 0.7, 1.2] });
+    if (i % 2 === 0) crystal(s, [x * 0.97, 0.05, z * 0.97], 0.16 + rnd(seed, i + 50) * 0.16, 0.04, i % 4 ? MID : PALE, lean(a, 0.5));
+  }
+  // Veins of light from the heart of the growth out toward the rim.
+  for (let i = 0; i < veins; i++) {
+    const a = (i / veins) * Math.PI * 2 + rnd(seed, i + 60) * 0.5;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const end: V3 = [Math.sign(c) * Math.abs(c) ** 0.5 * (w / 2 - 0.12), 0.075, Math.sign(sn) * Math.abs(sn) ** 0.5 * (h / 2 - 0.12)];
+    vein(s, [heart[0], 0.075, heart[1]], end, i % 3 === 2 ? VIOLET : TEAL, seed + i);
+  }
+  return s;
+}
+
+/** Seed Core (HQ): a great crown of crystal cupped around a glowing seed that pulses, open to the front. */
 function core(): RigDef {
-  return def(3, 3, 2.2, {
+  const c: V3 = [-0.2, 0.06, -0.2];
+  return def(3, 3, 2.5, {
     body: () => {
-      const s = bed(shape(), 3, 3);
-      s.rock(0.7, DEEP, 23, { at: [-0.2, 0.4, -0.2], rough: 0.3 });
-      spike(s, [-0.3, 0.2, -0.3], 1.9, 0.32, PALE);
-      spike(s, [0.2, 0.1, -0.5], 1.3, 0.22, MID, [-0.2, 0, -0.15]);
-      spike(s, [-0.6, 0.1, 0.3], 1.4, 0.24, 'team', [0.2, 0, 0.15]);
-      spike(s, [0.5, 0.05, 0.5], 0.8, 0.18, 'team', [0.25, 0, -0.3]);
-      spike(s, [-0.9, 0.05, -0.8], 1.0, 0.2, MID);
-      s.ball(0.25, CORE, { at: [0.35, 0.35, 0.1], seg: 6, glow: true });
+      const s = ground(shape(), 3, 3, 11, [c[0], c[2]], 9);
+      // A rocky cradle the seed rests in.
+      s.rock(0.55, DEEP, 13, { at: [c[0], 0.2, c[2]], scale: [1.3, 0.6, 1.3], rough: 0.3 });
+      s.lathe([[0.5, 0], [0.62, 0.12], [0.55, 0.3]], MID, { at: [c[0], 0.2, c[2]], seg: 6 });
+      // The crown: great crystals around the seed, tallest at the back, lower toward the front so the seed shows.
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.2;
+        // Facing the camera (+X +Z, a = PI / 4) the crystals stay short.
+        const front = (1 + Math.cos(a - Math.PI / 4)) / 2;
+        const len = 2.2 - front * 1.5 + rnd(5, i) * 0.25;
+        const paint = i % 3 === 0 ? 'team' : i % 3 === 1 ? PALE : i % 2 ? TEAL : VIOLET;
+        crystal(s, [c[0] + Math.cos(a) * 0.55, 0.15, c[2] + Math.sin(a) * 0.55], len, 0.2 - front * 0.06, paint, lean(a, 0.22 + front * 0.25), i % 3 === 1 ? 'team' : paint);
+      }
+      // Smaller daughter clusters at three corners, the front corner left open.
+      cluster(s, [-1.0, 0.05, -1.0], 5, 17, 1.2, 0.17, [PALE, MID, VIOLET]);
+      cluster(s, [0.95, 0.05, -0.95], 4, 19, 0.75, 0.14, [MID, PALE, TEAL]);
+      cluster(s, [-0.95, 0.05, 0.95], 4, 23, 0.75, 0.14, [PALE, TEAL, MID]);
+      cluster(s, [0.85, 0.05, 0.85], 3, 29, 0.4, 0.1, [PALE, VIOLET]);
       return s;
     },
-  });
+    seed: () => {
+      const s = shape();
+      s.rock(0.3, CORE, 31, { rough: 0.15, glow: true, scale: [1, 1.25, 1] });
+      prism(s, [0, 0.42, 0], 0.08, 0.26, TEAL, TEAL, { glow: true, seg: 6 });
+      return s;
+    },
+    motes: () => {
+      const s = shape();
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        prism(s, [Math.cos(a) * 0.62, (i % 2) * 0.18, Math.sin(a) * 0.62], 0.05, 0.18, i % 2 ? VIOLET : 'team', i % 2 ? VIOLET : 'team', { glow: i % 2 === 1 });
+      }
+      return s;
+    },
+  }, [
+    { geo: 'seed', at: [c[0], 0.82, c[2]], anim: { k: 'breathe', amp: 0.08, rate: 2 } },
+    { geo: 'motes', at: [c[0], 1.35, c[2]], anim: { k: 'spin', axis: 'y', rate: 0.5 } },
+  ]);
 }
 
+/** Prism Well (power): a ring of floating prisms turning slowly over a deep well of light. */
 function well(): RigDef {
-  return def(2, 2, 1.3, {
+  return def(2, 2, 1.6, {
     body: () => {
-      const s = bed(shape(), 2, 2);
-      s.cyl(0.45, 0.05, CORE, { at: [0, 0.1, 0], seg: 8, glow: true });
-      s.ring(0.5, 0.05, DEEP, { at: [0, 0.1, 0], seg: 8 });
+      const s = ground(shape(), 2, 2, 41, [0, 0], 8);
+      // The well: a rim of crystal around a pool of light.
+      s.lathe([[0.62, 0], [0.62, 0.12], [0.5, 0.2], [0.44, 0.14]], MID, { seg: 6 });
+      s.cyl(0.45, 0.04, CORE, { at: [0, 0.14, 0], seg: 6, glow: true });
+      s.ring(0.34, 0.025, TEAL, { at: [0, 0.17, 0], seg: 6, glow: true });
+      s.ring(0.2, 0.02, VIOLET, { at: [0, 0.17, 0], seg: 6, glow: true });
+      // Short crystals rooted around the rim, leaning out.
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        crystal(s, [Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62], 0.3 + (i % 2) * 0.12, 0.07, i % 2 ? PALE : MID, lean(a, 0.6));
+      }
       return s;
     },
     ring: () => {
       const s = shape();
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        spike(s, [Math.cos(a) * 0.65, 0, Math.sin(a) * 0.65], 0.9 + (i % 2) * 0.3, 0.12, i % 2 ? 'team' : PALE, [Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2]);
+        const paint = i % 3 === 0 ? 'team' : i % 3 === 1 ? PALE : VIOLET;
+        prism(s, [Math.cos(a) * 0.68, 0.1 * (i % 2), Math.sin(a) * 0.68], 0.12, 0.75, paint, i % 3 === 0 ? PALE : paint, { seg: 4, rot: lean(a, -0.18) });
       }
       return s;
     },
-  }, [{ geo: 'ring', at: [0, 0.08, 0], anim: { k: 'spin', axis: 'y', rate: 0.15 } }]);
+    light: () => {
+      const s = shape();
+      prism(s, [0, 0, 0], 0.13, 0.5, CORE, CORE, { glow: true, seg: 6 });
+      s.ring(0.2, 0.015, TEAL, { seg: 6, glow: true });
+      return s;
+    },
+  }, [
+    { geo: 'ring', at: [0, 0.75, 0], anim: { k: 'spin', axis: 'y', rate: 0.35 } },
+    { geo: 'light', at: [0, 0.6, 0], anim: { k: 'breathe', amp: 0.12, rate: 2.6 } },
+  ]);
 }
 
+/**
+ * Root Spire (refinery): a tall spire at the back, ringed by the crystals that grew up beside it, whose thick crystal
+ * roots spread over the ground to every edge, lit along their backs. Shards drawn up the roots light a turning halo.
+ */
 function root(): RigDef {
-  return def(3, 2, 1.9, {
+  const foot: V3 = [-0.55, 0.05, -0.15];
+  return def(3, 2, 2.7, {
     body: () => {
-      const s = bed(shape(), 3, 2);
-      spike(s, [-0.5, 0.05, 0], 1.8, 0.3, PALE);
-      spike(s, [-0.5, 0.05, 0], 1.2, 0.36, 'team', [0, 0.5, 0]);
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        s.strut([-0.5, 0.15, 0], [-0.5 + Math.cos(a) * 1.15, 0.05, Math.sin(a) * 0.8], 0.07, i % 2 ? MID : DEEP, { r2: 0.02, seg: 4 });
+      const s = ground(shape(), 3, 2, 53, [foot[0], foot[2]], 0);
+      // Roots: thick angular crystal runners from the spire's foot out to the edges, each lit along its back and sprouting
+      // a crystal where it bends.
+      const ends: [number, number][] = [[1.42, 0.55], [1.42, -0.5], [0.55, 0.88], [0.35, -0.88], [-0.45, 0.9], [-1.42, 0.6], [-1.42, -0.65], [-0.75, -0.9]];
+      for (const [i, [x, z]] of ends.entries()) {
+        const m: V3 = [(foot[0] + x) / 2 + (rnd(61, i) - 0.5) * 0.3, 0.12, (foot[2] + z) / 2 + (rnd(62, i) - 0.5) * 0.3];
+        const a: V3 = [foot[0], 0.2, foot[2]];
+        const b: V3 = [x, 0.05, z];
+        const paint = i % 2 ? MID : DEEP;
+        s.strut(a, m, 0.14, paint, { r2: 0.1, seg: 4 });
+        s.strut(m, b, 0.1, paint, { r2: 0.03, seg: 4 });
+        s.ball(0.1, paint, { at: m, seg: 4 });
+        const light = i % 3 ? TEAL : VIOLET;
+        s.strut([a[0], a[1] + 0.12, a[2]], [m[0], m[1] + 0.09, m[2]], 0.022, light, { glow: true, seg: 3, shadow: false });
+        s.strut([m[0], m[1] + 0.09, m[2]], [b[0], b[1] + 0.03, b[2]], 0.018, light, { r2: 0.008, glow: true, seg: 3, shadow: false });
+        const ang = Math.atan2(m[2] - foot[2], m[0] - foot[0]);
+        if (i % 2 === 0) crystal(s, m, 0.3 + rnd(63, i) * 0.2, 0.06, i % 4 ? PALE : 'team', lean(ang, 0.4));
       }
-      s.rock(0.3, MID, 29, { at: [0.6, 0.2, -0.4] });
+      // The mound the spire rises from.
+      s.rock(0.5, DEEP, 57, { at: [foot[0], 0.2, foot[2]], scale: [1.2, 0.6, 1.2], rough: 0.3 });
+      // The spire and the crystals that grew up beside it.
+      crystal(s, foot, 2.55, 0.3, PALE, [0.03, 0, 0.02], 'team');
+      crystal(s, [foot[0] + 0.2, 0.1, foot[2] + 0.2], 1.5, 0.19, TEAL, lean(0.8, 0.16), 'team');
+      crystal(s, [foot[0] - 0.25, 0.1, foot[2] + 0.12], 1.25, 0.17, MID, lean(2.6, 0.2));
+      crystal(s, [foot[0] + 0.08, 0.1, foot[2] - 0.27], 1.1, 0.16, VIOLET, lean(-1.4, 0.22));
+      crystal(s, [foot[0] - 0.18, 0.1, foot[2] - 0.18], 0.85, 0.14, 'team', lean(-2.4, 0.3));
+      crystal(s, [foot[0] + 0.3, 0.1, foot[2] - 0.08], 0.7, 0.12, PALE, lean(-0.2, 0.4), 'team');
+      s.ring(0.34, 0.03, TEAL, { at: [foot[0], 0.62, foot[2]], seg: 6, glow: true });
       return s;
     },
-  });
+    halo: () => {
+      const s = shape();
+      s.ring(0.5, 0.015, CORE, { seg: 6, glow: true });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        prism(s, [Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5], 0.06, 0.26, i % 2 ? TEAL : CORE, i % 2 ? TEAL : CORE, { glow: true });
+      }
+      return s;
+    },
+  }, [{ at: [foot[0], 1.6, foot[2]], rot: [0.12, 0, 0.08], kids: [{ geo: 'halo', anim: { k: 'spin', axis: 'y', rate: 0.8 } }] }]);
 }
 
+/** Facet Garden (barracks): rows of low crystal growths in lit furrows, a bud in each row pulsing as the next squad grows. */
 function garden(): RigDef {
-  return def(2, 2, 0.9, {
+  const rows = [-0.55, 0, 0.55];
+  return def(2, 2, 1.0, {
     body: () => {
-      const s = bed(shape(), 2, 2);
-      for (let row = 0; row < 3; row++)
-        for (let i = 0; i < 4; i++) spike(s, [-0.6 + row * 0.6, 0.05, -0.6 + i * 0.4], 0.35 + ((row + i) % 3) * 0.15, 0.1, (row + i) % 3 === 0 ? 'team' : (row + i) % 2 ? PALE : MID);
+      const s = ground(shape(), 2, 2, 71, [-0.75, 0], 0);
+      // Lit furrows between the rows.
+      for (const z of [-0.28, 0.28]) {
+        s.box(1.55, 0.02, 0.06, TEAL, { at: [0, 0.08, z], bevel: 0, glow: true });
+        s.box(1.5, 0.03, 0.12, BED, { at: [0, 0.065, z], bevel: 0 });
+      }
+      // The rows: low ridges of rock planted with crystals, tallest at the back (-X) of each row.
+      for (const [r, z] of rows.entries()) {
+        s.hull([[-0.75, z - 0.12], [0.75, z - 0.1], [0.8, z], [0.75, z + 0.1], [-0.75, z + 0.12], [-0.8, z]], 0.12, DEEP, { bevel: 0.03 });
+        for (let i = 0; i < 5; i++) {
+          const x = -0.62 + i * 0.31 + (rnd(73, r * 5 + i) - 0.5) * 0.06;
+          const len = 0.6 - i * 0.07 - (r === 2 ? 0.1 : 0) + rnd(74, r * 5 + i) * 0.12;
+          const paint = (r + i) % 4 === 0 ? VIOLET : (r + i) % 2 ? PALE : TEAL;
+          const ang = Math.PI / 2 + (z < 0 ? Math.PI : 0) + (rnd(75, r * 5 + i) - 0.5);
+          crystal(s, [x, 0.1, z], len, 0.07, paint, lean(ang, 0.15), i === 1 ? 'team' : paint);
+          crystal(s, [x + 0.08, 0.1, z + (i % 2 ? 0.07 : -0.07)], len * 0.55, 0.045, i % 2 ? MID : PALE, lean(ang + 0.6, 0.45));
+        }
+      }
+      // A taller mother crystal at the back corner.
+      cluster(s, [-0.75, 0.05, -0.8], 4, 77, 0.95, 0.12, [PALE, 'team', TEAL]);
       return s;
     },
-  });
+    bud: () => prism(shape(), [0, 0, 0], 0.07, 0.24, CORE, CORE, { glow: true, seg: 6 }),
+  }, rows.map((z, i) => ({ geo: 'bud', at: [0.62, 0.32, z] as V3, anim: { k: 'breathe' as const, amp: 0.22, rate: 2.2 + i * 0.5 } })));
 }
 
+/** Half a geode at `c` split open toward `n`: a faceted rock shell, a lit face, and a ring of crystal teeth around a glowing heart. */
+function geodeHalf(s: Shape, c: V3, r: number, n: V3, seed: number, face: number): void {
+  const nn = new THREE.Vector3(...n).normalize();
+  const shell = toward([-nn.x, -nn.y, -nn.z]);
+  s.ball(r, DEEP, { at: c, rot: shell, cut: 0.5, seg: 7 });
+  s.ball(r * 1.02, MID, { at: c, rot: shell, cut: 0.22, seg: 7 });
+  const rot = toward(n);
+  // The split face: a pale crystal rim, a band of violet, and the lit heart.
+  s.cyl(r * 0.98, 0.05, PALE, { at: c, rot, seg: 7 });
+  s.cyl(r * 0.78, 0.03, face, { at: along(c, rot, 0.03), rot, seg: 7, glow: true });
+  s.cyl(r * 0.42, 0.03, CORE, { at: along(c, rot, 0.045), rot, seg: 7, glow: true });
+  // Teeth: crystals growing out of the lit face from its rim, leaning in toward the heart.
+  const u = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(...rot));
+  const v = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...rot));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rnd(seed, i) * 0.3;
+    const radial = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
+    const at = new THREE.Vector3(...c).addScaledVector(radial, r * 0.72).addScaledVector(nn, 0.03);
+    const dir = nn.clone().addScaledVector(radial, -0.55);
+    const paint = i % 3 === 0 ? 'team' : i % 3 === 1 ? PALE : VIOLET;
+    crystal(s, [at.x, at.y, at.z], r * (0.35 + rnd(seed, i + 9) * 0.25), r * 0.09, paint, toward([dir.x, dir.y, dir.z]));
+  }
+}
+
+/** Geode Forge (factory): a huge geode split in two, its halves open toward the front, a molten heart hanging between them. */
 function forge(): RigDef {
-  return def(3, 3, 1.6, {
+  return def(3, 3, 2.0, {
     body: () => {
-      const s = bed(shape(), 3, 3);
-      for (const z of [0.55, -0.55]) s.rock(0.85, DEEP, z > 0 ? 31 : 37, { at: [-0.2, 0.6, z], scale: [1, 1, 0.6], rough: 0.25 });
-      s.ball(0.35, CORE, { at: [0.1, 0.45, 0], seg: 6, glow: true });
-      for (let i = 0; i < 5; i++) spike(s, [-0.2 + (i % 2) * 0.2, 0.2, -0.3 + i * 0.15], 0.5, 0.08, i % 2 ? 'team' : PALE, [0, 0, -0.5]);
+      const s = ground(shape(), 3, 3, 83, [0.1, 0.1], 9);
+      // The back half stands, its split face turned to the camera; the front half has fallen open like a bowl.
+      geodeHalf(s, [-0.45, 0.85, -0.45], 0.9, [1, 0.35, 1], 85, VIOLET);
+      geodeHalf(s, [0.6, 0.22, 0.6], 0.55, [-0.35, 1, -0.35], 87, TEAL);
+      // Shards thrown off by the split, and crystals growing around the base.
+      cluster(s, [0.95, 0.05, -0.85], 4, 89, 0.7, 0.12, [PALE, TEAL, MID]);
+      cluster(s, [-0.9, 0.05, 0.9], 4, 91, 0.7, 0.12, [MID, PALE, VIOLET]);
+      for (let i = 0; i < 4; i++) s.rock(0.12, MID, 93 + i, { at: [0.2 + i * 0.25, 0.1, -0.2 - i * 0.12], rough: 0.5 });
       return s;
     },
-  });
+    heart: () => {
+      const s = shape();
+      s.rock(0.2, CORE, 97, { rough: 0.2, glow: true });
+      for (let i = 0; i < 3; i++) s.ring(0.28 + i * 0.05, 0.012, i === 1 ? VIOLET : TEAL, { rot: [0.5 * i, 0, 0.4], seg: 6, glow: true });
+      return s;
+    },
+  }, [{ geo: 'heart', at: [0.15, 0.85, 0.15], anim: { k: 'breathe', amp: 0.1, rate: 3.2 } }]);
 }
 
+/** Refractor (defence): a short crystal pillar with a prism head that turns to its target and fires light from its point. */
 function refractor(): RigDef {
-  return def(1, 1, 1.0, {
+  return def(1, 1, 1.05, {
     body: () => {
       const s = shape();
-      s.cyl(0.49, 0.1, BED, { at: [0, 0.05, 0], seg: 6 });
-      s.cyl(0.16, 0.55, MID, { at: [0, 0.37, 0], r2: 0.24, seg: 6 });
-      s.ring(0.22, 0.03, 'team', { at: [0, 0.3, 0], seg: 6 });
+      s.cyl(0.46, 0.07, BED, { at: [0, 0.035, 0], seg: 6 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        s.rock(0.09, DEEP, 101 + i, { at: [Math.cos(a) * 0.36, 0.07, Math.sin(a) * 0.36], rough: 0.4 });
+        crystal(s, [Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3], 0.18 + (i % 2) * 0.12, 0.05, i % 2 ? PALE : TEAL, lean(a, 0.55));
+      }
+      // The pillar: a slim hexagonal crystal bound by three leaning ones, a team band round it.
+      s.lathe([[0.15, 0], [0.17, 0.08], [0.13, 0.55], [0.08, 0.6]], MID, { at: [0, 0.05, 0], seg: 6 });
+      s.lathe([[0.165, 0.14], [0.16, 0.22]], 'team', { at: [0, 0.05, 0], seg: 6 });
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        crystal(s, [Math.cos(a) * 0.16, 0.05, Math.sin(a) * 0.16], 0.55, 0.07, i === 0 ? 'team' : PALE, lean(a, 0.18), PALE);
+      }
+      s.ring(0.12, 0.018, TEAL, { at: [0, 0.6, 0], seg: 6, glow: true });
       return s;
     },
     head: () => {
       const s = shape();
-      s.ball(0.06, CORE, { seg: 6, glow: true });
-      s.cone(0.14, 0.28, PALE, { at: [0.08, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 4 });
-      s.cone(0.12, 0.16, 'team', { at: [-0.06, 0, 0], rot: [0, 0, Math.PI / 2], seg: 4 });
+      // A long three-sided prism along +X, pointed at both ends: a lit lens at the front, the team colour at the back.
+      s.tube(0.14, 0.4, PALE, { seg: 3, rot: [Math.PI / 6, 0, 0] });
+      s.cone(0.14, 0.22, TEAL, { at: [0.31, 0, 0], rot: [Math.PI / 6, 0, -Math.PI / 2], seg: 3 });
+      s.cone(0.14, 0.16, 'team', { at: [-0.28, 0, 0], rot: [Math.PI / 6, 0, Math.PI / 2], seg: 3 });
+      s.ball(0.08, CORE, { at: [0.1, 0, 0], seg: 6, glow: true });
+      s.cone(0.03, 0.08, CORE, { at: [0.44, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 4, glow: true });
+      for (const z of [0.12, -0.12]) s.cone(0.05, 0.26, VIOLET, { at: [-0.08, 0.08, z], rot: [z > 0 ? 0.7 : -0.7, 0, 0.6], seg: 4 });
       return s;
     },
-  }, [{ anim: { k: 'turret' }, at: [0, 0.75, 0], geo: 'head', kids: [{ muzzle: true, at: [0.24, 0, 0] }] }], { weapon: 'pulse' });
-}
-
-function vault(): RigDef {
-  return def(2, 2, 1.5, {
-    body: () => {
-      const s = bed(shape(), 2, 2);
-      for (let i = 0; i < 4; i++) s.cyl(0.75 - i * 0.14, 0.24, i % 2 ? 'team' : PALE, { at: [-0.1, 0.2 + i * 0.28, -0.1], r2: 0.8 - i * 0.14, seg: 6, open: false });
-      s.ball(0.16, CORE, { at: [-0.1, 1.35, -0.1], seg: 6, glow: true });
-      return s;
-    },
-  });
-}
-
-function cascade(): RigDef {
-  return def(3, 3, 2.6, {
-    body: () => {
-      const s = bed(shape(), 3, 3);
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        s.rock(0.45, DEEP, 41 + i, { at: [-0.3 + Math.cos(a) * 0.55, 0.25, -0.3 + Math.sin(a) * 0.55], rough: 0.35 });
+    halo: () => {
+      const s = shape();
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        prism(s, [Math.cos(a) * 0.25, 0, Math.sin(a) * 0.25], 0.03, 0.12, VIOLET, VIOLET, { glow: true });
       }
-      spike(s, [-0.3, 0.3, -0.3], 2.3, 0.26, PALE);
-      for (let i = 0; i < 3; i++) s.ring(0.3 - i * 0.06, 0.03, CORE, { at: [-0.3, 0.9 + i * 0.45, -0.3], seg: 6, glow: true });
-      spike(s, [0.5, 0.05, 0.6], 0.7, 0.15, 'team', [0.3, 0, -0.3]);
       return s;
     },
-  });
+  }, [
+    { geo: 'halo', at: [0, 0.62, 0], anim: { k: 'spin', axis: 'y', rate: 1.2 } },
+    { anim: { k: 'turret' }, at: [0, 0.8, 0], geo: 'head', kids: [{ muzzle: true, at: [0.48, 0, 0] }] },
+  ], { weapon: 'pulse' });
 }
 
-/** The Root Spire's dock (ECO-7, R3D-22): a glowing intake on the pad at the spire's foot, where Tumblers unload. */
+/** A ring of the Resonance Vault: a hexagonal band of crystal with shards standing at its corners. */
+function vaultRing(r: number, paint: Paint, accent: number): () => Shape {
+  return () => {
+    const s = shape();
+    s.ring(r, 0.07, paint, { seg: 6 });
+    s.ring(r, 0.03, accent, { at: [0, 0.06, 0], seg: 6, glow: true });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      crystal(s, [Math.cos(a) * r, 0, Math.sin(a) * r], 0.22, 0.04, i % 2 ? PALE : accent, lean(a, 0.4));
+    }
+    return s;
+  };
+}
+
+/** Resonance Vault (lab): crystal rings stacked over a glowing column, each turning its own way. */
+function vault(): RigDef {
+  const c: V3 = [-0.08, 0, -0.08];
+  return def(2, 2, 1.9, {
+    body: () => {
+      const s = ground(shape(), 2, 2, 111, [c[0], c[2]], 6);
+      // A stepped crystal plinth.
+      s.lathe([[0.55, 0], [0.58, 0.1], [0.45, 0.2], [0.42, 0.26], [0.3, 0.3]], MID, { at: [c[0], 0.06, c[2]], seg: 6 });
+      // The resonating column the rings hang around.
+      crystal(s, [c[0], 0.3, c[2]], 1.55, 0.11, CORE, [0, 0, 0], CORE, { glow: true });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        crystal(s, [c[0] + Math.cos(a) * 0.35, 0.25, c[2] + Math.sin(a) * 0.35], 0.4, 0.07, i % 2 ? PALE : 'team', lean(a, 0.4));
+      }
+      // Crystals at the corners keep the footprint.
+      cluster(s, [-0.75, 0.05, -0.75], 3, 113, 0.75, 0.11, [PALE, VIOLET, MID]);
+      cluster(s, [0.72, 0.05, -0.72], 3, 115, 0.45, 0.09, [MID, TEAL]);
+      cluster(s, [-0.72, 0.05, 0.72], 3, 117, 0.45, 0.09, [TEAL, PALE]);
+      return s;
+    },
+    ring0: vaultRing(0.62, PALE, TEAL),
+    ring1: vaultRing(0.48, 'team', VIOLET),
+    ring2: vaultRing(0.34, PALE, TEAL),
+  }, [
+    { at: [c[0], 0.6, c[2]], rot: [0.08, 0, 0.06], kids: [{ geo: 'ring0', anim: { k: 'spin', axis: 'y', rate: 0.4 } }] },
+    { at: [c[0], 1.0, c[2]], rot: [-0.1, 0, 0.05], kids: [{ geo: 'ring1', anim: { k: 'spin', axis: 'y', rate: -0.6 } }] },
+    { at: [c[0], 1.35, c[2]], rot: [0.06, 0, -0.1], kids: [{ geo: 'ring2', anim: { k: 'spin', axis: 'y', rate: 0.9 } }] },
+  ]);
+}
+
+/** Cascade Engine (superweapon): a tall crystal needle rising from a cracked, light-filled base, charged by turning rings. */
+function cascade(): RigDef {
+  const c: V3 = [-0.25, 0, -0.25];
+  return def(3, 3, 3.4, {
+    body: () => {
+      const s = ground(shape(), 3, 3, 121, [c[0], c[2]], 10);
+      // The cracked base: broken slabs of crystal heaved up around a pit of light.
+      s.cyl(0.6, 0.04, CORE, { at: [c[0], 0.09, c[2]], seg: 7, glow: true });
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + 0.2;
+        const x = c[0] + Math.cos(a) * 0.78;
+        const z = c[2] + Math.sin(a) * 0.78;
+        s.rock(0.34, i % 2 ? DEEP : MID, 123 + i, { at: [x, 0.18, z], rot: [lean(a, 0.35)[0], -a, lean(a, 0.35)[2]], scale: [0.7, 1.3 + rnd(123, i) * 0.5, 1.2], rough: 0.45 });
+        // Light pouring up through the cracks between the slabs.
+        const b = a + Math.PI / 7;
+        s.box(0.32, 0.02, 0.05, i % 2 ? VIOLET : TEAL, { at: [c[0] + Math.cos(b) * 0.85, 0.1, c[2] + Math.sin(b) * 0.85], rot: [0, -b, 0], bevel: 0, glow: true });
+        crystal(s, [c[0] + Math.cos(b) * 0.66, 0.06, c[2] + Math.sin(b) * 0.66], 0.5 + rnd(124, i) * 0.3, 0.08, i % 3 === 0 ? 'team' : i % 2 ? PALE : VIOLET, lean(b, 0.4));
+      }
+      // The needle: a long, slender crystal held by four buttress crystals.
+      crystal(s, [c[0], 0.05, c[2]], 3.2, 0.2, PALE, [0, 0, 0], CORE);
+      // The charge, seen through the needle's facets.
+      s.cyl(0.07, 2.4, TEAL, { at: [c[0], 1.35, c[2]], r2: 0.11, seg: 6, glow: true });
+      s.lathe([[0.205, 1.0], [0.215, 1.12]], 'team', { at: [c[0], 0.05, c[2]], seg: 6 });
+      s.lathe([[0.19, 1.9], [0.2, 2.0]], 'team', { at: [c[0], 0.05, c[2]], seg: 6 });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        crystal(s, [c[0] + Math.cos(a) * 0.32, 0.05, c[2] + Math.sin(a) * 0.32], 1.3, 0.12, i % 2 ? MID : TEAL, lean(a + Math.PI, 0.12), 'team');
+      }
+      // Lesser needles at the far corners.
+      cluster(s, [1.0, 0.05, -1.0], 3, 127, 0.8, 0.12, [PALE, VIOLET, MID]);
+      cluster(s, [-1.0, 0.05, 1.0], 3, 129, 0.8, 0.12, [MID, TEAL, PALE]);
+      cluster(s, [0.95, 0.05, 0.95], 3, 131, 0.4, 0.09, [PALE, TEAL]);
+      return s;
+    },
+    coil: () => {
+      const s = shape();
+      s.ring(0.4, 0.035, CORE, { seg: 6, glow: true });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        prism(s, [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4], 0.06, 0.26, i % 2 ? 'team' : VIOLET, i % 2 ? 'team' : VIOLET, { glow: i % 2 === 0 });
+      }
+      return s;
+    },
+    tip: () => prism(shape(), [0, 0, 0], 0.12, 0.42, CORE, TEAL, { glow: true, seg: 6 }),
+  }, [
+    { geo: 'coil', at: [c[0], 1.4, c[2]], anim: { k: 'spin', axis: 'y', rate: 1.4 } },
+    { geo: 'coil', at: [c[0], 2.15, c[2]], rot: [0, 0.5, 0], anim: { k: 'spin', axis: 'y', rate: -1.9 } },
+    { geo: 'tip', at: [c[0], 3.45, c[2]], anim: { k: 'breathe', amp: 0.2, rate: 3.5 } },
+  ]);
+}
+
+/**
+ * The Root Spire's dock (ECO-7, R3D-22): roots from the spire's wall reach across the pad to a glowing hexagonal pool at
+ * its foot, ringed by low crystals (low enough for a Tumbler to roll over), where Tumblers unload.
+ */
 function rootDock(): RigDef {
   return def(1, 1, 0.4, {
     body: () => {
       const s = shape();
-      s.cyl(0.46, 0.04, BED, { at: [0, 0.02, 0], seg: 6 });
-      s.cyl(0.22, 0.04, CORE, { at: [-SHB_DOCK_INTAKE.shb_root!, 0.05, 0], seg: 6, glow: true });
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        spike(s, [-SHB_DOCK_INTAKE.shb_root! + Math.cos(a) * 0.28, 0.03, Math.sin(a) * 0.28], 0.2, 0.05, i % 2 ? 'team' : PALE, [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4]);
+      const mx = -SHB_DOCK_INTAKE.shb_root!;
+      s.cyl(0.47, 0.04, SLATE, { at: [0, 0.02, 0], seg: 6 });
+      for (let i = 0; i < 3; i++) s.rock(0.2, SLATE, 141 + i, { at: [0.15, 0.04, -0.25 + i * 0.25], scale: [1.4, 0.12, 1.4], rough: 0.5, shadow: false });
+      // Two guide crystals at the wall's corners, clear of the Tumbler's sides, tipped in the team colour.
+      for (const z of [0.42, -0.42]) {
+        crystal(s, [-0.4, 0.03, z], 0.5, 0.07, PALE, [z > 0 ? 0.3 : -0.3, 0, 0.15], 'team');
+        crystal(s, [-0.3, 0.03, z * 0.95], 0.26, 0.05, TEAL, [z > 0 ? 0.6 : -0.6, 0, -0.2]);
+      }
+      // The intake: a pool of light in a crystal lip at the wall.
+      s.lathe([[0.3, 0], [0.31, 0.05], [0.25, 0.08]], MID, { at: [mx + 0.05, 0.03, 0], seg: 6 });
+      s.cyl(0.25, 0.03, CORE, { at: [mx + 0.05, 0.08, 0], seg: 6, glow: true });
+      s.ring(0.17, 0.018, TEAL, { at: [mx + 0.05, 0.1, 0], seg: 6, glow: true });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        if (Math.cos(a) > 0.6) continue; // the side the Tumbler rolls in from stays open
+        crystal(s, [mx + 0.05 + Math.cos(a) * 0.3, 0.03, Math.sin(a) * 0.3], 0.16 + (i % 2) * 0.06, 0.04, i % 2 ? 'team' : PALE, lean(a, 0.6));
+      }
+      // Roots from the wall across the pad, lit along their backs.
+      for (const z of [0.36, -0.36]) {
+        s.strut([-0.5, 0.08, z * 0.6], [0.35, 0.03, z], 0.05, MID, { r2: 0.02, seg: 4 });
+        s.strut([-0.5, 0.12, z * 0.6], [0.3, 0.05, z], 0.012, TEAL, { glow: true, seg: 3, shadow: false });
       }
       return s;
     },
