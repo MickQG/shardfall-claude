@@ -421,7 +421,8 @@ describe('the hero comes last in the unit lists (WLK-14)', () => {
         expect(list.filter((k) => unitDef(k).hero), faction).toEqual([hero]);
         expect(list.indexOf(walker), faction).toBe(list.length - 2);
       }
-      expect(sidebar).toEqual(sheet);
+      // The sheet orders by tier (INF-6), the sidebar by definition: the same units either way.
+      expect([...sidebar].sort()).toEqual([...sheet].sort());
     }
   });
 });

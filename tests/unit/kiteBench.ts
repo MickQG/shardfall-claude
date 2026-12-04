@@ -1,5 +1,6 @@
 import { AI, DIFFICULTIES, type AiRules, type AiStats } from '../../src/ai/ai';
 import { kiteOrders, STEAMROLL_DIFFICULTY } from '../../src/ai/steamroll';
+import { isMelee } from '../../src/ai/strength';
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { createGame, FP, hash, snapshot, submit, tick, type BuildingSnap, type Command, type Game, type MapDef, type Snapshot, type UnitSpawn } from '../../src/sim';
 
@@ -52,6 +53,8 @@ export interface BenchSetup {
   base?: { kind: string; tx: number; ty: number }[];
   /** Called after every tick, for debugging a scenario. */
   watch?: (g: Game, ai: AI) => void;
+  /** Called with the AI's orders at each of its decisions, before they are submitted. */
+  orders?: (cmds: readonly Command[], ai: AI) => void;
 }
 
 export interface BenchResult {
@@ -127,7 +130,11 @@ export function runBench(o: BenchSetup): BenchResult {
   };
   for (let n = 0; n < o.seconds * TPS; n++) {
     const t = g.state.tick;
-    if (t % ai.diff.thinkEvery === 0) for (const c of aiThink()) submit(g, c);
+    if (t % ai.diff.thinkEvery === 0) {
+      const cmds = aiThink();
+      o.orders?.(cmds, ai);
+      for (const c of cmds) submit(g, c);
+    }
     if ((t - t0) % FOE_EVERY === 0) for (const c of o.foe.policy(g, them, me, t - t0)) submit(g, c);
     tick(g);
     o.watch?.(g, ai);
@@ -307,4 +314,115 @@ export function overwhelmBench(o: { seconds?: number; seed?: number; rules?: Par
     foe: { faction: 'alien', army: OVERWHELMING_ARMY, from: [50, 50], policy: holdPolicy },
     watch: o.watch,
   });
+}
+
+// ---- HAR-12 melee overwhelm scenario ----
+
+/** The Vrax melee wave: 3 Brutes, 10 Skitterers and 2 Stalkers, 3730 credits; every unit's reach is under 2 tiles (INF-2). */
+export const MELEE_WAVE: string[] = [...rep('ali_brute', 3), ...rep('ali_skitter', 10), ...rep('ali_stalker', 2)];
+/** About twice its power in Aegis: 5 Bulwarks, 14 Riflemen and 8 Rocketeers, 7400 credits. */
+export const AEGIS_HOLD: string[] = [...rep('hum_tank', 5), ...rep('hum_rifleman', 14), ...rep('hum_rocketeer', 8)];
+
+/** What HAR-12 adds to a bench's result: how much the melee wave danced in front of the enemy. */
+export interface MeleeDance {
+  /**
+   * Unit-ticks its melee units spent exposed: within some enemy gun's reach while no enemy stood within their own reach
+   * (+0.5 tiles), so they took fire and gave none.
+   */
+  exposed: number;
+  /** Times the wave's centre turned back on itself (its heading between samples changed by more than 120 degrees while it moved at least half a tile each sample). */
+  reversals: number;
+  /** Decisions at which a melee unit of the wave was in a fighting retreat (AI-37): it held a concave instead of leaving. */
+  meleeFighting: number;
+  /** Attack-move orders the AI gave to melee units of its own that were retreating: each sends them back toward the enemy. */
+  pulledBack: number;
+}
+
+
+/**
+ * The melee overwhelm scenario (HAR-12, AI-47): HAR-10 mirrored. A Vrax AI wave made of melee units (MELEE_WAVE) meets an
+ * Aegis army of about twice its power (AEGIS_HOLD) that has taken the middle ground and holds it. Brutes (speed 38) are
+ * slower than Bulwarks (42), so the wave cannot outrun the army. Reports HAR-10's numbers and the dance (MeleeDance).
+ */
+export function meleeOverwhelmBench(o: { seconds?: number; seed?: number; rules?: Partial<AiRules> } = {}): BenchResult & MeleeDance {
+  let exposed = 0;
+  let meleeFighting = 0;
+  let pulledBack = 0;
+  const orders = (cmds: readonly Command[], ai: AI): void => {
+    const away = new Set(ai.retreatState.flatMap((r) => r.members));
+    for (const c of cmds) if (c.type === 'attackmove' && c.units.some((id) => away.has(id) && isMelee(unitKindOf(id)))) pulledBack++;
+  };
+  const kinds = new Map<number, string>();
+  const unitKindOf = (id: number): string => kinds.get(id) ?? '';
+  const path: { x: number; y: number }[] = [];
+  let n = 0;
+  const watch = (g: Game, ai: AI): void => {
+    n++;
+    const mine = g.state.units.filter((u) => u.owner === 1 && isMelee(u.kind));
+    for (const u of mine) kinds.set(u.id, u.kind);
+    const foes = g.state.units.filter((u) => u.owner === 0 && unitDef(u.kind).weapon);
+    for (const u of mine) {
+      const d = (f: (typeof foes)[number]): number => Math.hypot(f.x - u.x, f.y - u.y) / FP;
+      if (foes.some((f) => d(f) <= unitDef(f.kind).weapon!.range) && !foes.some((f) => d(f) <= unitDef(u.kind).weapon!.range + 0.5)) exposed++;
+    }
+    if (g.state.tick % ai.diff.thinkEvery === 0) {
+      const ids = new Set(mine.map((u) => u.id));
+      if (ai.retreatState.some((r) => r.fighting && r.members.some((id) => ids.has(id)))) meleeFighting++;
+    }
+    if (n % SAMPLE_EVERY === 0 && mine.length > 0) path.push({ x: mine.reduce((s, u) => s + tile(u.x), 0) / mine.length, y: mine.reduce((s, u) => s + tile(u.y), 0) / mine.length });
+  };
+  const r = runBench({
+    seconds: o.seconds ?? 60,
+    seed: o.seed,
+    intel: true,
+    hold: 'hum_rifleman',
+    ai: { seat: 1, faction: 'alien', army: MELEE_WAVE, rules: o.rules },
+    foe: { faction: 'human', army: AEGIS_HOLD, from: [50, 50], policy: holdPolicy },
+    watch,
+    orders,
+  });
+  let reversals = 0;
+  let last: { x: number; y: number } | null = null;
+  for (let i = 1; i < path.length; i++) {
+    const v = { x: path[i]!.x - path[i - 1]!.x, y: path[i]!.y - path[i - 1]!.y };
+    if (Math.hypot(v.x, v.y) < 0.5) continue;
+    if (last && (v.x * last.x + v.y * last.y) / (Math.hypot(v.x, v.y) * Math.hypot(last.x, last.y)) < -0.5) reversals++;
+    last = v;
+  }
+  return { ...r, exposed, reversals, meleeFighting, pulledBack };
+}
+
+// ---- HAR-13 ranged run scenario ----
+
+/** A Vrax ranged wave that clearly outruns Aegis infantry: 6 Glare Skimmers (speed 38), 5700 credits. */
+export const RANGED_WAVE: string[] = rep('ali_skimmer', 6);
+/** About twice its power in Aegis infantry only (Riflemen 28, Rocketeers 27), so the wave can outrun it: 10600 credits. */
+export const INFANTRY_HOLD: string[] = [...rep('hum_rifleman', 30), ...rep('hum_rocketeer', 30)];
+
+/** What HAR-13 adds to a bench's result: attack-moves that sent the AI's own retreating units back toward the enemy. */
+export interface RunBack {
+  pulledBack: number;
+}
+
+/**
+ * The ranged run scenario (HAR-13, AI-48): HAR-10 again, with a Vrax wave of ranged units (RANGED_WAVE) that is faster than
+ * the Aegis infantry army of about twice its power holding the middle (INFANTRY_HOLD). Overwhelmed, it can outrun them, so
+ * it runs (AI-37); AI-48 has it leave its concave so that no slot order sends a running unit back.
+ */
+export function rangedRunBench(o: { seconds?: number; seed?: number; rules?: Partial<AiRules> } = {}): BenchResult & RunBack {
+  let pulledBack = 0;
+  const orders = (cmds: readonly Command[], ai: AI): void => {
+    const away = new Set(ai.retreatState.filter((r) => !r.fighting).flatMap((r) => r.members));
+    for (const c of cmds) if (c.type === 'attackmove' && c.units.some((id) => away.has(id))) pulledBack++;
+  };
+  const r = runBench({
+    seconds: o.seconds ?? 60,
+    seed: o.seed,
+    intel: true,
+    hold: 'hum_rifleman',
+    ai: { seat: 1, faction: 'alien', army: RANGED_WAVE, rules: o.rules },
+    foe: { faction: 'human', army: INFANTRY_HOLD, from: [50, 50], policy: holdPolicy },
+    orders,
+  });
+  return { ...r, pulledBack };
 }

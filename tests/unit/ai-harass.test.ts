@@ -40,7 +40,7 @@ describe('harassers (AI-39)', () => {
     expect(watch.kited(3, 124)).toBe(false);
     // It ages out after KITE_WINDOW ticks.
     expect(watch.kited(1, 108 + KITE_WINDOW + 1)).toBe(false);
-    // A Vrax army whose power is mostly Skimmers (range 9, speed 40): the Bulwarks (range 6, speed 42) do not out-range
+    // A Vrax army whose power is mostly Skimmers (range 9, speed 38): the Bulwarks (range 6, speed 42) do not out-range
     // it, so they are harassers only while kiting.
     const vrax = [...own('ali_brute', 3), ...own('ali_skimmer', 3)];
     const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];

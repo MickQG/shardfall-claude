@@ -82,6 +82,15 @@ export function isOverwhelmed(own: number, ownDefences: number, enemy: number): 
   return enemy > 0 && enemy >= OVERWHELM_RATIO * (own + ownDefences);
 }
 
+/** A melee unit's weapon reaches under this many tiles (INF-2's definition of melee). */
+export const MELEE_REACH = 2;
+
+/** Whether a unit is a melee unit (AI-47): it has a gun, and the gun reaches under MELEE_REACH tiles (Skitterer, Stalker, Brute). */
+export function isMelee(kind: string): boolean {
+  const w = UNIT_DEFS[kind]?.weapon;
+  return w !== undefined && w.range < MELEE_REACH;
+}
+
 /** Whether a group can outrun its chasers (AI-34, AI-37): its slowest unit is faster than the fastest of them. */
 export function canOutrun(group: Iterable<{ kind: string }>, chasers: Iterable<{ kind: string }>): boolean {
   let slow = Infinity;
