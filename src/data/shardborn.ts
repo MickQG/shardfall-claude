@@ -1,4 +1,4 @@
-import { ARTILLERY_FLIGHT, ARTILLERY_MIN_RANGE, type BuildingDef, type UnitDef } from './defs';
+import type { BuildingDef, UnitDef } from './defs';
 
 /**
  * The Shardborn, a third faction (spec 035): the draft roster as data (SHB-1). Milestone 0 only: these kinds are NOT in
@@ -42,7 +42,8 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_lancer: {
     faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor',
-    weapon: { damage: 34, range: 6, cooldown: 30, type: 'lance', antiAir: false, antiGround: true },
+    // Fires a volley of three crystal shards, not a beam (owner, 2026-12-05).
+    weapon: { damage: 12, range: 6, cooldown: 24, type: 'lance', antiAir: false, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
   },
   shb_flicker: {
     faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'scout',
@@ -54,20 +55,23 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_lens: {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery',
-    weapon: { damage: 70, range: 12, cooldown: 54, type: 'blast', antiAir: false, antiGround: true, splash: 1.2, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
+    // A long laser, direct fire (owner, 2026-12-05); nearby Lens Arrays join their beams (Focus, spec 035).
+    weapon: { damage: 70, range: 11, cooldown: 54, type: 'beam', antiAir: false, antiGround: true },
   },
   // The Shardborn's Field Mender (CMB-15): no gun; regrows damaged Shardborn units and widens Resonance (spec 035).
   shb_choir: {
-    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'heavy', role: 'support',
+    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'support',
     repair: { rate: 6, range: 3, self: 3 },
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
-    weapon: { damage: 100, range: 8, cooldown: 50, type: 'beam', antiAir: false, antiGround: true },
+    // Three pink beams, one from each shard spike on its top (owner, 2026-12-05).
+    weapon: { damage: 34, range: 8, cooldown: 50, type: 'beam', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank',
-    weapon: { damage: 115, range: 7, cooldown: 36, type: 'beam', antiAir: true, antiGround: true, splash: 0.9 },
+    // Three shots in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
+    weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
   },
 };
 
