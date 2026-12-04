@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { UNIT_DEFS, type UnitDef } from '../data/defs';
 import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
-import { chargeDelay, CombatFx, RAIL_CHARGE_MS } from './fx3d';
+import { chargeDelay, CombatFx, LOOKS, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
 import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
@@ -115,7 +115,8 @@ interface Live {
   strikes: number;
   nextShot: number;
   muzzleTurn: number;
-  pending: { at: number; figure: number }[];
+  /** Shots due, by figure; `muzzle` picks a salvo shot's own muzzle (the Monolith's shards, spec 035). */
+  pending: { at: number; figure: number; muzzle?: number }[];
   /** The Paladin's pods in the preview (HERO-8): when the salvo started and the missiles still to leave, ms. */
   podSince: number;
   missiles: number[];
@@ -375,7 +376,13 @@ export class UnitPreview {
       const body = !squad && bodyTurnsToAim(def) ? s.figureYaw : mo.heading;
       if (readyToFire(turreted, gunYaw(body, s.turretYaw, reach), s.aim, now - s.nextShot) && elevationReady(def.weapon === 'howitzer', s.elev, now - s.nextShot)) {
         // A rail gathers its charge first (WLK-10).
-        for (let i = 0; i < m.trees.length; i++) s.pending.push({ at: now + i * 55 + chargeDelay(def.weapon), figure: i });
+        // A salvo weapon (spec 035: the Splinter's shards, the Monolith's and Heartstone's beams) fires its shots a gap apart.
+        const salvo = d?.weapon?.salvo;
+        const gapMs = ((salvo?.gap ?? 0) * 1000) / TICKS_PER_SECOND;
+        // A charging weapon (the Monolith's shards) charges each shot in turn, then fires it from its own muzzle.
+        const charge = def.charge ?? 0;
+        for (let i = 0; i < m.trees.length; i++)
+          for (let k = 0; k < (salvo?.count ?? 1); k++) s.pending.push({ at: now + i * 55 + k * (gapMs + charge) + charge + chargeDelay(def.weapon), figure: i, muzzle: charge > 0 ? k : undefined });
         if (def.weapon === 'claw') {
           s.lunge = now;
           s.strikeAt = now;
@@ -476,6 +483,14 @@ export class UnitPreview {
           this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
           this.fx.railCharge(look, this.v, this.v2, (m.def.coils ?? []).map((c) => c * (m.def.scale ?? 1)), 1 - (p.at - now) / RAIL_CHARGE_MS, now);
         }
+        // A shard gathers its charge before its shot (spec 035).
+        const own = p.muzzle !== undefined ? m.trees[p.figure]?.muzzles[p.muzzle % Math.max(1, m.trees[p.figure]!.muzzles.length)] : undefined;
+        const charge = m.def.charge ?? 0;
+        if (own && charge > 0 && p.at - now <= charge) {
+          own.getWorldPosition(this.v);
+          this.v2.setFromMatrixColumn(own.matrixWorld, 0).normalize();
+          this.fx.shardCharge(look, this.v, this.v2, 0.5 * (m.def.scale ?? 1), 1 - (p.at - now) / charge, now);
+        }
         return true;
       }
       const tree = m.trees[p.figure];
@@ -483,7 +498,7 @@ export class UnitPreview {
       // Shots fly out to the weapon's real range, off the plinth, as at a target in a match; claws strike just ahead.
       const reach = melee ? m.def.radius + 0.3 : Math.max(m.radius * 2, w?.range ?? 5);
       const to = this.ahead(s.aim, reach, 0.05, new THREE.Vector3());
-      const muzzle = tree.muzzles.length ? tree.muzzles[s.muzzleTurn++ % tree.muzzles.length] : undefined;
+      const muzzle = !tree.muzzles.length ? undefined : p.muzzle !== undefined ? tree.muzzles[p.muzzle % tree.muzzles.length] : tree.muzzles[s.muzzleTurn++ % tree.muzzles.length];
       if (muzzle) {
         muzzle.getWorldPosition(this.v);
         this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
@@ -493,8 +508,14 @@ export class UnitPreview {
           to.set(this.v.x + (this.v2.x / flat) * reach, to.y, this.v.z + (this.v2.z / flat) * reach);
         }
         this.fx.muzzle(look, this.v, this.v2, now);
-        this.fx.shot(look, this.v, to, flight, now);
+        this.fx.shot(look, this.v, to, flight, now, false, muzzle);
       } else this.fx.shot(look, tree.root.getWorldPosition(this.v).setY(0.3), to, flight, now);
+      // A Shardborn shot that bursts over an area (the Heartstone's crystal blasts, spec 035) bursts where it lands, as the
+      // simulation's splash would: a beam at once, a flying crystal when it arrives.
+      if (w?.splash && LOOKS[look].crystal) {
+        if (LOOKS[look].beam) this.fx.burst(look, to, w.splash, now);
+        else this.fx.landSplash(to, w.splash);
+      }
       s.lastFire[p.figure] = now;
       const pod = this.unitOf(m.kind)?.weapon2;
       if (pod && now - s.podSince > (pod.cooldown * 1000) / TICKS_PER_SECOND) {

@@ -21,11 +21,19 @@ export const VIOLET = 0xb98cff;
 export const LILAC = 0xcbbcf6;
 
 /**
- * Teal crystal, the units' dominant tint (owner's call after the first mockup): their bodies are teal shards with pale
- * highlights and violet accents. Buildings may use these too; the colours above are unchanged.
+ * The units' own crystal colours (owner's calls after the mockups): teal shards, a little violet in them, with deep violet
+ * bases and joints, pale highlights and pink crystal showing inside. Only the unit models use these, so the buildings
+ * keep the colours above.
  */
-export const SHARD = 0x45d1bd;
-/** Deep teal: the units' bases, shells and shaded crystals. */
-export const SHARD_DEEP = 0x22857c;
-/** Light teal: highlights on the units' crystals. */
-export const SHARD_LIGHT = 0xa4efe4;
+export const SHARD = 0x52c4c4;
+/** Deep violet crystal: the units' bases, joints and shaded shards. */
+export const SHARD_DEEP = 0x6a60b8;
+/** Light lavender-teal: highlights on the units' crystals. */
+export const SHARD_LIGHT = 0xb8e6f2;
+/** Deep teal: the rolling geode shells (Tumbler, Geode). */
+export const SHELL = 0x2f8486;
+/** Dark violet and dark teal crystal: the Monolith's war-machine armour, its edges lit by the crystal's rim glow. */
+export const SHARD_DARK = 0x2e2766;
+export const SHELL_DARK = 0x175257;
+/** Pink crystal, the colour of the Shardborn's beams: inside the Geode's cavities and other glowing hearts. */
+export const PINK = 0xff6fd2;

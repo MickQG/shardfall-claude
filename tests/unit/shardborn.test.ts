@@ -119,9 +119,9 @@ describe('Shardborn models (spec 035)', () => {
 
   it('SHB-2: each unit moves its own way (floats, flies, rolls or walks on three legs); the Monolith stands taller than a Geode, the Heartstone biggest of all', () => {
     const rig = (k: string): RigDef => SHB_UNIT_RIGS[k]!();
-    for (const k of ['shb_shardling', 'shb_choir']) expect(rig(k).move, k).toBe('hover');
-    // The Flicker is an aircraft (owner's call after the first mockup).
-    expect(rig('shb_flicker').move).toBe('air');
+    expect(rig('shb_shardling').move).toBe('hover');
+    // The Flicker and the Choir are aircraft (owner's calls after the mockups).
+    for (const k of ['shb_flicker', 'shb_choir']) expect(rig(k).move, k).toBe('air');
     for (const k of ['shb_tumbler', 'shb_geode']) expect(rigTree(rig(k)).anims.some((a) => a.anim.k === 'wheel'), `${k} rolls`).toBe(true);
     for (const k of ['shb_lancer', 'shb_lens', 'shb_monolith', 'shb_heartstone']) {
       expect(rig(k).move, k).toBe('walker');
