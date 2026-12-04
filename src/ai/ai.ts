@@ -732,6 +732,8 @@ export interface AiRules {
   overwhelm: boolean;
   /** (AI-47) In a retreat its melee units never fight: they run to the fallback point with a plain move; off: they make AI-37's fighting retreat with the rest. */
   meleeRun: boolean;
+  /** (AI-48) Units that run in a retreat leave any concave they hold; off: its slot orders keep pulling them back until it lapses. */
+  runClear: boolean;
   /** (AI-38) A beaten wave regroups at its fallback point, the next one waiting for the strength that beat it; off: a 1200-tick cooldown. */
   regroup: boolean;
   /** (AI-39, AI-40) Harassers are chased only by units that can catch them, else pushed as one body; off: no such answer. */
@@ -786,6 +788,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   menderFallbackAt: MENDER_FALLBACK,
   overwhelm: true,
   meleeRun: true,
+  runClear: true,
   regroup: true,
   harass: true,
   formation: true,
@@ -1209,7 +1212,8 @@ export class AI {
    * within HARASS_R tiles (or it sees none) it runs there with a plain move; otherwise it makes a fighting retreat in hops.
    * Its melee units never fight a retreat (AI-47): they cannot hit anything from a concave, so they run to the fallback
    * point with a plain move as a retreat of their own, leaving any concave they held (else its slot orders would send them
-   * back to the enemy until it lapses), and only the rest is judged by AI-37's rule.
+   * back to the enemy until it lapses), and only the rest is judged by AI-37's rule. Those of the rest that run leave their
+   * concave too (AI-48); a fighting retreat keeps it.
    */
   private startRetreat(c: Ctx, group: readonly UnitSnap[], to: { at: { x: number; y: number }; kind: FallbackKind }, out: Command[], run = false): void {
     const m = this.middle(group);
@@ -1233,7 +1237,7 @@ export class AI {
         p = toward(rm, to.at, RETREAT_HOP);
         r.fight = { phase: 'hop', since: c.tick, hop: p, lastNear: c.tick };
         this.stats.fightingRetreats++;
-      }
+      } else if (this.rules.runClear) this.leaveConcaves(new Set(ids)); // Those that can outrun the enemy run clear (AI-48).
       out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
       this.retreats.push(r);
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AiRules } from '../../src/ai/ai';
 import { HARASS_LEASH } from '../../src/ai/harass';
 import { cost } from './battle';
-import { AEGIS_ARMY, AEGIS_HOLD, kiteBench, MELEE_WAVE, meleeOverwhelmBench, overwhelmBench, STRAGGLE, VRAX_ARMY, WAVE_ARMY, type BenchResult, type MeleeDance } from './kiteBench';
+import { AEGIS_ARMY, AEGIS_HOLD, INFANTRY_HOLD, kiteBench, MELEE_WAVE, meleeOverwhelmBench, overwhelmBench, RANGED_WAVE, rangedRunBench, STRAGGLE, VRAX_ARMY, WAVE_ARMY, type BenchResult, type MeleeDance, type RunBack } from './kiteBench';
 
 /**
  * The kite and overwhelm scenarios (HAR-9, HAR-10; spec 033) on open ground, with the real Hard AI deciding from fog-limited
@@ -28,6 +28,14 @@ import { AEGIS_ARMY, AEGIS_HOLD, kiteBench, MELEE_WAVE, meleeOverwhelmBench, ove
  * melee units exposed (in enemy reach, nothing in their own) for 1141 unit-ticks, the wave's centre turning back 3 times, and
  * survival 0 (the whole wave dies, killing nothing). With it: no fighting retreat, none sent back, exposed 339 unit-ticks, 1
  * turn, survival 0.898 (it loses 380).
+ *
+ * The ranged run scenario (HAR-13, AI-48): 6 Glare Skimmers (5700, speed 38) meet 30 Riflemen and 30 Rocketeers (10600,
+ * speeds 28 and 27) holding the middle; overwhelmed, the wave can outrun them and runs. Without AI-48 (rules.runClear off):
+ * 8 / 5 / 8 attack-moves send running Skimmers back on seeds 1 / 2 / 3 and the whole wave dies (killing 400 / 300 / 400).
+ * With it: none sent back, survival 0.889 / 0.833 / 0.889.
+ *
+ * Since the Glare Skimmer slowed from 40 to 38 (SKM-1, 2026-12-04) the HAR-9 Skimmer variant measures aiLost
+ * 1850 / 2600 / 2600 with 4 / 3 / 3 Skimmers killed, still under the 4100 baseline.
  */
 
 /** The benches take a few seconds each, and several seconds more when the whole suite runs in parallel. */
@@ -52,6 +60,13 @@ const melee = (meleeRun = true): BenchResult & MeleeDance => {
   const key = String(meleeRun);
   if (!meleeMemo.has(key)) meleeMemo.set(key, meleeOverwhelmBench({ rules: { meleeRun } }));
   return meleeMemo.get(key)!;
+};
+
+const runMemo = new Map<string, BenchResult & RunBack>();
+const ranged = (runClear = true): BenchResult & RunBack => {
+  const key = String(runClear);
+  if (!runMemo.has(key)) runMemo.set(key, rangedRunBench({ rules: { runClear } }));
+  return runMemo.get(key)!;
 };
 
 const army = (kinds: string[]): number => cost(kinds.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}));
@@ -187,5 +202,36 @@ describe('the melee overwhelm scenario (HAR-12)', () => {
     expect(on.survival).toBeGreaterThanOrEqual(0.5);
     expect(on.survival).toBeGreaterThanOrEqual(off.survival + 0.3);
     expect(on.exposed).toBeLessThan(off.exposed);
+  }, 2 * TIMEOUT);
+});
+
+describe('the ranged run scenario (HAR-13)', () => {
+  it('HAR-13: a Vrax Skimmer wave meets an Aegis infantry army of about twice its power: the bench runs, is deterministic, and the wave can outrun it', () => {
+    const r = ranged();
+    sane(r, army(RANGED_WAVE), army(INFANTRY_HOLD));
+    expect(r.aiValueStart / army(INFANTRY_HOLD)).toBeGreaterThan(0.45);
+    expect(r.aiValueStart / army(INFANTRY_HOLD)).toBeLessThan(0.6);
+    expect(Number.isInteger(r.pulledBack) && r.pulledBack >= 0).toBe(true);
+    const again = rangedRunBench();
+    expect(again.hash).toBe(r.hash);
+  }, TIMEOUT);
+
+  it('HAR-13: without AI-48 the running wave is sent back into the enemy by its stale concave and is wiped out', () => {
+    const r = ranged(false);
+    expect(r.stats.retreats).toBeGreaterThanOrEqual(1);
+    expect(r.stats.fightingRetreats).toBe(0);
+    expect(r.pulledBack).toBeGreaterThan(0);
+    expect(r.survival).toBeLessThan(0.2);
+  }, TIMEOUT);
+
+  // The pass mark of HAR-13.
+  it('HAR-13 pass mark, AI-48: ranged units that can outrun the overwhelming army run clear, none is sent back, and the wave keeps at least 60% of its value after 60 s', () => {
+    const on = ranged();
+    expect(on.stats.retreats).toBeGreaterThanOrEqual(1);
+    expect(on.stats.fightingRetreats).toBe(0);
+    expect(on.pulledBack).toBe(0);
+    expect(on.survival).toBeGreaterThanOrEqual(0.6);
+    // Units that cannot outrun still fight their way back (AI-37): HAR-10's Aegis wave makes a fighting retreat.
+    expect(overwhelm().stats.fightingRetreats).toBeGreaterThanOrEqual(1);
   }, 2 * TIMEOUT);
 });

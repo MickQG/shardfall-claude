@@ -391,3 +391,38 @@ export function meleeOverwhelmBench(o: { seconds?: number; seed?: number; rules?
   }
   return { ...r, exposed, reversals, meleeFighting, pulledBack };
 }
+
+// ---- HAR-13 ranged run scenario ----
+
+/** A Vrax ranged wave that clearly outruns Aegis infantry: 6 Glare Skimmers (speed 38), 5700 credits. */
+export const RANGED_WAVE: string[] = rep('ali_skimmer', 6);
+/** About twice its power in Aegis infantry only (Riflemen 28, Rocketeers 27), so the wave can outrun it: 10600 credits. */
+export const INFANTRY_HOLD: string[] = [...rep('hum_rifleman', 30), ...rep('hum_rocketeer', 30)];
+
+/** What HAR-13 adds to a bench's result: attack-moves that sent the AI's own retreating units back toward the enemy. */
+export interface RunBack {
+  pulledBack: number;
+}
+
+/**
+ * The ranged run scenario (HAR-13, AI-48): HAR-10 again, with a Vrax wave of ranged units (RANGED_WAVE) that is faster than
+ * the Aegis infantry army of about twice its power holding the middle (INFANTRY_HOLD). Overwhelmed, it can outrun them, so
+ * it runs (AI-37); AI-48 has it leave its concave so that no slot order sends a running unit back.
+ */
+export function rangedRunBench(o: { seconds?: number; seed?: number; rules?: Partial<AiRules> } = {}): BenchResult & RunBack {
+  let pulledBack = 0;
+  const orders = (cmds: readonly Command[], ai: AI): void => {
+    const away = new Set(ai.retreatState.filter((r) => !r.fighting).flatMap((r) => r.members));
+    for (const c of cmds) if (c.type === 'attackmove' && c.units.some((id) => away.has(id))) pulledBack++;
+  };
+  const r = runBench({
+    seconds: o.seconds ?? 60,
+    seed: o.seed,
+    intel: true,
+    hold: 'hum_rifleman',
+    ai: { seat: 1, faction: 'alien', army: RANGED_WAVE, rules: o.rules },
+    foe: { faction: 'human', army: INFANTRY_HOLD, from: [50, 50], policy: holdPolicy },
+    orders,
+  });
+  return { ...r, pulledBack };
+}
