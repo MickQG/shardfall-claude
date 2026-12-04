@@ -29,6 +29,11 @@ export const PREVIEW_PITCH = 0.42;
 export const SPIN = 0.45;
 /** The yaw a unit starts the sheet's turn at: its front three-quarter faces the camera (the camera stands at azimuth about 0.76), so a hauler's cargo bed and a Gorger's claws show from the first moment. */
 export const START_YAW = -0.2;
+/** How high an aircraft flies over the plinth in a preview, tiles: lower than in a match (AIR_Y), so it stays in the picture. */
+const PREVIEW_AIR_Y = 0.5;
+/** An aircraft's lift over the plinth in a preview; nothing else is lifted. */
+const airLift = (def: RigDef): number => (def.move === 'air' ? PREVIEW_AIR_Y : 0);
+
 /** One cycle, ms: moving, coming to a stop, then working (firing, or mining and unloading). */
 export const MOVE_MS = 3400;
 export const SETTLE_MS = 500;
@@ -259,7 +264,7 @@ export class UnitPreview {
         if (g.glow) d.obj.add(new THREE.Mesh(g.glow, this.glow));
       }
       const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, 0, slot[1]!);
+      tree.root.position.set(slot[0]!, airLift(def), slot[1]!);
       tree.root.scale.setScalar(def.scale ?? 1);
       group.add(tree.root);
       trees.push(tree);
@@ -320,7 +325,7 @@ export class UnitPreview {
     const n = m.trees.length;
     m.trees.forEach((tree, i) => {
       const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, 0, slot[1]!);
+      tree.root.position.set(slot[0]!, airLift(m.def), slot[1]!);
       tree.root.rotation.set(0, 0, 0);
       poseRig(tree, { turret: 0.3, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: i * 1.7, stride: 0, dist: 0, turnRate: 0, time: 0, reach: m.def.radius * 0.25, walker: m.def.move === 'walker', crouch: n > 1 ? i % 2 : 0, load: 1 });
     });
@@ -406,10 +411,10 @@ export class UnitPreview {
       const mm = squad ? s.members[i]! : null;
       const fm = mm ? mm.motion : mo;
       if (mm) {
-        tree.root.position.set(mm.x - s.follow.x, 0, mm.z - s.follow.z);
+        tree.root.position.set(mm.x - s.follow.x, airLift(def), mm.z - s.follow.z);
         tree.root.rotation.set(0, -mm.yaw, 0);
       } else {
-        tree.root.position.set(0, 0, 0);
+        tree.root.position.set(0, airLift(def), 0);
         tree.root.rotation.set(0, -(turns ? s.figureYaw : mo.heading), 0);
       }
       const phase = gaitPhase(fm.dist, def.stride ?? 1) + i * 1.7 + SEED;

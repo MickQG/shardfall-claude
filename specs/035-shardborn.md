@@ -19,7 +19,7 @@ Terms used below (see GLOSSARY.md): Shardborn, Resonance, Rooted, Refraction, Sh
 
 ## Identity
 
-- **Look**: pale, faceted crystal that glows from inside. Teal and violet light in the facets, a white core, and the team colour in the brightest facets (ownership must stay readable at a glance, as for the other factions). Hard, angular forms: shards, prisms, geodes, spires. No metal panels and no flesh. Units float, roll or walk on crystal legs. Buildings grow out of the ground in clusters, not built from parts.
+- **Look**: pale, faceted crystal that glows from inside. Units are tinted mainly teal, the colour of the shards (owner's choice, 2026-12-05). Teal and violet light in the facets, a white core, and the team colour in the brightest facets (ownership must stay readable at a glance, as for the other factions). Hard, angular forms: shards, prisms, geodes, spires. No metal panels and no flesh. Units float, roll or walk on crystal legs. Buildings grow out of the ground in clusters, not built from parts.
 - **Sound** (milestone 2): glassy chimes, resonant hums and bowed-glass tones. Shots ring; deaths shatter.
 - **Playstyle**: slow and territorial. Strong where it has rooted and where its units stand together (Resonance), weak when it is caught spread out in the open. It is the only faction whose buildings mine.
 
@@ -61,8 +61,8 @@ Units:
 |---|---|---|---|---|---|---|---|---|
 | `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; rolls; heavy |
 | `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | prism 6, range 4.5 | light |
-| `shb_lancer` | Splinter Lancer | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | lance 34, range 6 | needs Geode Forge |
-| `shb_flicker` | Flicker | scout | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | glides; vision 11 |
+| `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | lance 34, range 6 | needs Geode Forge |
+| `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | flies (air armour: only anti-air weapons can hit it); vision 11 |
 | `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 48, range 4 | rolls; crusher |
 | `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | focused beam 70, range 12, splash 1.2 | needs Resonance Vault |
 | `shb_choir` | Choir | support | 320 | 36 | 700 | Geode Forge | — | regrows Shardborn units (like the Field Mender, CMB-16); widens Resonance |
@@ -86,18 +86,18 @@ Units:
 ## Milestone 0 requirements
 
 - **SHB-1**: The draft roster above exists as data in `src/data/shardborn.ts`: 9 unit kinds and 8 building kinds, ids prefixed `shb_`, with the names, roles, tiers, sizes and stats of the tables. It fills every slot the AI's kit needs: a headquarters, a power plant, a refinery, a barracks, a factory, a tier 3 lab, a defence and a superweapon among the buildings; a hauler, infantry, anti-armour, scout, tank, artillery, support, walker and hero among the units. Until milestone 1 these kinds are not part of the game: they are not in `UNIT_DEFS` or `BUILDING_DEFS`, no menu, sidebar, unit sheet or match offers them, and nothing in the simulation or the AI reads them.
-- **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design:
+- **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design (revised by the owner on 2026-12-05 after seeing the first mockup):
   - Shardling: a small floating cluster of three prisms around a glowing core, firing from its longest prism; a squad of three.
-  - Splinter Lancer: a taller, narrow crystal figure on two faceted legs, carrying a long splinter along its body as a lance; a squad of three.
-  - Flicker: a flat, kite-shaped crystal glider hovering low, with trailing facets.
+  - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs (or held in a floating splinter cluster) that it launches at armour; a squad of three.
+  - Flicker: an air unit, a sleek kite-shaped crystal flyer with trailing facets.
   - Tumbler: a rough geode sphere that rolls, cracked open on one side to show the shards it has gathered.
-  - Geode: a large rolling geode, banded, with crystal spikes in its open face that fire.
+  - Geode: a large rolling geode, banded, its shell split by glowing cracks, with crystal spikes in its open face that fire.
   - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target.
   - Choir: a ring of slender floating crystal pipes around a bright core, slowly turning.
-  - Monolith: a tall, upright crystal slab walking on four short crystal legs, with a prism set into its face; taller than a Geode, clearly smaller than the Heartstone.
-  - Heartstone: the hero, a towering cluster of great crystals over a slowly pulsing heart-shaped core, walking on six crystal legs; the biggest Shardborn unit.
+  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, with a prism set into it; taller than a Geode, clearly smaller than the Heartstone.
+  - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards over a slowly pulsing heart-shaped core, on three great crystal legs; the biggest Shardborn unit, as big as the other factions' heroes.
 
-  Each moves in its own way in the 3D preview (floats, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
+  Every Shardborn unit that walks has three legs, set a third of a circle apart (owner's rule, 2026-12-05), so the faction reads as one family. Every unit looks like a credible war unit at the game's zoom (purposeful silhouette, consistent proportions, nothing toy-like), and no part of a model passes through another or into the ground as it moves, as AIM-2 requires of the other factions.  Each moves in its own way in the 3D preview (floats, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
 - **SHB-3**: Every Shardborn building has a 3D model grown, not built, in the style of Identity:
   - Seed Core: a great crystal cluster around a glowing seed.
   - Prism Well: a ring of prisms over a well of light.

@@ -41,11 +41,11 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 6, range: 4.5, cooldown: 10, type: 'beam', antiAir: true, antiGround: true },
   },
   shb_lancer: {
-    faction: f, name: 'Splinter Lancer', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor',
+    faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor',
     weapon: { damage: 34, range: 6, cooldown: 30, type: 'lance', antiAir: false, antiGround: true },
   },
   shb_flicker: {
-    faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'light', role: 'scout',
+    faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'scout',
     weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'beam', antiAir: false, antiGround: true },
   },
   shb_geode: {
