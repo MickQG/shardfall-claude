@@ -163,6 +163,12 @@ The first version of this discipline was taken out of milestone 33 because it ti
   - **Pass mark**: after 60 s the wave has retreated and keeps at least 40% of its value.
   - **Measured** (issue #210, with AI-46): the wave turns on sight of the army and keeps 76%. Without it (as milestone 33 shipped) the wave retreats only once in contact and keeps none.
 - **HAR-11**: **No regression** on the Balance workflow. The pass marks of AI-25 (steamroll), AI-32 (tank spam), ROS-4 (faction balance) and AI-15/AI-19 (personalities) still hold on the new Crossroads (AI-25 and AI-32 as amended by this milestone).
+  - **Measured with AI-47, AI-48, the Glare Skimmer at speed 38 and Hard at +15%** (2026-12-04; Balance workflow, commit 0428902; in brackets the same without AI-48, commit ef8b2cf):
+    - faction balance (ROS-4): on 48 games (seeds 1 to 8) Aegis 24, Vrax 19, 5 undecided (run 47421842382; the same without AI-48, 47419391861), against Aegis 19, Vrax 27 before;
+    - steamroll (AI-25): Raider 24, Balanced 21, Doomsday 14 of 32 each (47421848922; 25, 22 and 14, 47419399582);
+    - tank spam (AI-32): without Menders Raider 4, Balanced 15, Doomsday 14; with them 9, 14 and 16, of 16 each (47421855768; 3, 15, 14 and 9, 14, 16, 47419405934);
+    - personalities (AI-15): Doomsday 3, Balanced 5 of 8, strikes in 6 games, tech share 0.757 against 0.623 (47421861514; 0.761 against 0.628); artillery share (AI-19) 0.161, 0.166, 0.225 (47421873542; 0.161, 0.159, 0.225);
+    - difficulty: Hard beats Easy 4 to 0 and Medium 11 to 1 (47421867880; 4 to 0 and 9 to 3).
   - **Measured with the harassment discipline** (issue #210, AI-45 and AI-46; Balance workflow, commit a5d9c7b):
     - faction balance (ROS-4): on 48 games (seeds 1 to 8) Aegis 19, Vrax 27, 2 undecided (run 46717791064); on seeds 9 to 16, Aegis 18, Vrax 28, 2 undecided (46717021697, the same rules before the switches were taken out). Without the discipline on the same 96 games: Aegis 20, Vrax 26, 2 undecided (46708927263) and Aegis 18, Vrax 29, 1 undecided (46711589086). CI's 12 games (seeds 1 and 2): Aegis 7, Vrax 5, as without it;
     - personalities (AI-15): Doomsday 3, Balanced 5 of 8, strikes in 5 games, tech share 0.674 against 0.632 (46717807899); artillery share (AI-19) 0.153, 0.093, 0.194, unchanged (46717815488);
