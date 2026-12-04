@@ -35,7 +35,8 @@ export const FLAVOURS: readonly Flavour[] = ['no menders', 'with menders'];
  * 12 without Menders and 14, 15 and 16 with them (Raider, Balanced, Doomsday), so a change that costs games still fails.
  */
 // Spec 033 (owner's choices): with Hard at +10% and Doomsday defending until its superweapon stands, Doomsday's marks are
-// what was measured then (5 without Menders, 4 with them); before, 8 and 8.
+// what was measured then (5 without Menders, 4 with them); before, 8 and 8. Hard is back at +15% since 2026-12-04
+// (AI-10), so these stay floors.
 export const PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, number>>>> = {
   'no menders': { raider: 1, balanced: 8, doomsday: 5 },
   'with menders': { raider: 8, balanced: 8, doomsday: 4 },

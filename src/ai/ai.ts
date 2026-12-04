@@ -6,7 +6,7 @@ import { CONCAVE_R, ballStragglers, concaveSlots, middleOf, slotMoves, type Form
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
 import { isTank, MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted } from './menders';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
-import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isOverwhelmed, OVERWHELM_R } from './strength';
+import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
 
 /** Difficulty changes only how fast the AI reacts, how many orders it can give, and a shard-income bonus. */
 export interface Difficulty {
@@ -22,7 +22,7 @@ export interface Difficulty {
 export const DIFFICULTIES: Readonly<Record<'easy' | 'medium' | 'hard', Difficulty>> = {
   easy: { name: 'easy', thinkEvery: 60, maxCommands: 2, bonus: -10 },
   medium: { name: 'medium', thinkEvery: 22, maxCommands: 8, bonus: 0 },
-  hard: { name: 'hard', thinkEvery: 8, maxCommands: 12, bonus: 10 },
+  hard: { name: 'hard', thinkEvery: 8, maxCommands: 12, bonus: 15 },
 };
 
 /**
@@ -730,6 +730,8 @@ export interface AiRules {
   menderFallbackAt: number;
   /** (AI-36, AI-37) An overwhelmed group retreats to friendly strength, fighting when it cannot outrun; off: the old retreat tests (AI-8, AI-34). */
   overwhelm: boolean;
+  /** (AI-47) In a retreat its melee units never fight: they run to the fallback point with a plain move; off: they make AI-37's fighting retreat with the rest. */
+  meleeRun: boolean;
   /** (AI-38) A beaten wave regroups at its fallback point, the next one waiting for the strength that beat it; off: a 1200-tick cooldown. */
   regroup: boolean;
   /** (AI-39, AI-40) Harassers are chased only by units that can catch them, else pushed as one body; off: no such answer. */
@@ -783,6 +785,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   menderLoad: true,
   menderFallbackAt: MENDER_FALLBACK,
   overwhelm: true,
+  meleeRun: true,
   regroup: true,
   harass: true,
   formation: true,
@@ -1204,25 +1207,48 @@ export class AI {
   /**
    * A group retreats to friendly strength (AI-37): when its slowest unit is faster than the fastest armed enemy it sees
    * within HARASS_R tiles (or it sees none) it runs there with a plain move; otherwise it makes a fighting retreat in hops.
+   * Its melee units never fight a retreat (AI-47): they cannot hit anything from a concave, so they run to the fallback
+   * point with a plain move as a retreat of their own, leaving any concave they held (else its slot orders would send them
+   * back to the enemy until it lapses), and only the rest is judged by AI-37's rule.
    */
   private startRetreat(c: Ctx, group: readonly UnitSnap[], to: { at: { x: number; y: number }; kind: FallbackKind }, out: Command[], run = false): void {
     const m = this.middle(group);
     const chasers = this.armedNear(c, m.x, m.y, HARASS_R);
-    const ids = group.map((u) => u.id);
-    const r: Retreat = { members: new Set(ids), to: { ...to.at }, kind: to.kind, fight: null, since: c.tick };
-    let p = to.at;
-    // Onto cover from proven harassers it runs: they would only shoot it while it holds between hops (AI-45).
-    if (!run && chasers.length > 0 && !canOutrun(group, chasers)) {
-      p = toward(m, to.at, RETREAT_HOP);
-      r.fight = { phase: 'hop', since: c.tick, hop: p, lastNear: c.tick };
-      this.stats.fightingRetreats++;
+    const melee = this.rules.meleeRun ? group.filter((u) => isMelee(u.kind)) : [];
+    const ranged = melee.length > 0 ? group.filter((u) => !melee.includes(u)) : group;
+    const at = { x: Math.floor(to.at.x) * FP + FP / 2, y: Math.floor(to.at.y) * FP + FP / 2 };
+    if (melee.length > 0) {
+      const ids = melee.map((u) => u.id);
+      this.leaveConcaves(new Set(ids));
+      out.push({ type: 'move', player: this.player, units: ids, ...at });
+      this.retreats.push({ members: new Set(ids), to: { ...to.at }, kind: to.kind, fight: null, since: c.tick });
     }
-    out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
-    this.retreats.push(r);
+    if (ranged.length > 0) {
+      const ids = ranged.map((u) => u.id);
+      const r: Retreat = { members: new Set(ids), to: { ...to.at }, kind: to.kind, fight: null, since: c.tick };
+      let p = to.at;
+      // Onto cover from proven harassers it runs: they would only shoot it while it holds between hops (AI-45).
+      if (!run && chasers.length > 0 && !canOutrun(ranged, chasers)) {
+        const rm = melee.length > 0 ? this.middle(ranged) : m;
+        p = toward(rm, to.at, RETREAT_HOP);
+        r.fight = { phase: 'hop', since: c.tick, hop: p, lastNear: c.tick };
+        this.stats.fightingRetreats++;
+      }
+      out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
+      this.retreats.push(r);
+    }
     // Its Menders with the group go back with it, to where it falls back to (AI-29).
     const kind = this.menders.kind;
     const mend = kind ? c.own.filter((u) => u.kind === kind && dist(u.x / FP, u.y / FP, m.x, m.y) <= MENDER_WITH_GROUP).map((u) => u.id) : [];
-    if (mend.length > 0) out.push({ type: 'move', player: this.player, units: mend, x: Math.floor(to.at.x) * FP + FP / 2, y: Math.floor(to.at.y) * FP + FP / 2 });
+    if (mend.length > 0) out.push({ type: 'move', player: this.player, units: mend, ...at });
+  }
+
+  /** These units leave every concave they hold (AI-42), and lose any slot order given them this decision (AI-47). */
+  private leaveConcaves(ids: ReadonlySet<number>): void {
+    for (const f of this.formations) f.ids = f.ids.filter((id) => !ids.has(id));
+    this.formations = this.formations.filter((f) => f.ids.length > 0);
+    for (const x of this.form) if (x.cmd.type === 'move' || x.cmd.type === 'attackmove') x.cmd.units = x.cmd.units.filter((id) => !ids.has(id));
+    this.form = this.form.filter((x) => !(x.cmd.type === 'move' || x.cmd.type === 'attackmove') || x.cmd.units.length > 0);
   }
 
   /**

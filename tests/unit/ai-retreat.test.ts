@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BEATEN_MEMORY, DEFAULT_RULES } from '../../src/ai/ai';
 import { chooseFallback, FALLBACK_AWAY, RETREAT_CLEAR, RETREAT_HOLD, RETREAT_HOP, retreatStep, type FightingRetreat } from '../../src/ai/retreat';
-import { armyPower, canOutrun, DEFENCE_WEIGHT, FRESH_SIGHT, freshEnemyPower, isOverwhelmed, OVERWHELM_R, OVERWHELM_RATIO, unitPower } from '../../src/ai/strength';
+import { armyPower, canOutrun, DEFENCE_WEIGHT, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, MELEE_REACH, OVERWHELM_R, OVERWHELM_RATIO, unitPower } from '../../src/ai/strength';
 import { buildingDef, unitDef } from '../../src/data/defs';
 import { FP, maxHpOf, type Game } from '../../src/sim';
 import { ai, base, centreOf, LONG, many, reinforce, run, runUntil, teleport, tile, type Foe } from './aiWaveBench';
@@ -184,6 +184,48 @@ describe('retreat (AI-37)', () => {
     const hop = fight.log.find((c) => c.type === 'move' && fight.ids.every((id) => c.units.includes(id)));
     expect(hop).toBeDefined();
     if (hop?.type === 'move') expect(Math.hypot(tile(hop.x) - 20.5, tile(hop.y) - 20)).toBeLessThanOrEqual(RETREAT_HOP + 2);
+  }, LONG);
+
+  it('AI-47: in an overwhelmed group its melee units make no fighting retreat: they run to the fallback point with a plain move, and no attack-move sends them back; its ranged units still fight when they cannot outrun the enemy', () => {
+    expect(MELEE_REACH).toBe(2);
+    expect(['ali_skitter', 'ali_stalker', 'ali_brute'].every(isMelee)).toBe(true);
+    expect(['ali_spitter', 'hum_rifleman', 'hum_tank', 'hum_mender'].some(isMelee)).toBe(false);
+    expect(DEFAULT_RULES.meleeRun).toBe(true);
+    // The pure rule's choice is the same for any faction, so the bench's Aegis AI is given Vrax units.
+    const play = (army: string[], rules?: Partial<typeof DEFAULT_RULES>) => {
+      const g = base({ army });
+      const who = ai('balanced', rules);
+      const fog: Foe[] = [...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: 70 + (i % 4), ty: 40 + Math.floor(i / 4) }));
+      run(g, who, 8, fog);
+      const ids = g.state.units.filter((u) => u.owner === 0 && unitDef(u.kind).weapon).map((u) => u.id);
+      g.state.units.find((u) => u.id === ids[0])!.hp -= 30;
+      // Four Bulwarks (3200, speed 42) hit it: faster than Brutes (38).
+      const tanks: Foe[] = [...Array(4)].map((_, i) => ({ kind: 'hum_tank', tx: 25 + (i % 2), ty: 25 + Math.floor(i / 2) }));
+      const log = run(g, who, 8, [...tanks, ...fog]);
+      const state = who.retreatState;
+      const later = run(g, who, 60, [...tanks, ...fog]);
+      const melee = ids.filter((id) => isMelee(g.state.units.find((u) => u.id === id)!.kind));
+      return { who, state, ids, melee, log, later };
+    };
+    // Two Brutes and three Skitterers (1900): every one runs with a plain move, none fights.
+    const all = play([...many('ali_brute', 2), ...many('ali_skitter', 3)]);
+    expect(all.state).toEqual([expect.objectContaining({ fighting: false })]);
+    expect(all.who.stats.fightingRetreats).toBe(0);
+    const r = all.state[0]!;
+    expect(r.members).toEqual(expect.arrayContaining(all.ids));
+    expect(all.log.some((c) => c.type === 'move' && all.ids.every((id) => c.units.includes(id)) && Math.hypot(tile(c.x) - r.to.x, tile(c.y) - r.to.y) <= 1)).toBe(true);
+    expect(all.later.some((c) => c.type === 'attackmove' && c.units.some((id) => all.melee.includes(id)))).toBe(false);
+    // With rules.meleeRun off, the same group makes AI-37's fighting retreat.
+    const off = play([...many('ali_brute', 2), ...many('ali_skitter', 3)], { meleeRun: false });
+    expect(off.who.stats.fightingRetreats).toBe(1);
+    expect(off.state).toEqual([expect.objectContaining({ fighting: true })]);
+    // Mixed: its melee units run, its Riflemen (28, slower than the Bulwarks) make a fighting retreat on their own.
+    const mixed = play([...many('ali_brute', 2), ...many('ali_skitter', 2), ...many('hum_rifleman', 3)]);
+    expect(mixed.who.stats.fightingRetreats).toBe(1);
+    const fighting = mixed.state.find((x) => x.fighting);
+    const running = mixed.state.find((x) => !x.fighting);
+    expect(running?.members.slice().sort()).toEqual(mixed.melee.slice().sort());
+    expect(fighting?.members.slice().sort()).toEqual(mixed.ids.filter((id) => !mixed.melee.includes(id)).sort());
   }, LONG);
 
   it('AI-37: a beaten wave falls back to the staging point when reinforcements gather there', () => {

@@ -100,12 +100,16 @@ export function crushesOf(d: UnitDef): string | null {
   return 'Infantry squads';
 }
 
-/** One card per unit kind of `faction`, in definition order. */
+/** A unit kind's tech tier (INF-6): the highest tier of the building that trains it and the buildings it requires. */
+export const unitTier = (d: UnitDef): number => Math.max(...[d.builtAt, ...d.requires].map((b) => BUILDING_DEFS[b]?.tier ?? 1));
+
+/** One card per unit kind of `faction`, by tier (INF-6), in definition order within a tier. */
 export function unitCards(faction: Faction): UnitCard[] {
   const all = Object.entries(UNIT_DEFS);
   const enemies = all.filter(([, d]) => d.faction !== faction).map(([, d]) => d);
   return all
     .filter(([, d]) => d.faction === faction)
+    .sort(([, a], [, b]) => unitTier(a) - unitTier(b))
     .map(([kind, d]) => {
       const w = d.weapon;
       return {

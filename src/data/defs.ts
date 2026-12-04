@@ -232,7 +232,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
   ali_skimmer: {
-    faction: 'alien', name: 'Glare Skimmer', speed: 40, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
+    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { unitCards, type UnitCard } from '../../src/ui/unitInfo';
+import { UNIT_DEFS } from '../../src/data/defs';
+import { unitCards, unitTier, type UnitCard } from '../../src/ui/unitInfo';
 
 const card = (faction: 'human' | 'alien', name: string): UnitCard => {
   const c = unitCards(faction).find((x) => x.name === name);
@@ -8,9 +9,12 @@ const card = (faction: 'human' | 'alien', name: string): UnitCard => {
 };
 
 describe('unit info cards', () => {
-  it('INF-1, WLK-13: one card per unit kind of the chosen faction', () => {
-    expect(unitCards('human').map((c) => c.name)).toEqual(['Shard Hauler', 'Rifleman', 'Rocketeer', 'Scout Buggy', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Sentinel', 'Paladin']);
-    expect(unitCards('alien').map((c) => c.name)).toEqual(['Gorger', 'Skitterer', 'Spitter', 'Stalker', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider']);
+  it('INF-1, INF-6, WLK-13: one card per unit kind of the chosen faction, by tier and in definition order within a tier', () => {
+    expect(unitCards('human').map((c) => c.name)).toEqual(['Rifleman', 'Shard Hauler', 'Rocketeer', 'Scout Buggy', 'Bulwark Tank', 'Field Mender', 'Hammer Artillery', 'Sentinel', 'Paladin']);
+    expect(unitCards('alien').map((c) => c.name)).toEqual(['Skitterer', 'Gorger', 'Spitter', 'Stalker', 'Brute', 'Glare Skimmer', 'Lobber', 'Thresher', 'Dreadstrider']);
+    // The tier 2 support and hover units come before tier 3 artillery (owner's request, 2026-12-04).
+    expect(unitCards('human').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3]);
+    expect(unitCards('alien').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3]);
   });
 
   it('INF-2: words, not numbers, for toughness, speed and range; cost, role, air and regeneration', () => {

@@ -37,7 +37,7 @@ test('INF-1 INF-2 INF-3 INF-4: the unit sheet lists the picked faction, explains
   await panel.locator('.u', { hasText: 'Brute' }).click();
   await expect(panel.locator('.facts')).toContainText('Regenerates');
   await panel.locator('[data-tab="human"]').click();
-  await expect(panel.locator('.u').first()).toContainText('Shard Hauler');
+  await expect(panel.locator('.u').first()).toContainText('Rifleman');
   await panel.locator('[data-close]').click();
   await expect(panel).toBeHidden();
 });
@@ -64,8 +64,8 @@ test('INF-6 INF-7 INF-8: the sheet shows each unit as a moving 3D model with pic
 
   // Down chooses the next unit; its facts and bars follow.
   await page.keyboard.press('ArrowDown');
-  await expect(panel.locator('.u.sel')).toContainText('Rifleman');
-  await expect(panel.locator('.facts h3')).toHaveText('Rifleman');
+  await expect(panel.locator('.u.sel')).toContainText('Shard Hauler');
+  await expect(panel.locator('.facts h3')).toHaveText('Shard Hauler');
   await panel.locator('.u', { hasText: 'Paladin' }).click();
   await expect(panel.locator('.facts')).toContainText('6000');
   await expect(panel.locator('.facts')).toContainText('Trained at: Motor Pool · needs Tech Lab');

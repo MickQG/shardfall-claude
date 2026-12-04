@@ -34,7 +34,8 @@ const LAUNCH_BY = 20 * 60 * 15;
  * are floors under what was measured with AI-26 and AI-27 (Raider 18, Balanced 21, Doomsday 8), so a change that costs games still fails.
  */
 // Spec 033 (owner's choices): Hard's bonus fell to +10% and Doomsday defends until its superweapon stands, so the marks
-// are what was measured then (Raider 14, Balanced 13, Doomsday 2); before, 12, 16 and 6.
+// are what was measured then (Raider 14, Balanced 13, Doomsday 2); before, 12, 16 and 6. Hard is back at +15% since
+// 2026-12-04 (AI-10), so these stay floors.
 export const PASS_WINS: Readonly<Record<Personality, number>> = { raider: 12, balanced: 13, doomsday: 2 };
 
 /** One personality's 32 games on a four-core runner, with margin. */
