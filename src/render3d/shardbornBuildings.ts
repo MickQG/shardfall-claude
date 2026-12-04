@@ -37,6 +37,8 @@ import { CORE, DEEP, MID, PALE, TEAL, VIOLET } from './shardbornPalette';
 const BED = 0x1c2a36;
 /** Slate plates over the bed. */
 const SLATE = 0x2a3550;
+/** The pink of Shardborn beams (the `prism` shot look), on the Refractor's firing point. */
+const PINK = 0xff7ad6;
 
 const shape = (): Shape => new Shape();
 
@@ -203,41 +205,62 @@ function core(): RigDef {
   ]);
 }
 
-/** Prism Well (power): a ring of floating prisms turning slowly over a deep well of light. */
+/** How far to the side the Prism Well's shard hangs from the pivot it bobs about: a small swing there lifts and drops it. */
+const BOB_ARM = 4;
+
+/**
+ * Prism Well (power): a great faceted shard floating over a well of light, the building's centrepiece, slowly turning and
+ * bobbing, with smaller crystals ringing the well. The rig has no translating animation, so the shard hangs `BOB_ARM`
+ * tiles to the side of a pivot that swings it by a few hundredths of a radian: up and down by a few hundredths of a tile.
+ */
 function well(): RigDef {
-  return def(2, 2, 1.6, {
+  return def(2, 2, 2.4, {
     body: () => {
       const s = ground(shape(), 2, 2, 41, [0, 0], 8);
-      // The well: a rim of crystal around a pool of light.
-      s.lathe([[0.62, 0], [0.62, 0.12], [0.5, 0.2], [0.44, 0.14]], MID, { seg: 6 });
-      s.cyl(0.45, 0.04, CORE, { at: [0, 0.14, 0], seg: 6, glow: true });
-      s.ring(0.34, 0.025, TEAL, { at: [0, 0.17, 0], seg: 6, glow: true });
-      s.ring(0.2, 0.02, VIOLET, { at: [0, 0.17, 0], seg: 6, glow: true });
-      // Short crystals rooted around the rim, leaning out.
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-        crystal(s, [Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62], 0.3 + (i % 2) * 0.12, 0.07, i % 2 ? PALE : MID, lean(a, 0.6));
+      // The well: a faceted crystal rim around a deep pool of light, rings of teal and violet light in it.
+      s.lathe([[0.6, 0], [0.62, 0.1], [0.52, 0.2], [0.44, 0.16]], MID, { seg: 7 });
+      s.cyl(0.45, 0.04, CORE, { at: [0, 0.15, 0], seg: 7, glow: true });
+      s.ring(0.36, 0.025, TEAL, { at: [0, 0.18, 0], seg: 7, glow: true });
+      s.ring(0.22, 0.022, VIOLET, { at: [0, 0.18, 0], seg: 7, glow: true });
+      // A thread of light rising from the pool to the shard's point.
+      s.cyl(0.025, 0.44, TEAL, { at: [0, 0.39, 0], r2: 0.05, seg: 5, glow: true, shadow: false });
+      // The ring of crystals around the well, rooted in the rim and leaning out, taller at the back.
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const front = (1 + Math.cos(a - Math.PI / 4)) / 2;
+        const paint = i % 4 === 0 ? 'team' : i % 4 === 1 ? PALE : i % 4 === 2 ? TEAL : VIOLET;
+        crystal(s, [Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62], 0.62 - front * 0.32 + rnd(43, i) * 0.1, 0.08, paint, lean(a, 0.45), i % 4 === 1 ? 'team' : paint);
+        crystal(s, [Math.cos(a + 0.35) * 0.7, 0.06, Math.sin(a + 0.35) * 0.7], 0.2 + rnd(44, i) * 0.12, 0.045, i % 2 ? PALE : MID, lean(a + 0.35, 0.7));
       }
       return s;
     },
-    ring: () => {
+    shard: () => {
       const s = shape();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const paint = i % 3 === 0 ? 'team' : i % 3 === 1 ? PALE : VIOLET;
-        prism(s, [Math.cos(a) * 0.68, 0.1 * (i % 2), Math.sin(a) * 0.68], 0.12, 0.75, paint, i % 3 === 0 ? PALE : paint, { seg: 4, rot: lean(a, -0.18) });
-      }
+      // The great shard: a long five-sided double point, longer above than below, its lit heart showing through the
+      // facets, and lesser shards grown onto its flanks, the brightest of them in the team colour.
+      s.lathe([[0, -0.6], [0.29, -0.14], [0.36, 0.14], [0.27, 0.66], [0, 1.14]], PALE, { seg: 5 });
+      s.lathe([[0, -0.42], [0.17, -0.06], [0.17, 0.36], [0, 0.8]], CORE, { seg: 5, glow: true });
+      crystal(s, [0.15, 0.3, 0.12], 0.5, 0.085, 'team', [0.5, 0, -0.55], CORE);
+      crystal(s, [-0.12, 0.06, -0.17], 0.44, 0.08, VIOLET, [-0.6, 0, 0.5], 'team');
+      crystal(s, [-0.15, 0.42, 0.14], 0.36, 0.06, TEAL, [0.6, 0, 0.45]);
+      crystal(s, [0.1, -0.18, -0.14], 0.3, 0.06, TEAL, [-2.4, 0, -0.7], 'team');
       return s;
     },
-    light: () => {
+    motes: () => {
       const s = shape();
-      prism(s, [0, 0, 0], 0.13, 0.5, CORE, CORE, { glow: true, seg: 6 });
-      s.ring(0.2, 0.015, TEAL, { seg: 6, glow: true });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        prism(s, [Math.cos(a) * 0.5, (i % 2) * 0.12, Math.sin(a) * 0.5], 0.035, 0.13, i % 2 ? VIOLET : TEAL, i % 2 ? VIOLET : TEAL, { glow: true });
+      }
       return s;
     },
   }, [
-    { geo: 'ring', at: [0, 0.75, 0], anim: { k: 'spin', axis: 'y', rate: 0.35 } },
-    { geo: 'light', at: [0, 0.6, 0], anim: { k: 'breathe', amp: 0.12, rate: 2.6 } },
+    {
+      at: [0, 1.25, -BOB_ARM],
+      anim: { k: 'flap', axis: 'x', amp: 0.012, rate: 1.3 },
+      kids: [{ at: [0, 0, BOB_ARM], rot: [0.06, 0, 0.08], kids: [{ geo: 'shard', anim: { k: 'spin', axis: 'y', rate: 0.3 } }] }],
+    },
+    { geo: 'motes', at: [0, 0.75, 0], anim: { k: 'spin', axis: 'y', rate: -0.6 } },
   ]);
 }
 
@@ -394,10 +417,10 @@ function refractor(): RigDef {
       const s = shape();
       // A long three-sided prism along +X, pointed at both ends: a lit lens at the front, the team colour at the back.
       s.tube(0.14, 0.4, PALE, { seg: 3, rot: [Math.PI / 6, 0, 0] });
-      s.cone(0.14, 0.22, TEAL, { at: [0.31, 0, 0], rot: [Math.PI / 6, 0, -Math.PI / 2], seg: 3 });
+      s.cone(0.14, 0.22, PINK, { at: [0.31, 0, 0], rot: [Math.PI / 6, 0, -Math.PI / 2], seg: 3 });
       s.cone(0.14, 0.16, 'team', { at: [-0.28, 0, 0], rot: [Math.PI / 6, 0, Math.PI / 2], seg: 3 });
       s.ball(0.08, CORE, { at: [0.1, 0, 0], seg: 6, glow: true });
-      s.cone(0.03, 0.08, CORE, { at: [0.44, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 4, glow: true });
+      s.cone(0.035, 0.09, PINK, { at: [0.44, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 4, glow: true });
       for (const z of [0.12, -0.12]) s.cone(0.05, 0.26, VIOLET, { at: [-0.08, 0.08, z], rot: [z > 0 ? 0.7 : -0.7, 0, 0.6], seg: 4 });
       return s;
     },
@@ -412,24 +435,61 @@ function refractor(): RigDef {
   }, [
     { geo: 'halo', at: [0, 0.62, 0], anim: { k: 'spin', axis: 'y', rate: 1.2 } },
     { anim: { k: 'turret' }, at: [0, 0.8, 0], geo: 'head', kids: [{ muzzle: true, at: [0.48, 0, 0] }] },
-  ], { weapon: 'pulse' });
+  ], { weapon: 'prism' });
 }
 
-/** A ring of the Resonance Vault: a hexagonal band of crystal with shards standing at its corners. */
-function vaultRing(r: number, paint: Paint, accent: number): () => Shape {
-  return () => {
-    const s = shape();
-    s.ring(r, 0.07, paint, { seg: 6 });
-    s.ring(r, 0.03, accent, { at: [0, 0.06, 0], seg: 6, glow: true });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      crystal(s, [Math.cos(a) * r, 0, Math.sin(a) * r], 0.22, 0.04, i % 2 ? PALE : accent, lean(a, 0.4));
-    }
-    return s;
+/** The Resonance Vault's band: its centre line circles the column twice, the two loops at different radii and heights. */
+const MOBIUS = { r: 0.46, dr: 0.13, dy: 0.27 } as const;
+
+/** A point on the band's centre line at `t` (0..1 over both loops). */
+function mobiusAt(t: number): THREE.Vector3 {
+  const th = t * Math.PI * 4;
+  const r = MOBIUS.r + MOBIUS.dr * Math.cos(t * Math.PI * 2);
+  return new THREE.Vector3(Math.cos(th) * r, MOBIUS.dy * Math.sin(t * Math.PI * 2), Math.sin(th) * r);
+}
+
+/**
+ * A sweep of the cross-section `section` (points across the band's width `s` and through its thickness `p`) along the
+ * double-looped centre line from `t0` to `t1` in `n` steps. The section turns by half a turn over the whole length
+ * (t 0..1), so the band joins itself flipped: one Möbius surface, a single edge running round four times.
+ */
+function mobiusSweep(t0: number, t1: number, n: number, section: readonly (readonly [number, number])[]): THREE.BufferGeometry {
+  const rings: THREE.Vector3[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + ((t1 - t0) * i) / n;
+    const c = mobiusAt(t);
+    const tan = mobiusAt(t + 1e-4).sub(mobiusAt(t - 1e-4)).normalize();
+    const u = Y.clone().addScaledVector(tan, -Y.dot(tan)).normalize();
+    const v = new THREE.Vector3().crossVectors(tan, u);
+    const phi = Math.PI * t;
+    const sAxis = u.clone().multiplyScalar(Math.cos(phi)).addScaledVector(v, Math.sin(phi));
+    const pAxis = u.clone().multiplyScalar(-Math.sin(phi)).addScaledVector(v, Math.cos(phi));
+    rings.push(section.map(([sv, pv]) => c.clone().addScaledVector(sAxis, sv).addScaledVector(pAxis, pv)));
+  }
+  const pos: number[] = [];
+  const k = section.length;
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
   };
+  for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) quad(rings[i]![j]!, rings[i + 1]![j]!, rings[i + 1]![(j + 1) % k]!, rings[i]![(j + 1) % k]!);
+  // A piece that does not run the whole length is capped at both ends.
+  if (t1 - t0 < 1) for (const [r, flip] of [[rings[0]!, true], [rings[n]!, false]] as const) for (let j = 1; j < k - 1; j++) {
+    const [a, b, c] = flip ? [r[0]!, r[j + 1]!, r[j]!] : [r[0]!, r[j]!, r[j + 1]!];
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
-/** Resonance Vault (lab): crystal rings stacked over a glowing column, each turning its own way. */
+/** A flat section `w` wide and `th` thick, centred `s0` across the band, with a faceted crown on each face. */
+const band = (w: number, th: number, s0 = 0): [number, number][] => [[s0 - w / 2, 0], [s0, -th / 2], [s0 + w / 2, 0], [s0, th / 2]];
+
+/**
+ * Resonance Vault (lab): a glowing column on a stepped plinth, wound round by one floating crystal Möbius band that
+ * circles it twice before joining itself, turning slowly, clear of the column and the plinth.
+ */
 function vault(): RigDef {
   const c: V3 = [-0.08, 0, -0.08];
   return def(2, 2, 1.9, {
@@ -449,13 +509,20 @@ function vault(): RigDef {
       cluster(s, [-0.72, 0.05, 0.72], 3, 117, 0.45, 0.09, [TEAL, PALE]);
       return s;
     },
-    ring0: vaultRing(0.62, PALE, TEAL),
-    ring1: vaultRing(0.48, 'team', VIOLET),
-    ring2: vaultRing(0.34, PALE, TEAL),
+    band: () => {
+      const s = shape();
+      const W = 0.22;
+      // The band itself, pale crystal, as one surface winding twice round the column with its half twist.
+      s.add(mobiusSweep(0, 1, 56, band(W, 0.06)), PALE);
+      // Light along its single edge: teal on one pass, violet on the other, where the half twist hands it over.
+      s.add(mobiusSweep(0, 1, 56, band(0.04, 0.04, W / 2)), TEAL, { glow: true });
+      s.add(mobiusSweep(0, 1, 56, band(0.04, 0.04, -W / 2)), VIOLET, { glow: true });
+      // The team colour on two stretches of the band, one on each loop.
+      for (const t of [0.18, 0.68]) s.add(mobiusSweep(t, t + 0.16, 9, band(W * 0.85, 0.1)), 'team');
+      return s;
+    },
   }, [
-    { at: [c[0], 0.6, c[2]], rot: [0.08, 0, 0.06], kids: [{ geo: 'ring0', anim: { k: 'spin', axis: 'y', rate: 0.4 } }] },
-    { at: [c[0], 1.0, c[2]], rot: [-0.1, 0, 0.05], kids: [{ geo: 'ring1', anim: { k: 'spin', axis: 'y', rate: -0.6 } }] },
-    { at: [c[0], 1.35, c[2]], rot: [0.06, 0, -0.1], kids: [{ geo: 'ring2', anim: { k: 'spin', axis: 'y', rate: 0.9 } }] },
+    { at: [c[0], 1.12, c[2]], rot: [0.05, 0, -0.04], kids: [{ geo: 'band', anim: { k: 'spin', axis: 'y', rate: 0.35 } }] },
   ]);
 }
 

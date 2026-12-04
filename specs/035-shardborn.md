@@ -90,12 +90,12 @@ Units:
 - **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design (revised by the owner on 2026-12-05 after seeing the first mockup):
   - Shardling: a small floating cluster of three prisms around a glowing core, firing from its longest prism; a squad of three.
   - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. It fires volleys of three crystal shards (real flying shards, not beams); a squad of three.
-  - Flicker: an air unit, a sharp, fast crystal flyer with no tail or trailing pieces; it must not read as a kite or a glider.
+  - Flicker: an air unit, a crystal flying saucer: a faceted crystal disc around a glowing core, with no wings, tail or fuselage (owner, 2026-12-05).
   - Tumbler: a rough geode sphere that rolls, cracked open on one side to show the shards it has gathered.
   - Geode: a large rolling geode, its shell split by glowing cracks and pitted with small dents and cavities that show its pink crystal inside, with crystal spikes in its open face that fire. Nothing rings or bands the outside of the shell.
   - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target and fires a laser. When lenses join their beams (Focus) the feeding lenses send beams of light into the lead lens, which fires one thicker, brighter beam.
   - Choir: an air unit; an elegant, tasteful crystal flyer (not a floating chandelier) that sings: slender crystal pipes worked into one flowing form around a bright core.
-  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs. Three shard spikes on its top fire pinkish beams.
+  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
   - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards joined into one body (no loose or floating pieces) on three great crystal legs, its front a jagged crystal head or prow (not a heart shape). It fires three shots in a row that burst over an area. It is the biggest Shardborn unit, as big as the other factions' heroes.
 
   Shardborn beams are pink (the `prism` look): the Shardling's, Flicker's, Geode's, Monolith's, Heartstone's and Refractor's. The Lens Array's laser and the Splinter's flying shards have looks of their own.
@@ -108,7 +108,7 @@ Units:
   - Facet Garden: low crystal growths in rows.
   - Geode Forge: a big split geode with a glowing interior.
   - Refractor: a short pillar with a turning prism head that fires pink beams.
-  - Resonance Vault: stacked crystal rings.
+  - Resonance Vault: a glowing column wrapped by one floating, twisted crystal Möbius band that winds around it twice before joining itself, slowly turning (owner, 2026-12-05).
   - Cascade Engine: a tall crystal needle over a cracked base, charged with light.
 
   Each fills its footprint as the other factions' buildings do, and shows its team colour.
