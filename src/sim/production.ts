@@ -1,5 +1,5 @@
 import { buildingDef, haulerOf, isBuildingKind, trainableAt, unitDef, type Faction } from '../data/defs';
-import { centerOf, tileOf } from './fixed';
+import { centerOf, FP, tileOf } from './fixed';
 import { isBlocked } from './path';
 import { canPlace, type Footprint } from './placement';
 import { addBuilding, addUnit, buildingById, hasKinds, QUEUE_MAX, rebuildBlocked, type Building, type Player, type State } from './state';
@@ -72,6 +72,7 @@ export function place(s: State, owner: number, sourceId: number, tx: number, ty:
   (s.players[owner] as Player).stats.buildingsBuilt++;
   evictFromBlocked(s);
   const d = buildingDef(b.kind);
+  s.events.push({ t: 'place', x: (b.tx * 2 + d.w) * (FP / 2), y: (b.ty * 2 + d.h) * (FP / 2), owner, id: b.id, kind: b.kind });
   if (d.refinery) {
     const spawn = spawnTile(s, b);
     if (spawn !== undefined) {

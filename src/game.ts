@@ -485,7 +485,8 @@ function frame(prevTime: number): (t: number) => void {
         lastAlertTick = curr.tick;
         for (const a of alerts.update(curr)) {
           hud.toast(a.text, a.level);
-          audio.play(a.id === 'structure' ? 'built' : a.level === 'info' ? 'ready' : 'alert');
+          // A finished building sounds in the player's palette: the Shardborn's rings in glass (SHB-32).
+          audio.play(a.id === 'structure' ? 'built' : a.level === 'info' ? 'ready' : 'alert', 1, { faction: myFaction });
           if (a.at && minimap) minimap.ping(a.at.tx, a.at.ty, t, a.level === 'bad' ? '#ff5a4a' : '#ffd34a');
         }
       }
@@ -943,7 +944,7 @@ async function boot(): Promise<void> {
     /** Renders a dense battle offline through the real engine graph and returns its peak sample (AUD-12). */
     audioBurst: (n?: number) => import('./audio/offline').then((m) => m.renderBurst(n)),
     /** Renders the score offline through the real engine graph at a battle level and returns its loudness (AUD-13, AUD-16). */
-    audioMusic: (level: number, musicOn = true) => import('./audio/offline').then((m) => m.renderMusic(level, musicOn)),
+    audioMusic: (level: number, musicOn = true, faction: Faction = 'human') => import('./audio/offline').then((m) => m.renderMusic(level, musicOn, 5, faction)),
     /** Renders the idle soundscape offline and returns its energy above 2 kHz (AUD-8, AUD-10). */
     audioSoundscape: (seconds?: number) => import('./audio/offline').then((m) => m.renderSoundscape(seconds)),
     camera: () => cam,

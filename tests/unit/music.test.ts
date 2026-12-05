@@ -506,3 +506,71 @@ describe('music settings (AUD-16)', () => {
     }).not.toThrow();
   });
 });
+
+describe('the Shardborn theme (SHB-33)', () => {
+  it('SHB-33: the Shardborn motif is slow, spacious resonant pads in key, distinct from the Aegis and Vrax themes', () => {
+    const c = motifFor('crystal');
+    expect(c.length).toBeGreaterThanOrEqual(4);
+    expect(c.length).toBeLessThanOrEqual(8);
+    expect(c.every((n) => n.voice === 'aura')).toBe(true);
+    for (const n of c) expect(scale.has(rel(n.freq, 0)), `${n.freq.toFixed(1)} Hz`).toBe(true);
+    for (const n of c) expect(n.freq).toBeLessThanOrEqual(600);
+    // Slow and spacious: long notes, each ringing on past the next one's start.
+    expect(Math.min(...c.map((n) => n.dur))).toBeGreaterThanOrEqual(4);
+    c.slice(1).forEach((n, i) => expect((c[i] as Note).beat + (c[i] as Note).dur).toBeGreaterThan(n.beat));
+    const gap = (m: Note[]): number => ((m[m.length - 1] as Note).beat - (m[0] as Note).beat) / (m.length - 1);
+    expect(gap(c)).toBeGreaterThan(gap(motifFor('human')));
+    for (const f of ['human', 'alien'] as const) expect(c.map((n) => n.freq)).not.toEqual(motifFor(f).map((n) => n.freq));
+  });
+
+  it('SHB-33: the theme floats over a low pulse, recurs every eight bars in the match and the menu, and is deterministic', () => {
+    for (const plan of [themePlan(4, 32, 'crystal'), menuThemePlan(4, 32, 'crystal')]) {
+      const starts = plan.filter((n) => n.voice === 'aura' && n.freq === (motifFor('crystal')[0] as Note).freq).map((n) => n.beat / 4);
+      expect(starts.length).toBeGreaterThanOrEqual(3);
+      starts.slice(1).forEach((b, i) => expect(b - (starts[i] as number)).toBe(THEME_EVERY));
+      const pulse = plan.filter((n) => n.voice === 'pulse');
+      expect(pulse.length).toBeGreaterThanOrEqual(starts.length * 4);
+      for (const n of pulse) expect(n.freq).toBeLessThan(120);
+      for (const n of pitched(plan)) expect(inKey(n)).toBe(true);
+      expect(plan.every((n) => n.voice === 'aura' || n.voice === 'pulse')).toBe(true);
+    }
+    expect(themePlan(4, 32, 'crystal')).toEqual(themePlan(4, 32, 'crystal'));
+    expect(menuThemePlan(9, 24, 'crystal').map((n) => n.freq)).not.toEqual(menuThemePlan(9, 24, 'alien').map((n) => n.freq));
+  });
+
+  it('SHB-33: no Shardborn voice is bell-, chime- or brass-like (AUD-14): sine pads with whole-number partials, a dark filter that never passes 1.5 kHz', () => {
+    for (const v of ['aura', 'pulse'] as const) {
+      expect(MUSIC_PATCHES[v].wave).toBe('sine');
+      for (const r of MUSIC_PARTIALS[v]) expect(Number.isInteger(r)).toBe(true);
+      if (MUSIC_PATCHES[v].lp) expect(Math.max(...MUSIC_PATCHES[v].lp!)).toBeLessThanOrEqual(1500);
+    }
+    for (const n of [...themePlan(1, 32, 'crystal'), ...menuThemePlan(2, 32, 'crystal')]) expect(n.freq).toBeLessThanOrEqual(1200);
+    // Pads swell in slowly: the engine gives the aura a long attack, so no note is struck.
+    const src = readFileSync(new URL('../../src/audio/engine.ts', import.meta.url), 'utf8');
+    const aura = src.slice(src.indexOf("case 'aura'"), src.indexOf("case 'pulse'"));
+    expect(aura).toMatch(/env\([\d.]+, dur \* 0\.3/);
+  });
+
+  it('SHB-33: picking the Shardborn plays their theme through the music bus, in the menu and in a match', () => {
+    for (const menu of [false, true]) {
+      const r = rig();
+      r.e.startMusic(3, menu, 'crystal');
+      const before = r.nodes.length;
+      r.e.pumpMusic(40);
+      const made = r.nodes.slice(before);
+      const sources = made.filter((n) => n.kind === 'osc');
+      expect(sources.length).toBeGreaterThan(50);
+      for (const s of sources) {
+        expect(reach(s).has(r.music)).toBe(true);
+        expect(reach(s).has(r.sfx)).toBe(false);
+      }
+    }
+    // Switching to the Shardborn in the menu swaps the theme at the next bar, as for the others.
+    const e = new AudioEngine();
+    expect(() => {
+      e.startMusic(1, true, 'human');
+      e.setThemeFaction('crystal');
+      e.pumpMusic();
+    }).not.toThrow();
+  });
+});

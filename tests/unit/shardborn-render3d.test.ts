@@ -110,10 +110,10 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(unitDef('shb_monolith').weapon?.type).toBe('rail');
     expect(def.weapon).toBe('prism');
     for (const v of [0, 1, 2]) expect(planShot(shot({ weapon: 'rail', volley: v, delay: v * 4 }), def.weapon, MS)).toMatchObject({ look: 'prism', muzzle: v });
-    // And they still sound as the prism beams they look like; the walkers' rails still sound as rails.
+    // And they sound as crystal beams (SHB-32), not as the Aegis or Vrax rail.
     const who: SoundWho = { kindOf: (id) => (id === 7 ? 'shb_monolith' : 'hum_sentinel'), factionOf: () => 'crystal', boomFaction: () => 'crystal' };
-    expect(worldSoundFor(shot({ weapon: 'rail' }), 0, who).name).toBe('laser');
-    expect(worldSoundFor(shot({ weapon: 'rail', src: 8 }), 0, who).name).toBe('rail');
+    expect(worldSoundFor(shot({ weapon: 'rail' }), 0, who)).toMatchObject({ name: 'rail', faction: 'crystal' });
+    expect(worldSoundFor(shot({ weapon: 'rail', src: 8 }), 0, who)).toMatchObject({ name: 'rail', faction: 'human' });
     const view = readFileSync('src/render3d/view3d.ts', 'utf8');
     expect(view).toContain('if (index !== undefined) return rig.muzzles[index % rig.muzzles.length]');
     // The shot starts at the muzzle's own world position: no gap between the tip and the shot.
