@@ -93,7 +93,7 @@ Units:
 
 ## Milestone 0 requirements
 
-- **SHB-1**: The draft roster above exists as data in `src/data/shardborn.ts`: 9 unit kinds and 8 building kinds, ids prefixed `shb_`, with the names, roles, tiers, sizes and stats of the tables. It fills every slot the AI's kit needs: a headquarters, a power plant, a refinery, a barracks, a factory, a tier 3 lab, a defence and a superweapon among the buildings; a hauler, infantry, anti-armour, scout, tank, artillery, support, walker and hero among the units. Until milestone 1 these kinds are not part of the game: they are not in `UNIT_DEFS` or `BUILDING_DEFS`, no menu, sidebar, unit sheet or match offers them, and nothing in the simulation or the AI reads them.
+- **SHB-1**: The draft roster above exists as data in `src/data/shardborn.ts`: 9 unit kinds and 8 building kinds, ids prefixed `shb_`, with the names, roles, tiers, sizes and stats of the tables. It fills every slot the AI's kit needs: a headquarters, a power plant, a refinery, a barracks, a factory, a tier 3 lab, a defence and a superweapon among the buildings; a hauler, infantry, anti-armour, scout, tank, artillery, support, walker and hero among the units. In milestone 0 these kinds were not part of the game; milestone 1 makes them so (SHB-6).
 - **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design (revised by the owner on 2026-12-05 after seeing the first mockup):
   - Shardling: a small floating cluster of three prisms around a glowing core, firing from its longest prism; a squad of three.
   - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. It fires volleys of three crystal shards (real flying shards, not beams), each striking only its target, with no burst; a squad of three.
@@ -126,3 +126,68 @@ Units:
   - a scale row with one Aegis and one Vrax counterpart beside each Shardborn unit.
 
   It loads no game, and the rest of the game does not load its code.
+
+## Milestone 1 requirements
+
+The owner passed the mockup on 2026-12-05 and asked for the playable faction. Every number below is a first draft for milestone 3 to tune; each lives as a named constant in `src/data` or `src/sim` beside the rule it sets. All of it is deterministic integer arithmetic with a fixed iteration order, like the rest of the simulation.
+
+- **SHB-6**: The Shardborn are a third faction, `crystal`.
+  - There is one `Faction` type, in `src/data/defs.ts`, used everywhere; no copy of it elsewhere.
+  - The kinds of `src/data/shardborn.ts` are part of `UNIT_DEFS` and `BUILDING_DEFS`, after the Aegis and Vrax kinds, which keep their order.
+  - Everything that picks a kind by faction works for all three, with no two-way ternaries left: the headquarters, refinery and hauler of a faction, its starting force, the AI's kit (`kitOf`), the ideal hauler counts and the sound of a kind (until milestone 2 Shardborn kinds use a placeholder sound).
+  - Aegis and Vrax play exactly as before: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as on the commit before this milestone.
+- **SHB-7**: A Shardborn player starts with a Seed Core, a Prism Well, a Root Spire, a Tumbler and three Shardling squads. They stand where the other factions' headquarters, power plant, refinery, hauler and infantry stand.
+- **SHB-8**: Refraction. `prism` is a damage type that does 100% against light, heavy and air armour and 80% against structures.
+  - The Shardling, Flicker, Geode, Monolith and Refractor fire prism beams.
+  - When a prism hit lands on a unit, it bounces once to the nearest other enemy unit within 2.5 tiles of that unit's centre. The second unit must be one the weapon can hit and the shooter's owner can see. Ties go to the lower id.
+  - The bounce deals half of what the weapon would deal that unit.
+  - A hit on a building does not bounce, and a bounce never goes to a building.
+  - A bounce is shown by a `shot` event, weapon `prism`, from the first unit to the second.
+- **SHB-9**: Resonance. Two living Shardborn units of the same owner are *linked* when their centres are within 3 tiles of each other, or when both are within 5 tiles of the same Choir of that owner, the Choir included. Aircraft link too.
+  - When a linked unit takes damage from an enemy, 30% of it, rounded down, goes instead to up to four of its linked allies, nearest first, split evenly. Ties go to the lower id, and the remainder of the split goes to the nearest.
+  - Shared damage is not shared again.
+  - Weapons, splash and superweapon strikes count as damage from an enemy. Crushing does not.
+  - A unit deals 5% more damage for each linked ally, up to 20%. This adds to a hero's aura (HERO-9).
+- **SHB-10**: Rooted mining. Every 10 ticks, each Root Spire takes shards from one tile in its reach: the tiles under its footprint or within 3 tiles of it (Chebyshev).
+  - It takes from the first tile, in a fixed scan order that player 1 runs from the far end (MAP-4), that still has shards.
+  - It pays its owner at the owner's income bonus, as a delivery does (AI-28), and the shards count as gathered.
+  - The amount per take is set so that a Root Spire beside a field earns between 2.5 and 3.5 times what one Shard Hauler earns working the same field from a refinery in the same place. This is measured over 3 minutes on Crossroads.
+  - Tumblers deliver to any Root Spire under the refinery rules (ECO-7 to ECO-9).
+  - Mining is data, not a kind check: a building with a `mines` entry mines.
+- **SHB-11**: Shatter. When a Shardborn unit dies, crushed or not, 40% of its cost (rounded down) in shards forms on the tile it died on, or under an aircraft.
+  - If no ground unit could stand on that tile, the shards go to the nearest tile within 2 tiles where one could, in a scan order mirrored for player 1. If there is none, they are lost.
+  - The shards add to any already there, up to the most a tile holds.
+  - They never regrow: the tile's seed amount is unchanged.
+  - A `shatter` event marks where they formed.
+- **SHB-12**: Volleys. A unit's main weapon with a salvo fires `count` shots at its target `gap` ticks apart in each cooldown. Each shot hits, or lands, on its own tick, as the Paladin's pods do (HERO-7).
+  - Volleys: the Splinter fires three shards, the Monolith three beams, and the Heartstone three blasts. Each shot deals the weapon's damage.
+  - Each `shot` event carries the index of its shot in the volley, so the Monolith's beams leave from its three crown shards in turn.
+- **SHB-13**: The Lens Array's laser.
+  - Its weapon is a *channelled* laser. It fires only after it has stood still for 10 ticks (planting). Once planted it does not move to chase a target still in its range.
+  - After a move order, a lens that fired within its last cooldown stays where it is for 10 ticks (unplanting) before it walks.
+  - Each firing's `shot` event says how long the beam holds, so the beam is drawn as one continuous laser while it keeps firing.
+- **SHB-14**: Focus. When a Lens Array is ready to fire, it joins a *group*: the planted Lens Arrays of its owner that fire at the same target, are in range of it and are within 4 tiles of the lowest-id lens among them. A group has at most four lenses, taken by id; any others fire alone.
+  - The lowest-id lens leads. It fires the group's beam, which deals the sum of each lens's own damage (rank, aura and Resonance included) raised by 25% for each lens that joins.
+  - The other lenses feed it: they do not fire at the target, and their cooldowns restart with the lead's.
+  - The lead's `shot` event says how many lenses it joins. Each feeder has a `shot` event, weapon `lensFeed`, from the feeder to the lead.
+- **SHB-15**: The Choir regrows Shardborn units. It repairs its owner's damaged Shardborn units, squads and aircraft included, unlike the Field Mender, which repairs only vehicles. Otherwise it follows the Field Mender's rules (CMB-16 and CMB-17). It carries nothing.
+- **SHB-16**: The Cascade Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
+- **SHB-17**: Menus.
+  - The main menu shows three faction cards (Aegis Union, Vrax Hive, Shardborn) and an opponent pick of the three. The pick's default is a faction other than the player's.
+  - The URL carries both factions (`?faction=crystal&enemy=human`). The loading screen and score screen know the Shardborn.
+  - The unit sheet has a third tab. The sidebar builds the Shardborn kinds.
+  - The HUD has a third skin, `crystal`: teal and violet on dark glass, with faceted panel corners.
+- **SHB-18**: Online.
+  - A match setup accepts the Shardborn.
+  - The guest picks its own faction in the online panel, and the host's match uses it.
+  - The network version becomes 15.
+- **SHB-19**: In the three.js view, a match draws every Shardborn unit and building with its SHB-2 or SHB-3 model, in the crystal style (SHB-4) and the team colour.
+  - Prism beams are pink, and their bounces are drawn.
+  - The Lens Array's laser holds for as long as it fires. Focus feeders send their beams into the lead lens, and the lead's beam is thicker and brighter.
+  - Volleys leave one shot at a time from their own tips, with no gap.
+  - Shattered shards appear as shard tiles, as any field does.
+  - A Shardborn death bursts into crystal fragments. The Cascade Engine's strike is a burst of crystal.
+- **SHB-20**: In the classic view (`?renderer=classic`), every Shardborn kind has a voxel model in crystal colours, and a match plays there without errors.
+- **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
+  - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.
+  - In them the Shardborn AI earns income and trains units of tier 2 and tier 3.
