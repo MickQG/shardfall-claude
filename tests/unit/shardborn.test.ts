@@ -5,6 +5,7 @@ import { SHARDBORN, SHARDBORN_BUILDINGS, SHARDBORN_UNITS, shardbornBuilding, sha
 import { FP } from '../../src/sim';
 import { SCENE_CAST, sceneKinds } from '../../src/render/menuPlan';
 import { BUILDING_RIGS, DOCK_RIGS } from '../../src/render3d/buildings3d';
+import { kindStyle } from '../../src/render3d/factionStyle';
 import { muzzleCount, rigStyle, rigTree, type RigDef } from '../../src/render3d/rig';
 import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from '../../src/render3d/shardbornBuildings';
 import { SHB_UNIT_RIGS } from '../../src/render3d/shardbornUnits';
@@ -149,10 +150,15 @@ describe('Shardborn models (spec 035)', () => {
 
   it('SHB-4: Shardborn models take the crystal style by faction; Aegis and Vrax keep metal and chitin', () => {
     for (const make of [...Object.values(SHB_UNIT_RIGS), ...Object.values(SHB_BUILDING_RIGS), ...Object.values(SHB_DOCK_RIGS)]) expect(rigStyle(make())).toBe('crystal');
-    for (const [kind, make] of [...Object.entries(UNIT_RIGS), ...Object.entries(BUILDING_RIGS), ...Object.entries(DOCK_RIGS)]) {
+    // In the game's tables (SHB-19) a model is crystal exactly when its faction is the Shardborn; Aegis and Vrax keep
+    // their own metal or chitin (Vrax buildings are drawn in their glowing hive paint over the metal material).
+    for (const [kind, make] of [...Object.entries(UNIT_RIGS), ...Object.entries(BUILDING_RIGS), ...Object.entries(DOCK_RIGS).map(([k, m]) => [`${k}_dock`, m] as const)]) {
       const def = make();
-      expect(def.style, kind).toBeUndefined();
-      expect(rigStyle(def), kind).toBe(def.organic ? 'organic' : 'metal');
+      expect(rigStyle(def) === 'crystal', kind).toBe(kindStyle(kind) === 'crystal');
+      if (kindStyle(kind) !== 'crystal') {
+        expect(def.style, kind).toBeUndefined();
+        expect(rigStyle(def), kind).toBe(def.organic ? 'organic' : 'metal');
+      }
     }
     // Every model the mockup draws for the Shardborn is crystal, the Root Spire with its dock included.
     const shown = mockupModels();

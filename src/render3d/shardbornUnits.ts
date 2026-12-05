@@ -325,7 +325,7 @@ function tumbler(): RigDef {
   const HOLE = 0.45;
   return {
     move: 'wheeled',
-    turn: 4,
+    turn: 5,
     radius: 0.78,
     height: 0.95,
     shapes: {
@@ -406,7 +406,7 @@ function geode(): RigDef {
   const V = GEODE_VISOR;
   return {
     move: 'wheeled',
-    turn: 3,
+    turn: 5,
     radius: 0.8,
     height: 1.0,
     weapon: 'prism',
@@ -686,7 +686,7 @@ function monolith(): RigDef {
     torso: true,
     stride: MONO.stride,
     walk: { bob: 0.012, sway: 0.02, blend: 3, feet: TRIPOD, duty: TRIPOD_DUTY },
-    turn: 2.5,
+    turn: 3,
     radius: 0.9,
     height: 1.8,
     weapon: 'prism',
@@ -769,7 +769,7 @@ function heartstone(): RigDef {
     stride: HEART.stride,
     scale: HEART.scale,
     walk: { bob: 0.025, sway: 0.04, blend: 3.5, feet: TRIPOD, duty: TRIPOD_DUTY },
-    turn: 2,
+    turn: 3,
     radius: 1.1,
     height: 2.8,
     weapon: 'crystalBlast',

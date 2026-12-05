@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { hash3, Shape, type Paint, type V3 } from './kit';
 import type { RigDef, RigNode } from './rig';
+import { kindStyle } from './factionStyle';
+import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from './shardbornBuildings';
 
 /**
  * Procedural building, crystal and prop models (R3D-3). Buildings stand on their footprint centre; tall parts sit
@@ -42,7 +44,7 @@ const shape = (): Shape => new Shape();
  * whose wall is at x = -0.5. How far in from the pad's centre each dock takes in the load: the Aegis receiving trough at
  * the wall, the Vrax feeding maw just short of it.
  */
-export const DOCK_INTAKE: Readonly<Record<string, number>> = { hum_refinery: 0.45, ali_extractor: 0.47 };
+export const DOCK_INTAKE: Readonly<Record<string, number>> = { hum_refinery: 0.45, ali_extractor: 0.47, ...SHB_DOCK_INTAKE };
 
 /** Where a refinery's dock stands (R3D-22): the pad tile's centre and the unit vector pointing out of the building. */
 export interface DockFrame {
@@ -77,7 +79,8 @@ export function dockYaw(unitKind: string, kind: string, f: DockFrame, x: number,
   const dx = ix - x;
   const dz = iz - z;
   if (Math.hypot(dx, dz) < 1e-3) return undefined;
-  return unitKind.startsWith('ali_') ? Math.atan2(dz, dx) : Math.atan2(-dz, -dx);
+  // The Vrax gorger feeds from its maw; the Aegis hauler and the Shardborn Tumbler (SHB-19) pour out behind them.
+  return kindStyle(unitKind) === 'organic' ? Math.atan2(dz, dx) : Math.atan2(-dz, -dx);
 }
 
 const def = (w: number, d: number, height: number, shapes: RigDef['shapes'], kids: RigNode[], o: Partial<RigDef> = {}): RigDef => ({
@@ -1291,7 +1294,7 @@ function aliDock(): RigDef {
 }
 
 /** Dock models by refinery kind (R3D-22). */
-export const DOCK_RIGS: Readonly<Record<string, () => RigDef>> = { hum_refinery: humDock, ali_extractor: aliDock };
+export const DOCK_RIGS: Readonly<Record<string, () => RigDef>> = { hum_refinery: humDock, ali_extractor: aliDock, ...SHB_DOCK_RIGS };
 
 export const BUILDING_RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_hq: humHq,
@@ -1310,4 +1313,6 @@ export const BUILDING_RIGS: Readonly<Record<string, () => RigDef>> = {
   ali_spire: aliSpire,
   ali_evolver: aliEvolver,
   ali_rift: aliRift,
+  // The Shardborn (SHB-3, SHB-19), in the crystal style.
+  ...SHB_BUILDING_RIGS,
 };

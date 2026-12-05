@@ -5,6 +5,7 @@ import { unitDef } from '../../src/data/defs';
 import { bodyPose, gaitPhase, restingMotion, stepMotion, type MotionState } from '../../src/render3d/motion';
 import { kneeFor, poseRig, rigTree, stepPath, type AnimatedNode, type RigPose, type RigTree } from '../../src/render3d/rig';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
+import { kindStyle } from '../../src/render3d/factionStyle';
 
 const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: true };
 const def = UNIT_RIGS.hum_paladin!();
@@ -182,7 +183,8 @@ describe('the Paladin walks smoothly', () => {
 
   it('HERO-6: only the Paladin and the walkers (WLK-8, WLK-9) plant their feet; the Dreadstrider and other walkers keep their gait', () => {
     for (const [kind, mk] of Object.entries(UNIT_RIGS)) {
-      if (['hum_paladin', 'hum_sentinel', 'ali_thresher'].includes(kind)) continue;
+      // The Shardborn walk on three crystal legs with gaits of their own (SHB-2, SHB-19).
+      if (['hum_paladin', 'hum_sentinel', 'ali_thresher'].includes(kind) || kindStyle(kind) === 'crystal') continue;
       const d = mk();
       expect(d.walk, kind).toBeUndefined();
       expect(rigTree(d).anims.some((a) => a.anim.k === 'step' || a.anim.k === 'stalk'), kind).toBe(false);

@@ -418,7 +418,9 @@ export class UnitPreview {
     if (def.weapon === 'howitzer') s.elev = slew(s.elev, elevTarget(firing, now - Math.max(-1e9, ...s.lastFire)), dt, ELEV_UP_MS, ELEV_DOWN_MS);
     // Harvesting (R3D-19): the cutter turns and the bed fills, then the bed tips and empties.
     if (harvester) {
-      const organic = !!def.organic;
+      const organic = rigStyle(def) === 'organic';
+      // The Tumbler (SHB-19) gathers into the hole in its side and pours out behind it, as in a match.
+      const crystal = rigStyle(def) === 'crystal';
       const mining = beat.act === 'mine';
       const unloading = beat.act === 'unload' && beat.into < UNLOAD_MS;
       s.tip += ((unloading ? 1 : 0) - s.tip) * Math.min(1, dt * (unloading ? 9 : 3));
@@ -428,10 +430,12 @@ export class UnitPreview {
         s.drum += dt * 14;
         s.load = Math.min(1, s.load + (dt * 1000) / MINE_MS);
         if (organic && now - s.lunge > 700) s.lunge = now; // a chomp
-        this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
+        if (crystal) this.fx.harvest(1, this.ahead(h, 0.6, 0.05, this.v), this.ahead(h, 0, 0.55, this.v2), false, false, now);
+        else this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
       } else if (unloading) {
         s.load = Math.max(0, s.load - (dt * 1000) / UNLOAD_MS);
-        if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
+        if (s.tip > 0.3 && crystal) this.fx.harvest(1, this.ahead(h, -0.2, 0.6, this.v), this.ahead(h, -0.7, 0.08, this.v2), false, true, now);
+        else if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
       }
     }
     // The rig, posed exactly as poseUnit poses it in a match.
