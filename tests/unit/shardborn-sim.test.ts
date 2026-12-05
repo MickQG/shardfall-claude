@@ -233,10 +233,12 @@ describe('Resonance (SHB-9)', () => {
       return unitDef('hum_hauler').hp - target.hp;
     };
     const base = unitDef('shb_geode').weapon!.damage;
-    expect(dealt(0)).toBe(base);
-    expect(dealt(2)).toBe(Math.floor((base * (100 + 2 * RESONANCE_BONUS)) / 100));
-    expect(dealt(5)).toBe(Math.floor((base * 120) / 100));
-    expect(dealt(2, true)).toBe(Math.floor((base * (100 + 10 + 2 * RESONANCE_BONUS)) / 100));
+    // The raised damage, then the prism-against-heavy-armour scale of the hauler it hits (SHB-8).
+    const onHeavy = (d: number): number => Math.floor((d * DAMAGE_PCT.prism.heavy) / 100);
+    expect(dealt(0)).toBe(onHeavy(base));
+    expect(dealt(2)).toBe(onHeavy(Math.floor((base * (100 + 2 * RESONANCE_BONUS)) / 100)));
+    expect(dealt(5)).toBe(onHeavy(Math.floor((base * 120) / 100)));
+    expect(dealt(2, true)).toBe(onHeavy(Math.floor((base * (100 + 10 + 2 * RESONANCE_BONUS)) / 100)));
   });
 });
 
