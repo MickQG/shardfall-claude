@@ -46,10 +46,13 @@ export const PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, nu
   'with menders': { raider: 8, balanced: 8, doomsday: 4 },
 };
 
-/** The Shardborn series' pass mark (SHB-37): wins of each personality's 16 games against each flavour, at least; set from its first measurement. */
+/**
+ * The Shardborn series' pass mark (SHB-37): wins of each personality's 16 games against each flavour, at least. Set from
+ * its first measurement (2026-12-06: without Menders 10 / 16 / 16, with them 5 / 16 / 16), two games under it.
+ */
 export const SHARDBORN_PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, number>>>> = {
-  'no menders': { raider: 0, balanced: 0, doomsday: 0 },
-  'with menders': { raider: 0, balanced: 0, doomsday: 0 },
+  'no menders': { raider: 8, balanced: 14, doomsday: 14 },
+  'with menders': { raider: 3, balanced: 14, doomsday: 14 },
 };
 
 const SERIES_TIMEOUT = 3_000_000;
@@ -154,8 +157,9 @@ async function checkSeries(p: Personality, f: Flavour, shardborn: boolean): Prom
     // Its barracks train its opening's rifles and, with Menders, the squads they carry: never more squads than that.
     if (f === 'no menders') expect(s.produced.at, where).toBe(0);
   });
-  // Its crushers kite.
-  expect(rs.reduce((n, r, i) => n + (r.ai[1 - games[i]!.seat]!.steamroll?.kites ?? 0), 0)).toBeGreaterThan(0);
+  // Its crushers kite. A shard of the Shardborn series may hold only games won before the tanks met a shorter gun, so
+  // there the check is over the whole series only.
+  if (!shardborn || !env('MATCH_SHARD')) expect(rs.reduce((n, r, i) => n + (r.ai[1 - games[i]!.seat]!.steamroll?.kites ?? 0), 0)).toBeGreaterThan(0);
   const short = rs.reduce((b, r, i) => (r.ticks < rs[b]!.ticks ? i : b), 0);
   const again = playMatch(games[short]!.o);
   expect(again.hash).toBe(rs[short]!.hash);

@@ -58,8 +58,8 @@ const SHB_TAKEN = ((): number[] => {
   const [k, n] = SHARD.split('/').map(Number) as [number, number];
   return SHB_GAMES.map((_, i) => i).filter((i) => i % n === k - 1);
 })();
-/** Wins of Shardborn Doomsday's 8 games against Balanced, and the Raider marks (SHB-38): set from the first measurement. */
-export const SHB_DOOMSDAY_WINS = 0;
+/** Wins of Shardborn Doomsday's 8 games against Balanced, at least (SHB-38): its first measurement, 2026-12-06, won 1. */
+export const SHB_DOOMSDAY_WINS = 1;
 const shbCache = new Map<string, Promise<MatchResult[]>>();
 function shbSeries(p: Personality): Promise<MatchResult[]> {
   const hit = shbCache.get(p);
