@@ -164,7 +164,7 @@ test('MENU-7: with a wide fallback face (Arial) the hero lines still stay inside
   }
 });
 
-test('SHB-17: the menu offers the Shardborn, an opponent faction pick, and starts a Shardborn match against Vrax', async ({ page }) => {
+test('SHB-17 MENU-1: the menu offers the Shardborn, an opponent faction pick, and starts a Shardborn match against Vrax', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#menu .faction:not(.enemy) .card')).toHaveCount(3);
   await expect(page.locator('#menu [data-faction="crystal"]')).toContainText('Shardborn');
@@ -176,6 +176,18 @@ test('SHB-17: the menu offers the Shardborn, an opponent faction pick, and start
   await expect(page.locator('#menu [data-enemy="human"]')).toHaveClass(/sel/);
   await page.locator('#menu [data-enemy="alien"]').click();
   await expect(page.locator('#menu [data-enemy="alien"]')).toHaveClass(/sel/);
+  // The picked card is unmistakable (MENU-1): a SELECTED badge and full opacity, the others dimmed, in both rows.
+  const look = (sel: string): Promise<{ badge: string; opacity: string; shadow: string }> =>
+    page.locator(sel).evaluate((el) => ({ badge: getComputedStyle(el.querySelector('.pick')!).visibility, opacity: getComputedStyle(el).opacity, shadow: getComputedStyle(el).boxShadow }));
+  for (const [on, off] of [['[data-faction="crystal"]', '[data-faction="human"]'], ['[data-enemy="alien"]', '[data-enemy="crystal"]']] as const) {
+    const a = await look(`#menu .card${on}`);
+    const b = await look(`#menu .card${off}`);
+    expect(a.badge).toBe('visible');
+    expect(b.badge).toBe('hidden');
+    expect(a.opacity).toBe('1');
+    expect(parseFloat(b.opacity)).toBeLessThan(0.8);
+    expect(a.shadow).toContain('3px');
+  }
   await page.keyboard.press('Enter');
   await page.waitForURL(/faction=crystal&enemy=alien/);
   await page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });

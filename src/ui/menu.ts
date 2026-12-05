@@ -56,16 +56,23 @@ const CSS = `
 /* The Aegis card is angular and lightly technical (MENU-12): the two original chamfers, thin brackets in the other two corners and a small tech label. Flat, no glow. */
 #menu .card[data-faction="human"] { --clip: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 #menu .card[data-faction="human"]::after { display: none; }
-/* The Shardborn card is faceted: all four corners cut. */
-#menu .card[data-faction="crystal"] { --clip: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); }
+/* The Shardborn card wears its skin's asymmetric facet cut (theme.ts). */
 #menu .card .trim { position: absolute; inset: 7px; pointer-events: none; opacity: .6; --b: var(--c);
   background:
     linear-gradient(var(--b), var(--b)) 100% 0 / 12px 1px no-repeat, linear-gradient(var(--b), var(--b)) 100% 0 / 1px 12px no-repeat,
     linear-gradient(var(--b), var(--b)) 0 100% / 12px 1px no-repeat, linear-gradient(var(--b), var(--b)) 0 100% / 1px 12px no-repeat; }
 #menu .card.sel .trim { opacity: 1; }
 #menu .card .tag { position: absolute; right: 18px; top: 11px; font-family: var(--font-head); font-stretch: 87.5%; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-dim); opacity: .85; white-space: nowrap; pointer-events: none; }
-@container (max-width: 250px) { #menu .card .tag { display: none; } }
-#menu .card.sel { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+@container (max-width: 310px) { #menu .card .tag { display: none; } }
+/* The picked faction (MENU-1): a thick inset frame and glow in the faction's accent, a tinted fill, a SELECTED badge; the others dim and lift on hover. */
+#menu .card .pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 17px; margin: 0 0 6px; padding: 0 9px 0 7px; font: 800 10.5px/1 var(--font-head); font-stretch: 87.5%; letter-spacing: .16em; text-transform: uppercase; color: #04121a; background: var(--c); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); visibility: hidden; pointer-events: none; }
+#menu .card.sel .pick { visibility: visible; }
+#menu .card.sel .pick::before { content: '\\2713'; font-size: 12px; }
+#menu .card.sel { border-color: var(--c); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 26%, #0b1118), color-mix(in srgb, var(--c) 8%, #0b1118)); box-shadow: inset 0 0 0 3px var(--c), inset 0 0 34px color-mix(in srgb, var(--c) 45%, transparent); }
+#menu .card.sel::after { opacity: .3; }
+#menu .faction .card:not(.sel) { opacity: .62; filter: saturate(.7); transition: opacity .14s, filter .14s, border-color .14s, transform .14s; }
+#menu .faction .card:not(.sel):hover, #menu .faction .card:not(.sel):focus-visible { opacity: 1; filter: none; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c), inset 0 0 18px color-mix(in srgb, var(--c) 22%, transparent); transform: translateY(-2px); }
+#menu .faction .card:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 #menu .card h3 { margin: 0 0 2px; font-size: 25px; letter-spacing: .08em; color: var(--c); }
 #menu .card .sub { font-family: var(--font-head); font-stretch: 87.5%; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 10px; }
 #menu .card p { margin: 0; color: var(--ink); font-size: 13.5px; }
@@ -144,10 +151,10 @@ export function showMenu(): void {
   const factionCards = MENU_FACTIONS.map((f) => {
     const info = FACTION_INFO[f.id];
     const tech = f.id === 'human' ? '<i class="trim" aria-hidden="true"></i><span class="tag" aria-hidden="true">AEG-01 // Combined arms</span>' : '';
-    return `<button class="card skin" data-faction="${f.id}" style="--c:${info.color}">${tech}<h3>${info.name}</h3><div class="sub">${f.sub}</div><p>${f.text}</p><div class="hero">Hero: <b>${f.hero}</b></div></button>`;
+    return `<button class="card skin" data-faction="${f.id}" style="--c:${info.color}">${tech}<span class="pick" aria-hidden="true">Selected</span><h3>${info.name}</h3><div class="sub">${f.sub}</div><p>${f.text}</p><div class="hero">Hero: <b>${f.hero}</b></div></button>`;
   }).join('');
   // The opponent's faction: the same three, picked separately; the default is a faction other than the player's (SHB-17).
-  const enemyCards = MENU_FACTIONS.map((f) => `<button class="card skin" data-enemy="${f.id}" style="--c:${FACTION_INFO[f.id].color}"><h3>${FACTION_INFO[f.id].name}</h3><div class="sub">${f.sub.split(' · ')[0]}</div></button>`).join('');
+  const enemyCards = MENU_FACTIONS.map((f) => `<button class="card skin" data-enemy="${f.id}" style="--c:${FACTION_INFO[f.id].color}"><span class="pick" aria-hidden="true">Selected</span><h3>${FACTION_INFO[f.id].name}</h3><div class="sub">${f.sub.split(' · ')[0]}</div></button>`).join('');
   root.innerHTML = `
     <div class="bg"></div><div class="grid"></div><div class="scene"></div>
     <nav class="rail" aria-label="Main menu">
