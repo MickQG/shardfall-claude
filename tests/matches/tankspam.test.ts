@@ -146,6 +146,8 @@ async function checkSeries(p: Personality, f: Flavour, shardborn: boolean): Prom
   const started = Date.now();
   const { games, results: rs } = await series(p, f, shardborn);
   report(p, f, games, rs, (Date.now() - started) / 60000, shardborn);
+  // A shard past the series' 16 games (MATCH_SHARD k/n with n over 16) plays none and checks nothing.
+  if (rs.length === 0) return;
   rs.forEach((r, i) => {
     const g = games[i]!;
     const s = r.ai[1 - g.seat]!;
@@ -157,9 +159,8 @@ async function checkSeries(p: Personality, f: Flavour, shardborn: boolean): Prom
     // Its barracks train its opening's rifles and, with Menders, the squads they carry: never more squads than that.
     if (f === 'no menders') expect(s.produced.at, where).toBe(0);
   });
-  // Its crushers kite. A shard of the Shardborn series may hold only games won before the tanks met a shorter gun, so
-  // there the check is over the whole series only.
-  if (!shardborn || !env('MATCH_SHARD')) expect(rs.reduce((n, r, i) => n + (r.ai[1 - games[i]!.seat]!.steamroll?.kites ?? 0), 0)).toBeGreaterThan(0);
+  // Its crushers kite.
+  expect(rs.reduce((n, r, i) => n + (r.ai[1 - games[i]!.seat]!.steamroll?.kites ?? 0), 0)).toBeGreaterThan(0);
   const short = rs.reduce((b, r, i) => (r.ticks < rs[b]!.ticks ? i : b), 0);
   const again = playMatch(games[short]!.o);
   expect(again.hash).toBe(rs[short]!.hash);
