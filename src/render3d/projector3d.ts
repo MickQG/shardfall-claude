@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Camera, Viewport } from '../render/camera';
 import type { Projector } from '../render/projector';
+import { airBodyTop } from './air3d';
 import { cameraPose, FAR, FOV, NEAR, PX_PER_UNIT, VIEW_MARGIN } from './camera3d';
 
 /**
@@ -28,6 +29,7 @@ export function poseProjector(cam: Camera, vp: Viewport): Projector {
       ray.setFromCamera(new THREE.Vector2((sx / vp.width) * 2 - 1, 1 - (sy / vp.height) * 2), camera);
       return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.z } : { x: 0, y: 0 };
     },
+    bodyLift: (kind) => airBodyTop(kind),
     inView: (tx, ty, liftPx = 0) => {
       v.set(tx, liftPx / PX_PER_UNIT, ty).project(camera);
       const m = 1 + VIEW_MARGIN;

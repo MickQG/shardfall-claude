@@ -41,7 +41,8 @@ export function toScreenUnits(units: readonly RenderUnit[], proj: Projector): Sc
     // Aim at the unit body (slightly above its ground point).
     const s = proj.toScreen(u.tx, u.ty, 6);
     const g = proj.toScreen(u.tx, u.ty);
-    const h = proj.toScreen(u.tx, u.ty, bodyLift(u.kind));
+    // The top of the body: where the view draws it (the 3D view's aircraft fly at their own heights), else the default.
+    const h = proj.toScreen(u.tx, u.ty, proj.bodyLift?.(u.kind) ?? bodyLift(u.kind));
     // The reach in tiles as it appears on screen now, averaged over both ground axes.
     const R = pickReach(u.kind);
     const a = proj.toScreen(u.tx + R, u.ty);

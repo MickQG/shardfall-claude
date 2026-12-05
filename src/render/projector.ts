@@ -17,6 +17,11 @@ export interface Projector {
    * every point counts (the flat iso view, whose projection has neither problem).
    */
   inView?(tx: number, ty: number, liftPx?: number): boolean;
+  /**
+   * How high the top of a unit of `kind` is drawn, isometric pixels at zoom 1, when the view draws it at its own height
+   * (the 3D view's aircraft, CTL-23); null or absent for the default body height.
+   */
+  bodyLift?(kind: string): number | null;
 }
 
 /** The classic isometric projection for the current camera. */

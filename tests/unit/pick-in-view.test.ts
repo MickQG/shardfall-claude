@@ -6,8 +6,10 @@ import { isoProjector, type Projector } from '../../src/render/projector';
 import { tileToScreen } from '../../src/render/iso';
 import { cameraPose } from '../../src/render3d/camera3d';
 import { poseProjector } from '../../src/render3d/projector3d';
+import { AIR_Y, airBodyTop, airY } from '../../src/render3d/air3d';
+import { SHB_UNIT_RIGS } from '../../src/render3d/shardbornUnits';
 import { hitTest, type HitContext } from '../../src/ui/hit';
-import { boxSelect, pickScore, PICK_RADIUS, toScreenUnits } from '../../src/ui/selection';
+import { bodyLift, boxSelect, pickScore, pickUnit, PICK_RADIUS, toScreenUnits } from '../../src/ui/selection';
 
 const VP = { width: 1280, height: 720 };
 const MAP = 96;
@@ -94,7 +96,7 @@ describe('picking only what is in view (CTL-23)', () => {
         }
       }
     }
-  });
+  }, 30_000); // every tile of the map at 20 camera poses: slow under a loaded parallel run
 
   it('CTL-23: a box over the whole screen takes in every unit on it, up to the far edge, and none out of sight', () => {
     const { proj, cam, plane } = closeUp();
@@ -108,5 +110,34 @@ describe('picking only what is in view (CTL-23)', () => {
     const proj = isoProjector({ x: 0, y: 0, zoom: 1 }, VP);
     expect(proj.inView).toBeUndefined();
     expect(toScreenUnits([ru(1, 'hum_tank', 5, 5), ru(2, 'hum_tank', 90, 90)], proj).map((u) => u.id)).toEqual([1, 2]);
+  });
+
+  it('CTL-23 CTL-1: a click anywhere up the body of a Shardborn aircraft, drawn at its own flying height in the 3D view, selects it', () => {
+    for (const kind of ['shb_flicker', 'shb_choir']) {
+      // The top of the body comes from the same lift the 3D view flies it at (airY), above the old default for aircraft.
+      const def = SHB_UNIT_RIGS[kind]!();
+      expect(airY(def)).toBeGreaterThan(AIR_Y);
+      const top = airBodyTop(kind)!;
+      expect(top).toBeCloseTo((airY(def) + def.height * (def.scale ?? 1)) * 45, 6);
+      expect(top).toBeGreaterThan(bodyLift(kind) + 15);
+      for (const zoom of [1, MAX_ZOOM]) {
+        const proj = poseProjector(centerOnTile({ x: 0, y: 0, zoom }, 30, 30, BOUNDS), VP);
+        const su = toScreenUnits([ru(1, kind, 30, 30)], proj);
+        // Bottom of the hull, middle, and just under the top of the body, where it is drawn: each selects it.
+        for (const lift of [airY(def) * 45, (airY(def) + def.height * (def.scale ?? 1) * 0.5) * 45, top * 0.98]) {
+          const p = proj.toScreen(30, 30, lift);
+          expect(pickUnit(su, p.x, p.y, 0), `${kind} at zoom ${zoom}, lift ${lift.toFixed(0)}`).toBe(1);
+        }
+        // Picked as before with the old height, the top of the body at the closest zoom was out of reach.
+        if (zoom === MAX_ZOOM) {
+          const old = toScreenUnits([ru(1, kind, 30, 30)], { toScreen: proj.toScreen, toGround: proj.toGround });
+          const p = proj.toScreen(30, 30, top * 0.98);
+          expect(pickUnit(old, p.x, p.y, 0)).toBeNull();
+        }
+      }
+    }
+    // Ground units keep the default body height.
+    expect(airBodyTop('shb_shardling')).toBeNull();
+    expect(airBodyTop('hum_tank')).toBeNull();
   });
 });

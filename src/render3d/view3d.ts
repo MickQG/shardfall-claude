@@ -13,13 +13,14 @@ import { crystalLevel, propAt, rockVariant } from '../render/voxel/props';
 import { BUILDING_RIGS, crystalShape, DOCK_RIGS, dockFrame, dockModelYaw, dockYaw, grassShape, propShape, reedShape } from './buildings3d';
 import { cameraPose, FAR, FOV, NEAR } from './camera3d';
 import { poseProjector } from './projector3d';
+import { AIR_Y, airY } from './air3d';
 import { chargeDelay, CombatFx, focusJunction, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
 import { Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
 import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
 import { newMember, stepSquad, type Member } from './squad3d';
-import { bodyTurnsToAim, flyExtra, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
+import { bodyTurnsToAim, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
 import { kindStyle } from './factionStyle';
 import { planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
@@ -103,10 +104,8 @@ const ARM_READY = 0.85;
 const WELD_FLICKER_MS = 110;
 /** How long a dying hover hull takes to drop onto the ground, ms (SKM-4). */
 const HOVER_DROP_MS = 350;
-/** Air units fly this high (tiles). */
-export const AIR_Y = 0.85;
-/** How high an air unit of rig `def` flies (tiles): AIR_Y, and higher for the Shardborn's aircraft (SHB-2); 0 for the rest. */
-export const airY = (def: RigDef): number => (def.move === 'air' ? AIR_Y + flyExtra(def) : 0);
+// How high air units fly (SHB-2): shared with picking, so a click lands on the body where it is drawn (CTL-23).
+export { AIR_Y, airY } from './air3d';
 /**
  * Whether the shard fields are due to be redrawn from the snapshot (R3D-19, SHB-19): every 4 ticks, however many ticks
  * pass between frames, so depleted tiles shrink and new ones (a Shatter patch, a Starfall strike) appear within a moment.
@@ -1693,7 +1692,7 @@ export class View3D {
   private harvestFx(id: number, o: UnitObj, t: number, dt: number): void {
     const style = kindStyle(o.kind);
     const organic = style === 'organic';
-    // The Tumbler (SHB-19) gathers shards up into its vessel and, tipped back, pours them out over its rim behind it.
+    // The Tumbler (SHB-19) draws shards up into its open geode and, tilted back, pours them out over its rim behind it.
     const crystal = style === 'crystal';
     const fx = Math.cos(o.motion.heading);
     const fz = Math.sin(o.motion.heading);
