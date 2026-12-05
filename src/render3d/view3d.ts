@@ -27,7 +27,7 @@ import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
 import { MENDER_HATCH, MENDER_TIP } from './mender3d';
-import { selectedRings } from '../render/rings';
+import { heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
 import { DEFAULT_TARGET, scatterKind, shotScatter, wallEnd, type Offset, type ScatterKind, type ScatterTarget } from './scatter';
 import { BREAK_FIRST_MS, pieceAt, planBreakup, type Piece, type PieceStart } from './breakup';
@@ -1414,9 +1414,9 @@ export class View3D {
     if (changed) this.compileAll();
   }
 
-  private ringAt(x: number, y: number, z: number, r: number, team: number, flash = 0): void {
+  private ringAt(x: number, y: number, z: number, r: number, team: number, flash = 0, level = 1): void {
     this.uiM.compose(this.uiP.set(x, y, z), this.uiQ, this.uiS.set(r, 1, r));
-    this.inst.push('ui/ring', this.ringGeo, this.ringMat, false, this.uiM, this.uiC.setHex(team).lerp(this.white, flash * 0.8), 3);
+    this.inst.push('ui/ring', this.ringGeo, this.ringMat, false, this.uiM, this.uiC.setHex(team).lerp(this.white, flash * 0.8).multiplyScalar(level), 3);
   }
 
   /** Order acknowledgement markers (UI-13): a ring and a centre dot on the ground, shrinking and fading. */
@@ -1570,10 +1570,13 @@ export class View3D {
       // UI: selection ring on the ground, health bar over the model (both instanced, R3D-13).
       const sel = vs.selectedUnits.has(u.id);
       const frac = hpFraction(u.hp, u.kind, u.rank);
-      if ((sel || frac < 1) && this.inView(o.x, o.groundY, o.z, 0.5)) {
+      const heroR = heroRingRadius(u.kind);
+      if ((sel || frac < 1 || heroR !== null) && this.inView(o.x, o.groundY, o.z, 0.5)) {
         // The ordered units' rings flash white and wide for a moment (UI-15).
         const fl = vs.flash?.get(u.id) ?? 0;
-        if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
+        // A hero always stands in its ring, dim until selected, in place of the selection ring (HERO-10); only units in the list are drawn, so a hero in the fog has none.
+        if (heroR !== null) this.ringAt(o.x, o.groundY + 0.03, o.z, heroR * (1 + 0.35 * fl), o.team, fl, heroRingLevel(sel));
+        else if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
         // A selected Field Mender shows how far it repairs (R3D-38, CMB-16), a selected hero how far its aura reaches (HERO-9).
         if (sel) {
           for (const r of selectedRings(u.kind)) {

@@ -16,7 +16,7 @@ import { isoProjector, type Projector } from './projector';
 import type { WorldRenderer } from './worldRenderer';
 import type { RenderUnit } from './interp';
 import { TILE_H, TILE_W, tileToScreen } from './iso';
-import { selectedRings } from './rings';
+import { heroRingLevel, heroRingRadius, selectedRings } from './rings';
 import type { RallyLine } from '../ui/rally';
 import type { AckMarker } from '../ui/acknowledge';
 import { animateUnit, drawRankBadge, drawUnit, setFacing, setSquad, type UnitArt } from './unitArt';
@@ -316,13 +316,20 @@ export class GameView implements WorldRenderer {
     const bw = r + 7;
     const bh = (r + 7) * 0.62;
     const bc = OWNER_COLORS[u.owner] ?? 0xffffff;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    const heroR = heroRingRadius(u.kind);
+    // A hero stands in a team-coloured ellipse on the ground instead (HERO-10): always there, dim until selected.
+    if (heroR !== null) {
+      const rx = (heroR * Math.SQRT2 * TILE_W) / 2;
+      const ry = (heroR * Math.SQRT2 * TILE_H) / 2;
+      ring.ellipse(0, 3, rx, ry).stroke({ color: 0x04130d, width: 5 });
+      ring.ellipse(0, 3, rx, ry).stroke({ color: bc, width: 3 });
+    } else for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const cx = sx * bw;
       const cy = 3 + sy * bh;
       ring.moveTo(cx - sx * 7, cy).lineTo(cx, cy).lineTo(cx, cy - sy * 5).stroke({ color: 0x04130d, width: 4 });
       ring.moveTo(cx - sx * 7, cy).lineTo(cx, cy).lineTo(cx, cy - sy * 5).stroke({ color: bc, width: 2 });
     }
-    ring.visible = false;
+    ring.visible = heroR !== null;
     const bar = new Graphics();
     bar.visible = false;
     const pips = new Graphics();
@@ -583,11 +590,12 @@ export class GameView implements WorldRenderer {
       // The badge floats over the unit (VET-3).
       if (u.rank > 0) s.pips.y = BADGE_BOB_PX * badgeBob(vs.time, u.id, vs.fx.shake);
       const sel = vs.selectedUnits.has(u.id);
-      s.ring.visible = sel;
+      const hero = unitDef(u.kind).hero === true;
+      s.ring.visible = sel || hero;
       // The ordered units' brackets flash outward (UI-15).
       const fl = vs.flash?.get(u.id) ?? 0;
       s.ring.scale.set(1 + 0.35 * fl);
-      s.ring.alpha = 1 - 0.3 * fl;
+      s.ring.alpha = (1 - 0.3 * fl) * (hero ? heroRingLevel(sel) : 1);
       s.bar.visible = barVisible(u.hp, max, sel);
       if (s.bar.visible) {
         const frac = hpFraction(u.hp, u.kind, u.rank);
