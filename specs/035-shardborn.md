@@ -42,7 +42,7 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - Its damage per second is unchanged: 13 damage every 10 ticks (26 a second, as the earlier 70 every 54 ticks).
   - Its damage is `laser`: strong against armour and buildings, weak against infantry, no use against aircraft (owner, 2026-12-05).
 - **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one.
-  - The feeding lenses hold continuous beams of light into the lead lens, and the lead lens fires one thicker, brighter continuous beam at the target.
+  - The feeding lenses hold continuous beams of light to a point just in front of the lead lens, and from there the lead lens fires one thicker, brighter continuous beam at the target.
   - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three.
   - A massed lens battery is the Shardborn answer to fortified positions; spread out, each lens fires alone.
 - **Shatter**: when a Shardborn unit dies, a small shard patch worth 40% of its cost forms on its tile (on free ground; on a shard tile it adds to the shards there). Anyone can mine it. A lost Shardborn army leaves a field behind it, for whoever holds the ground.
