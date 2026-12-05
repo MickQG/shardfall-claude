@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BUILDING_RIGS } from '../../src/render3d/buildings3d';
+import { kindStyle } from '../../src/render3d/factionStyle';
 import type { Built } from '../../src/render3d/kit';
 import type { RigDef, RigNode } from '../../src/render3d/rig';
 
@@ -97,7 +98,8 @@ const of = (kind: string): Measure => {
 
 describe('building fine detail', () => {
   it('R3D-34: the baseline covers every building', () => {
-    expect(Object.keys(BASE).sort()).toEqual(Object.keys(BUILDING_RIGS).sort());
+    // The Shardborn buildings (SHB-3, SHB-19) are grown crystal, measured by their own checks, not this metal and chitin baseline.
+    expect(Object.keys(BASE).sort()).toEqual(Object.keys(BUILDING_RIGS).filter((k) => kindStyle(k) !== 'crystal').sort());
   });
 
   it('R3D-34: no building is drawn with more than twice its earlier triangles or more than 6,000', () => {

@@ -168,6 +168,8 @@ export function paletteOf(faction: Faction): { inharmonic: number; ringing: numb
 const ACK_PITCH: Readonly<Record<string, number>> = {
   hum_hauler: 300, hum_rifleman: 880, hum_rocketeer: 760, hum_buggy: 1040, hum_tank: 420, hum_artillery: 340, hum_paladin: 200, hum_mender: 560, hum_sentinel: 250,
   ali_gorger: 180, ali_skitter: 1200, ali_spitter: 900, ali_stalker: 1400, ali_brute: 150, ali_lobber: 260, ali_skimmer: 340, ali_thresher: 220, ali_strider: 120,
+  // Shardborn placeholders (SHB-6): Aegis-style blips at pitches of their own until milestone 2 brings the crystal palette.
+  shb_tumbler: 310, shb_shardling: 900, shb_lancer: 780, shb_flicker: 1080, shb_geode: 430, shb_lens: 350, shb_choir: 580, shb_monolith: 265, shb_heartstone: 210,
 };
 export const ACK_KINDS: readonly string[] = Object.keys(ACK_PITCH);
 
@@ -319,6 +321,8 @@ export const MOVE_CLASSES: readonly MoveClass[] = ['vehicle', 'walker', 'infantr
 const MOVE_CLASS: Readonly<Record<string, MoveClass>> = {
   hum_hauler: 'vehicle', hum_buggy: 'vehicle', hum_tank: 'vehicle', hum_artillery: 'vehicle', hum_paladin: 'walker', hum_sentinel: 'walker', hum_rifleman: 'infantry', hum_rocketeer: 'infantry', hum_mender: 'vehicle',
   ali_gorger: 'walker', ali_brute: 'walker', ali_lobber: 'walker', ali_strider: 'walker', ali_thresher: 'walker', ali_skitter: 'swarm', ali_spitter: 'swarm', ali_stalker: 'swarm', ali_skimmer: 'skim',
+  // Shardborn placeholders (SHB-6) until milestone 2: rollers rumble, walkers thump, floaters and flyers hum, the Splinter steps.
+  shb_tumbler: 'vehicle', shb_geode: 'vehicle', shb_lens: 'walker', shb_monolith: 'walker', shb_heartstone: 'walker', shb_lancer: 'infantry', shb_shardling: 'skim', shb_flicker: 'skim', shb_choir: 'skim',
 };
 /** The movement sound class of a unit kind, or null for kinds that make none. */
 export const moveClass = (kind: string): MoveClass | null => MOVE_CLASS[kind] ?? null;
@@ -440,7 +444,12 @@ export const stepFight = (level: number, dtSec: number, n: number): number => Ma
 // ---------------------------------------------------------------------------------------------------------------
 // Which faction a sound belongs to (AUD-6)
 // ---------------------------------------------------------------------------------------------------------------
-export const factionOfKind = (kind: string): Faction => (kind.startsWith('ali_') ? 'alien' : 'human');
+/**
+ * The palette each kind prefix sounds in (SHB-6). The Shardborn (`shb_`) borrow the Aegis palette as a placeholder until
+ * milestone 2 gives them a crystal palette of their own.
+ */
+const SOUND_FACTION: Readonly<Record<string, Faction>> = { hum_: 'human', ali_: 'alien', shb_: 'human' };
+export const factionOfKind = (kind: string): Faction => SOUND_FACTION[kind.slice(0, 4)] ?? 'human';
 
 /** Remembers where recent shells were aimed, so an explosion (which carries no faction) sounds like the side that fired it. */
 export class ShotTagger {

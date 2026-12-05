@@ -2,6 +2,7 @@ import { unitDef } from '../data/defs';
 import type { Viewport } from '../render/camera';
 import type { RenderUnit } from '../render/interp';
 import type { Projector } from '../render/projector';
+import { heroRingRadius } from '../render/rings';
 import { FP } from '../sim';
 import { combatUnitIds } from './controls';
 
@@ -25,23 +26,38 @@ export const PICK_RADIUS = 18;
 /** How far from its centre a unit can be clicked, tiles: its drawn body with a margin, a squad's whole spread. */
 export function pickReach(kind: string): number {
   const d = unitDef(kind);
-  return Math.max(0.42, (d.radius / FP) * 1.5) + (d.squad ? 0.3 : 0);
+  return Math.max(0.42, (d.radius / FP) * 1.5, heroRingRadius(kind) ?? 0) + (d.squad ? 0.3 : 0);
 }
 
 /** How tall a unit's body is drawn, isometric pixels at zoom 1 (aircraft fly above the ground). */
 export const bodyLift = (kind: string): number => (unitDef(kind).air ? 52 : 18);
 
+/**
+ * The units a click or box can land on, projected to the screen. A unit the projector says is out of view is left out
+ * (CTL-23): in the 3D view one behind the camera would be mirrored onto the screen, and one just in front of it but far
+ * below the screen would get a pick reach bigger than the screen, so either would steal clicks meant for other things.
+ */
 export function toScreenUnits(units: readonly RenderUnit[], proj: Projector): ScreenUnit[] {
-  return units.map((u) => {
+  return units.filter((u) => !proj.inView || proj.inView(u.tx, u.ty)).map((u) => {
     // Aim at the unit body (slightly above its ground point).
     const s = proj.toScreen(u.tx, u.ty, 6);
     const g = proj.toScreen(u.tx, u.ty);
-    const h = proj.toScreen(u.tx, u.ty, bodyLift(u.kind));
+    // The top of the body: where the view draws it (the 3D view's aircraft fly at their own heights), else the default.
+    const h = proj.toScreen(u.tx, u.ty, proj.bodyLift?.(u.kind) ?? bodyLift(u.kind));
     // The reach in tiles as it appears on screen now, averaged over both ground axes.
     const R = pickReach(u.kind);
     const a = proj.toScreen(u.tx + R, u.ty);
     const b = proj.toScreen(u.tx, u.ty + R);
-    const r = Math.max(PICK_RADIUS, (Math.hypot(a.x - g.x, a.y - g.y) + Math.hypot(b.x - g.x, b.y - g.y)) / 2);
+    let r = Math.max(PICK_RADIUS, (Math.hypot(a.x - g.x, a.y - g.y) + Math.hypot(b.x - g.x, b.y - g.y)) / 2);
+    // A hero is picked anywhere on or inside its ring (HERO-10): at least the ring's farthest point on screen, which in an
+    // oblique view is further than along either ground axis, and a little more for the body point the reach is taken from.
+    const hr = heroRingRadius(u.kind);
+    if (hr !== null) {
+      for (let i = 0; i < 8; i++) {
+        const p = proj.toScreen(u.tx + hr * Math.cos((i * Math.PI) / 4), u.ty + hr * Math.sin((i * Math.PI) / 4));
+        r = Math.max(r, Math.hypot(p.x - g.x, p.y - g.y) + 8);
+      }
+    }
     return { id: u.id, owner: u.owner, kind: u.kind, sx: s.x, sy: s.y, r, hx: h.x, hy: h.y };
   });
 }

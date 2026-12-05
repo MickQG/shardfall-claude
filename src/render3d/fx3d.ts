@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { valueNoise } from '../render/terrainNext';
 import { MISSILE_ARC } from './motion';
 import { BUDGET, GpuParticleLayer, type HideUniforms } from './gpuParticles';
-import type { WeaponLook } from './rig';
+import type { RigStyle, WeaponLook } from './rig';
 
 /**
  * Combat and ambient effects for the 3D view (R3D-6, R3D-9, R3D-12): pooled particles (glowing and smoky), tracer and
@@ -36,6 +36,17 @@ interface Look {
   rail?: number;
   /** The Thresher's rail (WLK-10): a bone spike flung along the streak. */
   spike?: boolean;
+  /** Shardborn weapons (spec 035): they strike in a spray of glowing crystal splinters of their own colour, no fire or smoke. */
+  crystal?: boolean;
+  /**
+   * A continuous beam (the Lens Array's laser, spec 035): each new shot from the same muzzle while its beam is still
+   * held renews that beam (new end, held longer) instead of starting another, so the beam stays on without pulsing.
+   */
+  hold?: boolean;
+  /** A flying crystal (spec 035): the shot is drawn as a faceted, glowing shard this long, tiles, tumbling along its path. */
+  shard?: number;
+  /** A held beam that starts this far ahead of its muzzle, tiles, along the muzzle's aim: the Focus junction (SHB-14). */
+  ahead?: number;
 }
 
 /** Vrax bioluminescence: body glow and the deep green it fades to. */
@@ -44,11 +55,42 @@ export const SHOT_BLAST_DIM = 0.6;
 const BIO = 0xa8ff3c;
 const BIO_DEEP = 0x3f8a10;
 
-/** Superweapon palettes (R3D-16): the Aegis orbital lance burns blue-white, the Vrax rift green and violet. */
+/**
+ * Superweapon palettes (R3D-16): the Aegis orbital lance burns blue-white, the Vrax rift green and violet, the Shardborn
+ * Starfall Engine teal and pink crystal (SHB-19).
+ */
 const SW = {
   aegis: { core: 0xeef8ff, glow: 0x7fd0ff, deep: 0x2a5aff, fire: 0xffa040 },
   vrax: { core: 0xf0ffc0, glow: BIO, deep: 0x8a3cff, fire: 0x9dff3c },
+  shardborn: { core: 0xf0fdff, glow: 0x5ff2e0, deep: 0xb98cff, fire: 0xff5fd0 },
 } as const;
+/** A faction style's superweapon palette (SHB-19). */
+const swOf = (style: RigStyle): (typeof SW)[keyof typeof SW] => (style === 'crystal' ? SW.shardborn : style === 'organic' ? SW.vrax : SW.aegis);
+
+/**
+ * The colours a Shardborn body shatters into (SHB-19): pale crystal, teal and violet light, and the white core; the
+ * team colour is added by the caller, so ownership still reads in the fragments.
+ */
+export const SHATTER_COLORS = [0xd6eef6, 0x5ff2e0, 0xb98cff, 0xf0fdff] as const;
+/** Ms after a crystal superweapon strike that its later crystal bursts go off (SHB-19). */
+const CASCADE_BURSTS = [60, 140, 230, 330, 440, 560] as const;
+/**
+ * The Starfall's falling crystal (SHB-19; owner, 2026-12-05: a dark crystal meteor coming in from the side, with no
+ * column of light): how long it falls before the strike lands, ms (the last part of the launch's delay), and where it
+ * starts: `CASCADE_SLANT` tiles off to one side of the target across the screen and `CASCADE_DROP` tiles up, a long,
+ * shallow diagonal.
+ */
+export const CASCADE_FALL_MS = 2000;
+export const CASCADE_DROP = 7;
+export const CASCADE_SLANT = 18;
+/** Across the screen: the camera looks along the isometric heading (from +X +Z), so this ground axis runs left to right. */
+const CASCADE_SIDE = new THREE.Vector3(1, 0, -1).normalize();
+/** The meteor's dark crystal: deep violet and dark teal, not bright white. */
+export const METEOR_DARK = [0x2c1d63, 0x0f4f58, 0x3d2a85] as const;
+/** Below this height over the target the falling crystal sheds glowing motes; higher up (near the camera) its trail is drawn only as streaks, which keep their size. */
+const CASCADE_MOTES_BELOW = 8;
+/** The Starfall's shockwave rings: when each starts after impact, ms, and its size in blast radii. */
+const CASCADE_RINGS: readonly (readonly [number, number])[] = [[0, 1.8], [80, 2.8], [200, 3.9], [380, 5.2]];
 
 /** Shots fired by top-rank (elite) units glow in this colour instead of their weapon's own (BAL-7). */
 export const ELITE_SHOT = 0xd36bff;
@@ -72,6 +114,28 @@ export const WALKER_BURST_MS = 650;
 /** Welding sparks a second at a repair's contact point (half on lower quality), and how fast they fall, tiles per second squared (R3D-38). */
 export const WELD_SPARKS_PER_S = 120;
 export const WELD_G = 7;
+
+/**
+ * How long a Shardborn prism beam is held on the target, and how long a Lens Array's continuous laser lasts after its
+ * latest damage tick, ms (spec 035): longer than the 500 ms between ticks, so the beam stays on from tick to tick.
+ */
+export const PRISM_BEAM_MS = 280;
+export const LENS_BEAM_MS = 700;
+/**
+ * The Focus junction (SHB-14, SHB-19): how far in front of the lead lens's face, toward its target, the feeding lenses'
+ * beams meet and the joined beam starts, tiles; so no beam passes through the lead lens itself.
+ */
+export const FOCUS_AHEAD = 0.42;
+const AXIS_X = new THREE.Vector3();
+/** Where the Focus beams meet in front of the lead lens whose muzzle is `muzzle` (its world matrix current), into `out` (SHB-19). */
+export function focusJunction(muzzle: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+  muzzle.getWorldPosition(out);
+  return out.addScaledVector(AXIS_X.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize(), FOCUS_AHEAD);
+}
+
+/** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
+export const PRISM_PINK = 0xff5fd0;
+const PRISM_HOT = 0xffc2f0;
 
 export const LOOKS: Record<WeaponLook, Look> = {
   rifle: { color: 0xffe2a0, intensity: 1.3, speed: 38, len: 0.26, width: 0.0065, arc: 0, flash: 0.09, flashColor: 0xffd27a, smokeTrail: false, hit: 'spark', shake: 0 },
@@ -102,6 +166,24 @@ export const LOOKS: Record<WeaponLook, Look> = {
   // it hits; the Sentinel's blue-white and electric, the Thresher's green ichor with a bone spike flung along it.
   rail: { color: RAIL_BLUE, intensity: 2.6, speed: 0, len: 0, width: 0.032, arc: 0, flash: 0.32, flashColor: RAIL_WHITE, smokeTrail: false, hit: 'rail', shake: 0.03, rail: RAIL_FADE_MS },
   railSpike: { color: 0x9dff3c, intensity: 2.6, speed: 0, len: 0.3, width: 0.036, arc: 0, flash: 0.3, flashColor: 0xc8ff70, smokeTrail: false, hit: 'rail', shake: 0.03, bio: true, rail: RAIL_FADE_MS, spike: true },
+  // Shardborn weapons (spec 035). Prism: every Shardborn beam (units and the Refractor), a pink crystal beam held a moment
+  // on the target, striking in a spray of pink splinters.
+  prism: { color: PRISM_PINK, intensity: 2.4, speed: 0, len: 0, width: 0.03, arc: 0, flash: 0.2, flashColor: PRISM_HOT, smokeTrail: false, hit: 'spark', shake: 0, beam: PRISM_BEAM_MS, crystal: true },
+  // The Lens Array's laser: a thick white-teal beam held longer, with a hard flash at the lens and where it burns.
+  // Held for as long as it fires (a continuous laser): each damage tick renews it.
+  // Kept well below the cap (owner, 2026-12-05: the laser was too bright), its white core dimmed too (HELD_CORE).
+  lensBeam: { color: 0x5fd8cc, intensity: 1.15, speed: 0, len: 0, width: 0.055, arc: 0, flash: 0.28, flashColor: 0xc8f4ee, smokeTrail: false, hit: 'spark', shake: 0.03, beam: LENS_BEAM_MS, crystal: true, hold: true },
+  // Focus (spec 035): the lead lens's joined beam, about twice as thick as one lens's and brighter, still well under the cap (R3D-12).
+  focusBeam: { color: 0x86ece0, intensity: 1.55, speed: 0, len: 0, width: 0.12, arc: 0, flash: 0.4, flashColor: 0xe0fffa, smokeTrail: false, hit: 'spark', shake: 0.04, beam: LENS_BEAM_MS, crystal: true, hold: true, ahead: FOCUS_AHEAD },
+  // The Splinter's shards: real crystal shards flung on a shallow arc, each landing on its own in a spray of splinters.
+  // Each shard strikes on its own in a few crystal chips, with no area burst.
+  shards: { color: 0xc8fff2, intensity: 2.2, speed: 0, len: 0.16, width: 0.022, arc: 0.07, flash: 0.14, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.22 },
+  // The Shardling's volleys (spec 035): three small, dull crystal chips, smaller and duller than the Splinter's shards,
+  // with almost no glow: a faint wake and a few grey-teal chips where each strikes.
+  shardlets: { color: 0x8fb3ae, intensity: 0.8, speed: 0, len: 0.08, width: 0.012, arc: 0.04, flash: 0.06, flashColor: 0xa8d0ca, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.12 },
+  // The Heartstone's crystal blasts: great glowing violet crystals hurled on an arc, each bursting where it lands in a
+  // flash, a shock ring and a spray of crystal fragments over the splash area.
+  crystalBlast: { color: 0xd6b4ff, intensity: 2.4, speed: 0, len: 0.45, width: 0.06, arc: 0.16, flash: 0.5, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0.05, crystal: true, shard: 0.85 },
 };
 
 /** How long a weapon look gathers a charge before its shot is drawn, ms: only the rail does (WLK-10). */
@@ -117,6 +199,23 @@ export function shotDuration(look: WeaponLook, distance: number, flightMs: numbe
   if (L.rail) return L.rail;
   return L.speed > 0 ? Math.max(30, (distance / L.speed) * 1000) : Math.max(80, flightMs);
 }
+
+/**
+ * The shards locked round a falling Starfall meteor: offset from its middle (tiles, before its size), length, and colour
+ * (0 dark teal, 1 deep violet, 2 a teal glow showing through a crack).
+ */
+const METEOR_SHARDS: readonly (readonly [number, number, number, number, 0 | 1 | 2])[] = [
+  [0.3, 0.9, 0.2, 2.0, 0],
+  [-0.4, -0.75, 0.6, 1.8, 1],
+  [0.5, 0.1, -0.9, 1.9, 0],
+  [-0.7, 0.4, -0.4, 1.5, 1],
+  [0.8, -0.6, 0.5, 1.4, 0],
+  [-0.2, 0.2, 0.95, 1.3, 1],
+  [0.6, 0.55, -0.35, 1.1, 2],
+  [-0.5, -0.3, -0.7, 1.0, 2],
+];
+const METEOR_V = new THREE.Vector3();
+const METEOR_T = new THREE.Vector3();
 
 /** Seeded generator for effect scatter (render only). */
 export class Rng {
@@ -242,6 +341,114 @@ class Streaks {
   }
 }
 
+/**
+ * A plain crystal shard, unit-long along +X: an elongated hexagonal bipyramid pointed alike at both ends (points at
+ * -0.5 and +0.5), its girdle a little irregular (radius about 1, a touch off-centre), so it reads as a broken crystal and
+ * never as an arrow. Flat-faceted: each face carries its own fixed brightness in its vertex colours, so the shard reads
+ * cut and glowing without lights.
+ */
+function shardGeometry(): THREE.BufferGeometry {
+  const ring: THREE.Vector3[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const k = [1, 0.82, 1.08, 0.9, 1.04, 0.86][i]!;
+    ring.push(new THREE.Vector3([0.04, -0.03, 0.02, -0.05, 0.03, -0.01][i]!, Math.cos(a) * k, Math.sin(a) * k));
+  }
+  const tips = [new THREE.Vector3(0.5, 0.05, 0), new THREE.Vector3(-0.5, -0.04, 0.03)];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const light = new THREE.Vector3(0.35, 0.8, 0.45).normalize();
+  const n = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  for (const [t, tip] of tips.entries()) {
+    for (let i = 0; i < 6; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % 6]!;
+      const tri = t === 0 ? [tip, a, b] : [tip, b, a];
+      n.crossVectors(e1.subVectors(tri[1]!, tri[0]!), e2.subVectors(tri[2]!, tri[0]!)).normalize();
+      const k = 0.5 + 0.5 * Math.abs(n.dot(light));
+      for (const v of tri) {
+        pos.push(v.x, v.y, v.z);
+        col.push(k, k, k);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Flying crystals (spec 035): Shardborn shard shots and the fragments their bursts throw, drawn bright and unlit. */
+class CrystalShards {
+  readonly mesh: THREE.InstancedMesh;
+  private n = 0;
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private r = new THREE.Quaternion();
+  private s = new THREE.Vector3();
+  private c = new THREE.Color();
+  private static X = new THREE.Vector3(1, 0, 0);
+
+  constructor(private readonly cap: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
+    this.mesh = new THREE.InstancedMesh(shardGeometry(), mat, cap);
+    this.mesh.setColorAt(0, this.c.setRGB(1, 1, 1));
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.renderOrder = 6;
+  }
+
+  begin(): void {
+    this.n = 0;
+  }
+
+  /** A crystal at `at` pointing along unit `dir`, `len` long and `thick` across, turned `roll` about its length. */
+  add(at: Vec, dir: Vec, len: number, thick: number, roll: number, color: number, intensity: number): void {
+    if (this.n >= this.cap) return;
+    this.q.setFromUnitVectors(CrystalShards.X, dir);
+    this.r.setFromAxisAngle(CrystalShards.X, roll);
+    this.m.compose(at, this.q.multiply(this.r), this.s.set(len, thick, thick));
+    this.mesh.setMatrixAt(this.n, this.m);
+    this.mesh.setColorAt(this.n, this.c.setHex(color).multiplyScalar(intensity));
+    this.n++;
+  }
+
+  end(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** Crystal fragments thrown by a Shardborn hit, falling under gravity and shrinking away. */
+interface Fragment {
+  at: Vec;
+  vel: Vec;
+  born: number;
+  life: number;
+  size: number;
+  color: number;
+  spin: number;
+}
+const FRAGMENT_G = 9;
+/** The most crystal fragments in flight at once (SHB-19): room for a Starfall strike's chunks and bursts together. */
+const FRAGMENT_CAP = 150;
+/** How brightly a flying crystal glows: enough to bloom at its brightest facets while its body keeps its colour. */
+const CRYSTAL_SHOT_GLOW = 1.35;
+/** How bright a held beam's white core is against its colour: lower for the Lens Array's laser (spec 035), which reads as one soft beam. */
+const HELD_CORE = 0.45;
+/** How strongly a look's glow shows, 0..1, by its intensity: dull shots (the Shardling's chips) glow faintly. */
+const glowOf = (L: Look): number => Math.min(1, L.intensity / 2);
+
+/** Whether `o` still hangs under a scene. */
+function inScene(o: THREE.Object3D): boolean {
+  let p: THREE.Object3D | null = o;
+  while (p.parent) p = p.parent;
+  return (p as THREE.Scene).isScene === true;
+}
+
 interface Shot {
   look: Look;
   from: Vec;
@@ -257,6 +464,8 @@ interface Shot {
   color: number;
   /** A held beam (SKM-4): drawn whole, its hit flashed when it starts rather than when it ends. */
   beam?: boolean;
+  /** The muzzle a held beam leaves from: the beam's start follows it while held, so it never comes away from the gun. */
+  source?: THREE.Object3D;
   /** A rail streak (WLK-10): drawn whole at once and fading, its hit flashed when it starts. */
   rail?: boolean;
 }
@@ -290,6 +499,8 @@ export class CombatFx {
   /** The clock of the latest update, for the busy signal and counts. */
   private clock = 0;
   private streaks = new Streaks(512);
+  private crystals = new CrystalShards(220);
+  private fragments: Fragment[] = [];
   private shots: Shot[] = [];
   private lights: { light: THREE.PointLight; until: number; power: number; born: number }[] = [];
   private rings: Flash[] = [];
@@ -298,8 +509,11 @@ export class CombatFx {
   puddles: Flash[] = [];
   /** Long-lived columns of light (superweapon beams). */
   private beams: { tail: Vec; head: Vec; born: number; life: number; width: number; color: number; intensity: number }[] = [];
+  /** Falling Starfall meteors (SHB-19): each comes in from the side, from `from` to `to` between `start` and `end`. */
+  meteors: { from: Vec; to: Vec; start: number; end: number; size: number; lastMote: number }[] = [];
   /** Superweapon targets, marked from launch until the strike lands (R3D-16). */
-  warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number }[] = [];
+  /** Marked superweapon targets (R3D-16); `sky`: with a targeting beam from the sky (not the Starfall's, SHB-19). */
+  warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number; sky: boolean }[] = [];
   /** Effects scheduled for later. */
   private later: { at: number; fn: (now: number) => void }[] = [];
   /** When each welder (by key) last threw sparks, so the spray keeps its rate whatever the frame rate (R3D-38). */
@@ -323,7 +537,7 @@ export class CombatFx {
   constructor() {
     this.glow = new GpuParticleLayer(BUDGET.high.glow, true);
     this.smoke = new GpuParticleLayer(BUDGET.high.smoke, false);
-    this.root.add(this.smoke.points, this.glow.points, this.streaks.mesh);
+    this.root.add(this.smoke.points, this.glow.points, this.streaks.mesh, this.crystals.mesh);
     for (let i = 0; i < LIGHT_POOL; i++) {
       const light = new THREE.PointLight(0xffa050, 0, 7, 1.6);
       this.root.add(light);
@@ -364,6 +578,7 @@ export class CombatFx {
     this.glow.warm(on);
     this.smoke.warm(on);
     this.streaks.mesh.count = on ? 1 : 0;
+    this.crystals.mesh.count = on ? 1 : 0;
   }
 
   /** Pixels per world unit at distance 1, for particle sizing. */
@@ -380,6 +595,16 @@ export class CombatFx {
   /** Live particle total. */
   get particleCount(): number {
     return this.smoke.live(this.clock) + this.glow.live(this.clock);
+  }
+
+  /** Columns of light standing now (superweapon launch and strike beams, R3D-16); the Starfall draws none (SHB-19). */
+  get beamCount(): number {
+    return this.beams.length;
+  }
+
+  /** Crystal fragments in flight (Shardborn hits and shatters, SHB-19), and their colours. */
+  get fragmentColors(): number[] {
+    return this.fragments.map((f) => f.color);
   }
 
   /** Make the particle layers follow the map's fog texture, so they hide over unexplored tiles (R3D-17, R3D-26). */
@@ -456,6 +681,19 @@ export class CombatFx {
   }
 
   /**
+   * A shard charging to fire (the Monolith's, spec 035), `k` 0..1 of the way to its shot: a glow in the look's colour
+   * gathers along the shard behind its point at `at` (pointing along `dir`) and swells at the point, brighter as it nears
+   * the shot. Drawing only.
+   */
+  shardCharge(look: WeaponLook, at: Vec, dir: Vec, length: number, k: number, now: number): void {
+    const L = LOOKS[look];
+    const c = Math.max(0, Math.min(1, k));
+    for (const f of [0.25, 0.55, 0.85]) this.glow.emit({ x: at.x - dir.x * length * f, y: at.y - dir.y * length * f, z: at.z - dir.z * length * f, life: 60, size0: 0.08 + 0.14 * c, size1: 0.06, color0: L.flashColor, color1: L.color, alpha: 0.35 + 0.9 * c }, now);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 60, size0: 0.05 + 0.22 * c, size1: 0.06 + 0.12 * c, color0: 0xffffff, color1: L.color, alpha: 0.5 + 1.0 * c }, now);
+    if (c > 0.6) this.light(at.x, at.y, at.z, L.color, 3 * c, 60, now);
+  }
+
+  /**
    * Extra blast for the Paladin's cannons (HERO-1): jets of fire to both sides from the muzzle brake, a ring of
    * pressure thrown out from the muzzle, and a thick cloud of gun smoke that rolls forward and lingers.
    */
@@ -523,8 +761,11 @@ export class CombatFx {
     if (L.shake > 0) this.shake = Math.max(this.shake, L.shake);
   }
 
-  /** A shot from `from` to `to`: straight tracers fly at their look's speed; others take `flightMs` (from the sim). */
-  shot(look: WeaponLook, from: Vec, to: Vec, flightMs: number, now: number, elite = false): void {
+  /**
+   * A shot from `from` to `to`: straight tracers fly at their look's speed; others take `flightMs` (from the sim). A held
+   * beam given its `source` muzzle keeps its start on that muzzle as the shooter turns and moves while it is held.
+   */
+  shot(look: WeaponLook, from: Vec, to: Vec, flightMs: number, now: number, elite = false, source?: THREE.Object3D, holdMs?: number): void {
     const L = LOOKS[look];
     if (look === 'claw') {
       this.impact(L, to, now, 0);
@@ -537,14 +778,42 @@ export class CombatFx {
       return;
     }
     if (L.beam) {
+      // A continuous beam still held from this muzzle is renewed, not restarted: it now ends at `to` and stays on.
+      // `holdMs`: how long the simulation says this beam holds from now (SHB-13), when it says so.
+      const hold = holdMs !== undefined && L.hold ? Math.max(holdMs, PRISM_BEAM_MS) : L.beam;
+      const held = L.hold && source ? this.heldBeam(source, L) : undefined;
+      if (held) {
+        held.to.copy(to);
+        held.dur = now - held.born + hold;
+        return;
+      }
       // The lance burns at once (SKM-4): the hit flashes as the beam lands, and the beam is held for a moment.
       this.impact(L, to, now, 0);
-      this.glow.emit({ x: to.x, y: to.y, z: to.z, life: 140, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: L.flashColor, alpha: 1.4 }, now);
-      this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: L.beam, straight: true, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color, beam: true });
+      this.glow.emit({ x: to.x, y: to.y, z: to.z, life: 140, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: L.flashColor, alpha: 1.4 * glowOf(L) }, now);
+      this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: hold, straight: true, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color, beam: true, source });
       return;
     }
     const straight = L.speed > 0;
     this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: shotDuration(look, from.distanceTo(to), flightMs), straight, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color });
+  }
+
+  /** The continuous beam of look `L` that `source` is holding, if any. */
+  private heldBeam(source: THREE.Object3D, L: Look): Shot | undefined {
+    return this.shots.find((s) => s.beam && s.source === source && s.look === L && this.clock - s.born < s.dur);
+  }
+
+  /**
+   * End the continuous beam of `look` that `source` is holding, if any (SHB-14): a lens whose beam joins a Focus drops its
+   * own laser as the thicker joined beam takes over.
+   */
+  release(source: THREE.Object3D | undefined, look: WeaponLook): void {
+    const held = source && LOOKS[look].hold ? this.heldBeam(source, LOOKS[look]) : undefined;
+    if (held) held.dur = Math.max(0, this.clock - held.born);
+  }
+
+  /** Whether `source` is holding a continuous beam of `look` (spec 035), so its muzzle flash is not repeated each tick. */
+  holding(source: THREE.Object3D | undefined, look: WeaponLook): boolean {
+    return !!source && !!LOOKS[look].hold && this.heldBeam(source, LOOKS[look]) !== undefined;
   }
 
   /** The simulation's splash explosion at `at`: drawn by a projectile landing there, else on its own. */
@@ -559,6 +828,12 @@ export class CombatFx {
     const landed = this.landed.find((l) => now - l.at < 250 && l.to.distanceTo(at) < 0.9);
     if (landed) this.impact(landed.look, at, now, Math.max(0.5, r));
     else this.explosion(at, 0.4 + r * 0.4, now, 0xffa040);
+  }
+
+  /** Have the projectile just fired at `to` burst over radius `r` where it lands (the preview's stand-in for the simulation's splash). */
+  landSplash(to: Vec, r: number): void {
+    const s = this.shots[this.shots.length - 1];
+    if (s && !s.straight && !s.beam && !s.rail && s.to.distanceTo(to) < 1e-3) s.splash = Math.max(0.5, r);
   }
 
   /** Projectiles that landed without a splash in the last moments, so a late splash explosion can still match them. */
@@ -695,7 +970,7 @@ export class CombatFx {
     const tint = organic ? 0x80e020 : 0xffa040;
     const mid = at.clone().setY(at.y + size * 0.45);
     if (organic) this.splatter(mid, true, now);
-    else this.sparks(mid, false, now);
+    else this.sparks(mid, 'metal', now);
     this.after(now + WALKER_BURST_MS, (t) => {
       const p = at.clone().setY(at.y + 0.2);
       if (organic) this.acidBurst(p, 0.7, t);
@@ -748,6 +1023,10 @@ export class CombatFx {
 
   private impact(L: Look, at: Vec, now: number, splash: number): void {
     const r = this.rng;
+    if (L.crystal) {
+      this.crystalBurst(L, at, splash, now);
+      return;
+    }
     if (L.hit === 'rail') {
       // A rail strike (WLK-10): a hard flash and a sharp burst of fast sparks, blue-white, or green ichor for the Thresher.
       this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 110, size0: 0.42, size1: 0.14, color0: 0xffffff, color1: L.flashColor, alpha: 1.6 }, now);
@@ -816,6 +1095,51 @@ export class CombatFx {
       this.light(at.x, at.y + 0.15, at.z, BIO, 1.2, 120, now);
     }
     if (this.quality.rich) this.smoke.emit({ x: at.x, y: at.y, z: at.z, vy: 0.3, life: 450, size0: 0.06, size1: 0.22, color0: 0x8a7a5e, alpha: 0.35, drag: 2 }, now);
+  }
+
+  /**
+   * A Shardborn hit (spec 035): a flash and a spray of glowing crystal splinters in the weapon's own colours; with `splash`,
+   * a wide burst over the area with a ring of light and a ring of splinters thrown out to its edge.
+   */
+  private crystalBurst(L: Look, at: Vec, splash: number, now: number): void {
+    const r = this.rng;
+    const big = splash > 0;
+    const dim = glowOf(L);
+    this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, life: big ? 220 : 120, size0: big ? 0.5 + splash * 0.5 : 0.26 * dim, size1: big ? 0.9 + splash * 0.6 : 0.1, color0: dim < 1 ? L.flashColor : 0xffffff, color1: L.color, alpha: big ? 1.6 : 1.3 * dim }, now);
+    const n = (big ? 14 : dim < 1 ? 3 : 6) * (this.quality.rich ? 1 : 0.5);
+    for (let i = 0; i < n; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = big ? r.range(1.5, 2.5) * splash : r.range(0.8, 2.2);
+      this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.8, 2.6), vz: Math.sin(a) * sp, life: r.range(220, 460), size0: 0.045, size1: 0.015, color0: i % 2 ? L.color : L.flashColor, color1: L.color, alpha: 1.3 * dim, gravity: 7, drag: 1 }, now);
+    }
+    if (big) {
+      this.ring(at, 1.2 + splash * 1.4, 460, now, L.color);
+      this.shake = Math.max(this.shake, Math.max(0.04, L.shake));
+    }
+    if (L.shard) {
+      // Real crystal fragments: a few small chips where a shard strikes, a wide spray of them where a blast bursts.
+      const count = big ? (this.quality.rich ? 14 : 7) : 3;
+      for (let i = 0; i < count; i++) {
+        const a = r.range(0, Math.PI * 2);
+        const sp = big ? r.range(1.2, 2.6) * Math.max(1, splash) : r.range(0.6, 1.4);
+        this.fragments.push({
+          at: at.clone().setY(at.y + 0.05),
+          vel: new THREE.Vector3(Math.cos(a) * sp, r.range(1.5, big ? 4 : 2.4), Math.sin(a) * sp),
+          born: now,
+          life: r.range(big ? 500 : 260, big ? 850 : 420),
+          size: big ? L.shard * r.range(0.18, 0.34) : L.shard * r.range(0.25, 0.4),
+          color: i % 3 === 0 ? L.flashColor : L.color,
+          spin: r.range(-12, 12),
+        });
+      }
+      if (this.fragments.length > FRAGMENT_CAP) this.fragments.splice(0, this.fragments.length - FRAGMENT_CAP);
+    }
+    if (dim >= 1 || big) this.light(at.x, at.y + 0.2, at.z, L.color, big ? 6 + splash * 4 : 1.6, big ? 300 : 140, now);
+  }
+
+  /** A Shardborn shot's area burst at `at` (spec 035), drawn by the preview where the simulation would report the splash. */
+  burst(look: WeaponLook, at: Vec, radius: number, now: number): void {
+    this.impact(LOOKS[look], at, now, radius);
   }
 
   private flashes: { tail: Vec; head: Vec; born: number }[] = [];
@@ -901,8 +1225,16 @@ export class CombatFx {
     }
   }
 
-  /** A burst from a damaged building (R3D-18): electric sparks for Aegis, a spurt of glowing ichor for the Vrax. */
-  sparks(at: Vec, organic: boolean, now: number): void {
+  /**
+   * A burst from a damaged building (R3D-18): electric sparks for Aegis, a spurt of glowing ichor for the Vrax, glinting
+   * crystal splinters for the Shardborn (SHB-19).
+   */
+  sparks(at: Vec, style: RigStyle, now: number): void {
+    if (style === 'crystal') {
+      this.crystalBurst(LOOKS.shards, at, 0, now);
+      return;
+    }
+    const organic = style === 'organic';
     const r = this.rng;
     const n = this.quality.rich ? 7 : 3;
     for (let i = 0; i < n; i++) {
@@ -1002,22 +1334,79 @@ export class CombatFx {
    * up it and a ring of dust, then, until the strike lands, the target marked for everyone: a glowing disc, a targeting
    * beam from the sky that thickens, pulses of light and shockwave rings that quicken, and motes drawn in to its centre.
    */
-  superweaponLaunch(from: Vec | null, top: number, to: Vec, radius: number, delayMs: number, aegis: boolean, now: number): void {
-    const P = aegis ? SW.aegis : SW.vrax;
-    // A launch site out of the viewer's sight (SW-2) shows nothing there: only the target is marked.
-    if (from) this.launchFlare(from, top, P, now);
-    this.mark(to, radius, delayMs, P, now);
+  superweaponLaunch(from: Vec | null, top: number, to: Vec, radius: number, delayMs: number, style: RigStyle, now: number): void {
+    const P = swOf(style);
+    const crystal = style === 'crystal';
+    // A launch site out of the viewer's sight (SW-2) shows nothing there: only the target is marked. The Starfall
+    // Engine sends no beam up (SHB-19): its needle flares and throws off a burst of crystal.
+    if (from) this.launchFlare(from, top, P, now, !crystal);
+    if (from && crystal) this.shatter(from.clone().setY(from.y + top * 0.8), 1.2, P.fire, now);
+    this.mark(to, radius, delayMs, P, now, !crystal);
+    // A great dark crystal meteor comes in from the side over the last moments before the strike (SHB-19): from well off
+    // to the launch's side of the target across the screen, on a long, shallow diagonal down onto it.
+    if (crystal) {
+      const fall = Math.min(CASCADE_FALL_MS, delayMs);
+      const side = from && (from.x - to.x) * CASCADE_SIDE.x + (from.z - to.z) * CASCADE_SIDE.z < 0 ? -1 : 1;
+      const start = to.clone().addScaledVector(CASCADE_SIDE, side * CASCADE_SLANT).setY(to.y + CASCADE_DROP);
+      this.meteors.push({ from: start, to: to.clone(), start: now + delayMs - fall, end: now + delayMs, size: Math.max(0.75, Math.min(1.2, radius / 3)), lastMote: -1e9 });
+    }
   }
 
-  /** The flash and beam into the sky at a superweapon as it launches (R3D-16). */
-  private launchFlare(from: Vec, top: number, P: (typeof SW)[keyof typeof SW], now: number): void {
+  /**
+   * Draw the falling Starfall meteors (SHB-19): a great, dark faceted crystal mass, deep violet and dark teal with teal
+   * light in its cracks, tumbling in from the side with a long violet and teal trail, speeding up as it comes.
+   */
+  private drawMeteors(now: number): void {
+    const P = SW.shardborn;
+    const r = this.rng;
+    this.meteors = this.meteors.filter((m) => {
+      if (now >= m.end + 60) return false;
+      if (now < m.start) return true;
+      const k = Math.min(1, (now - m.start) / (m.end - m.start));
+      // It speeds up a little as it comes.
+      const e = k * (0.7 + 0.3 * k);
+      const at = this.v.lerpVectors(m.from, m.to, e);
+      const dir = this.w.subVectors(m.to, m.from).normalize();
+      const S = m.size;
+      // The mass: a great dark crystal with dark teal and violet shards locked round it, all tumbling slowly.
+      const roll = now / 300;
+      this.crystals.add(at, dir, 3.2 * S, 1.7 * S, roll, METEOR_DARK[0], 1);
+      METEOR_SHARDS.forEach(([ox, oy, oz, len, color], i) => {
+        const p = METEOR_V.set(ox, oy, oz).multiplyScalar(S).applyAxisAngle(dir, roll).add(at);
+        const glow = color === 2;
+        this.crystals.add(p, dir, len * S, len * (glow ? 0.2 : 0.4) * S, roll + i, glow ? P.glow : METEOR_DARK[color === 0 ? 1 : 2], glow ? 0.9 : 1);
+      });
+      // Its trail: a long, soft violet wake with a teal glow inside, streaming back the way it came; no white-hot core.
+      METEOR_T.copy(at).addScaledVector(dir, -11 * S);
+      this.streaks.add(METEOR_T, at, 1.1 * S, P.deep, 0.35);
+      METEOR_T.copy(at).addScaledVector(dir, -8 * S);
+      this.streaks.add(METEOR_T, at, 0.55 * S, P.glow, 0.45);
+      METEOR_T.copy(at).addScaledVector(dir, -4 * S);
+      this.streaks.add(METEOR_T, at, 0.18 * S, P.glow, 0.7);
+      if (now - m.lastMote > 30 && at.y - m.to.y < CASCADE_MOTES_BELOW) {
+        m.lastMote = now;
+        // A soft teal glow round its leading face, and motes and chips shed into its wake.
+        METEOR_T.copy(at).addScaledVector(dir, 1.2 * S);
+        this.glow.emit({ x: METEOR_T.x, y: METEOR_T.y, z: METEOR_T.z, life: 100, size0: 1.3 * S, size1: 1.0 * S, color0: P.glow, color1: P.deep, alpha: 0.35 }, now);
+        for (let i = 0; i < (this.quality.rich ? 5 : 2); i++) {
+          this.glow.emit({ x: at.x + r.range(-0.6, 0.6) * S, y: at.y + r.range(-0.6, 0.6) * S, z: at.z + r.range(-0.6, 0.6) * S, vx: -dir.x * 2 + r.range(-0.6, 0.6), vy: r.range(0, 0.6), vz: -dir.z * 2 + r.range(-0.6, 0.6), life: r.range(500, 900), size0: 0.26 * S, size1: 0.04, color0: i % 2 ? P.glow : P.deep, color1: P.deep, alpha: 0.7, drag: 1.5 }, now);
+        }
+        this.light(at.x, at.y, at.z, P.glow, 3 + 8 * k, 120, now, 5 + 5 * k);
+      }
+      this.shake = Math.max(this.shake, 0.05 * k);
+      return true;
+    });
+  }
+
+  /** The flash at a superweapon as it launches, and (`sky`) a beam of light into the sky with motes streaming up it (R3D-16). */
+  private launchFlare(from: Vec, top: number, P: (typeof SW)[keyof typeof SW], now: number, sky = true): void {
     const r = this.rng;
     const base = from.clone().setY(from.y + top);
     this.glow.emit({ x: base.x, y: base.y, z: base.z, life: 280, size0: 1.2, size1: 2.6, color0: 0xffffff, color1: P.glow, alpha: 2 }, now);
-    const sky = base.clone().setY(base.y + 40);
-    this.beam(base, sky, 0.24, P.glow, 3, 1100, now);
-    this.beam(base, sky, 0.08, P.core, 7, 800, now);
-    for (let i = 0; i < (this.quality.rich ? 20 : 8); i++) {
+    const up = base.clone().setY(base.y + 40);
+    if (sky) this.beam(base, up, 0.24, P.glow, 3, 1100, now);
+    if (sky) this.beam(base, up, 0.08, P.core, 7, 800, now);
+    for (let i = 0; i < (sky ? (this.quality.rich ? 20 : 8) : 0); i++) {
       this.glow.emit({ x: base.x + r.range(-0.25, 0.25), y: base.y, z: base.z + r.range(-0.25, 0.25), vx: r.range(-0.3, 0.3), vy: r.range(4, 9), vz: r.range(-0.3, 0.3), life: r.range(700, 1100), size0: 0.09, size1: 0.02, color0: P.core, color1: P.glow, alpha: 1.4, drag: 0.4, delay: r.range(0, 300) }, now);
     }
     if (this.quality.rich) {
@@ -1030,9 +1419,9 @@ export class CombatFx {
     this.shake = Math.max(this.shake, 0.1);
   }
 
-  /** A superweapon's target, marked until the strike lands (R3D-16). */
-  private mark(to: Vec, radius: number, delayMs: number, P: (typeof SW)[keyof typeof SW], now: number): void {
-    this.warnings.push({ at: to.clone(), r: radius, start: now, end: now + delayMs, glow: P.glow, core: P.core, lastRing: -1e9, lastMote: -1e9, lastLight: -1e9 });
+  /** A superweapon's target, marked until the strike lands (R3D-16); `sky`, with a targeting beam from the sky. */
+  private mark(to: Vec, radius: number, delayMs: number, P: (typeof SW)[keyof typeof SW], now: number, sky = true): void {
+    this.warnings.push({ at: to.clone(), r: radius, start: now, end: now + delayMs, glow: P.glow, core: P.core, lastRing: -1e9, lastMote: -1e9, lastLight: -1e9, sky });
     this.puddle(to, radius * 0.75, now, P.glow, delayMs + 300, true);
   }
 
@@ -1041,8 +1430,13 @@ export class CombatFx {
    * across the whole blast, a rising mushroom of smoke, a storm of embers, a wide scorch, fires that keep burning and a
    * long camera shake; the Vrax rift adds an acid eruption and pools.
    */
-  superweaponStrike(at: Vec, radius: number, aegis: boolean, now: number): void {
-    const P = aegis ? SW.aegis : SW.vrax;
+  superweaponStrike(at: Vec, radius: number, style: RigStyle, now: number): void {
+    if (style === 'crystal') {
+      this.cascadeStrike(at, radius, now);
+      return;
+    }
+    const aegis = style === 'metal';
+    const P = swOf(style);
     const r = this.rng;
     const rich = this.quality.rich;
     const R = Math.max(1.5, radius);
@@ -1094,6 +1488,138 @@ export class CombatFx {
     this.shake = Math.max(this.shake, 0.45);
   }
 
+  /**
+   * The Starfall Engine's strike (SHB-19): the dark crystal meteor lands from the side, in crystal, not fire. A heavy
+   * white and teal impact flash, four shockwave rings rolling out wide, a wall of light along the ground, crystal bursts
+   * across the whole blast, great chunks of dark and glowing crystal thrown high and on along the way it came, to tumble
+   * down round the crater, and a glow that lingers for seconds, motes rising from it, where the shard patch forms. No
+   * column of light, no smoke and no fires.
+   */
+  private cascadeStrike(at: Vec, radius: number, now: number): void {
+    const P = SW.shardborn;
+    const r = this.rng;
+    const rich = this.quality.rich;
+    const R = Math.max(1.5, radius);
+    // The meteor has landed: it is gone into the blast, and its pieces fly on the way it came.
+    const landed = this.meteors.find((m) => m.to.distanceTo(at) <= 2);
+    const on = landed ? new THREE.Vector3().subVectors(landed.to, landed.from).setY(0).normalize() : new THREE.Vector3();
+    this.meteors = this.meteors.filter((m) => m !== landed && m.to.distanceTo(at) > 2);
+    // A heavy impact flash: a white core, a teal blast round it and a violet glow that lingers over the crater.
+    this.glow.emit({ x: at.x, y: at.y + 0.6, z: at.z, life: 320, size0: R * 2.2, size1: R * 4, color0: 0xffffff, color1: P.core, alpha: 2 }, now);
+    this.glow.emit({ x: at.x, y: at.y + 0.4, z: at.z, life: 650, size0: R * 1.3, size1: R * 3, color0: P.core, color1: P.glow, alpha: 1.3 }, now);
+    this.glow.emit({ x: at.x, y: at.y + 0.3, z: at.z, life: 4200, size0: R * 1.6, size1: R * 2.4, color0: P.glow, color1: P.deep, alpha: 0.45 }, now);
+    this.light(at.x, at.y + 1.5, at.z, P.glow, 110, 3500, now, 12 + R * 3);
+    // The crater glows long after, cooling from teal to violet.
+    this.puddle(at, R * 0.9, now, P.glow, 9000);
+    this.after(now + 400, (t) => this.puddle(at, R * 0.5, t, P.deep, 8000));
+    // Shockwaves: a white ring, then teal, violet and pink ones rolling out wider and wider.
+    CASCADE_RINGS.forEach(([d, size], i) => this.after(now + d, (t) => this.ring(at, R * size, 650 + i * 220, t, i === 0 ? 0xffffff : i === 1 ? P.glow : i === 2 ? P.deep : P.fire)));
+    // A wall of light thrown out low along the ground with the first shockwave.
+    for (let i = 0; i < (rich ? 28 : 12); i++) {
+      const a = (i / (rich ? 28 : 12)) * Math.PI * 2 + r.range(-0.1, 0.1);
+      const sp = r.range(5, 8);
+      this.glow.emit({ x: at.x, y: at.y + 0.15, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.1, 0.5), vz: Math.sin(a) * sp, life: r.range(380, 560), size0: 0.5, size1: 0.9, color0: P.core, color1: P.glow, alpha: 0.9, drag: 3 }, now);
+    }
+    this.shatter(at, 2.6, P.fire, now);
+    CASCADE_BURSTS.forEach((d, i) => {
+      const a = (i / CASCADE_BURSTS.length) * Math.PI * 2 + r.range(-0.3, 0.3);
+      const dd = R * r.range(0.35, 0.8);
+      const p = new THREE.Vector3(at.x + Math.cos(a) * dd, at.y, at.z + Math.sin(a) * dd);
+      this.after(now + d, (t) => this.shatter(p, 0.9, i % 2 ? P.fire : P.deep, t));
+    });
+    // Great chunks of the meteor thrown high and wide, most of them on along the way it came, tumbling down round the crater.
+    for (let i = 0; i < (rich ? 40 : 18); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(2.5, 7);
+      const push = r.range(2, 6);
+      this.fragments.push({
+        at: at.clone().setY(at.y + 0.3),
+        vel: new THREE.Vector3(Math.cos(a) * sp + on.x * push, r.range(4, 10), Math.sin(a) * sp + on.z * push),
+        born: now,
+        life: r.range(1400, 2300),
+        size: r.range(0.3, i % 3 === 0 ? 0.95 : 0.6),
+        color: [METEOR_DARK[0], P.glow, METEOR_DARK[1], 0xd6eef6, METEOR_DARK[2], P.deep][i % 6]!,
+        spin: r.range(-8, 8),
+      });
+    }
+    if (this.fragments.length > FRAGMENT_CAP) this.fragments.splice(0, this.fragments.length - FRAGMENT_CAP);
+    for (let i = 0; i < (rich ? 48 : 18); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(2, 7);
+      this.glow.emit({ x: at.x, y: at.y + 0.3, z: at.z, vx: Math.cos(a) * sp, vy: r.range(3, 9), vz: Math.sin(a) * sp, life: r.range(900, 1800), size0: 0.09, size1: 0.02, color0: P.core, color1: i % 2 ? P.glow : P.fire, alpha: 1.4, gravity: 7 }, now);
+    }
+    // Light keeps glinting off the new crystal for a few seconds, and motes drift up from the crater.
+    for (let i = 0; i < (rich ? 20 : 8); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const d = R * r.range(0.1, 0.8);
+      const p = new THREE.Vector3(at.x + Math.cos(a) * d, at.y + 0.1, at.z + Math.sin(a) * d);
+      this.after(now + 300 + i * (rich ? 220 : 600), (t) => this.glint(p, t));
+    }
+    for (let i = 0; i < (rich ? 30 : 10); i++) {
+      this.glow.emit({ x: at.x + r.range(-R, R) * 0.6, y: at.y + 0.1, z: at.z + r.range(-R, R) * 0.6, vy: r.range(0.3, 0.8), life: r.range(1800, 3200), size0: 0.12, size1: 0.03, color0: P.glow, color1: P.deep, alpha: 0.8, drag: 0.6, delay: r.range(200, 2500) }, now);
+    }
+    this.shake = Math.max(this.shake, 0.6);
+  }
+
+  /**
+   * A Shardborn body bursting into crystal (SHB-19), `size` about its radius in tiles: a white-teal flash, a ring of
+   * light, glowing splinters, and real faceted crystal fragments in its pale, teal and violet colours (a few in `team`)
+   * thrown out to fall and shrink away. No fire, smoke, gore or metal.
+   */
+  shatter(at: Vec, size: number, team: number, now: number): void {
+    const r = this.rng;
+    const rich = this.quality.rich;
+    const s = Math.max(0.3, size);
+    this.glow.emit({ x: at.x, y: at.y + 0.15 * s, z: at.z, life: 180, size0: 0.5 * s, size1: 1.1 * s, color0: 0xffffff, color1: SHATTER_COLORS[1], alpha: 1.5 }, now);
+    const sparks = Math.round((rich ? 12 : 6) * Math.min(2, s));
+    for (let i = 0; i < sparks; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(1, 2.6) * Math.min(1.6, s + 0.4);
+      this.glow.emit({ x: at.x, y: at.y + 0.2 * s, z: at.z, vx: Math.cos(a) * sp, vy: r.range(1, 3), vz: Math.sin(a) * sp, life: r.range(260, 520), size0: 0.05, size1: 0.015, color0: SHATTER_COLORS[i % 4]!, color1: SHATTER_COLORS[1], alpha: 1.3, gravity: 7, drag: 1 }, now);
+    }
+    const count = Math.round((rich ? 10 : 5) * Math.min(2.2, 0.6 + s));
+    for (let i = 0; i < count; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(0.9, 2.4) * Math.min(1.8, 0.6 + s * 0.6);
+      this.fragments.push({
+        at: at.clone().setY(at.y + 0.25 * s),
+        vel: new THREE.Vector3(Math.cos(a) * sp, r.range(1.6, 3.6), Math.sin(a) * sp),
+        born: now,
+        life: r.range(600, 1100),
+        size: r.range(0.08, 0.16) * Math.min(2.5, 0.6 + s),
+        color: i % 5 === 0 ? team : SHATTER_COLORS[i % 4]!,
+        spin: r.range(-12, 12),
+      });
+    }
+    if (this.fragments.length > FRAGMENT_CAP) this.fragments.splice(0, this.fragments.length - FRAGMENT_CAP);
+    this.ring(at, 0.8 + s * 1.2, 380, now, SHATTER_COLORS[1]);
+    this.light(at.x, at.y + 0.3, at.z, SHATTER_COLORS[1], 3 + s * 4, 260, now);
+    this.shake = Math.max(this.shake, Math.min(0.12, 0.02 + s * 0.04));
+  }
+
+  /**
+   * A unit healed by a Choir's regrowing light (SHB-15, SHB-19), at its middle `at`, `size` about its radius: a soft teal
+   * glow over it and two or three crystal motes rising off it. Cheap (three or four particles, no light), as a Choir heals
+   * many at once.
+   */
+  regrow(at: Vec, size: number, now: number): void {
+    const r = this.rng;
+    const s = Math.max(0.3, size);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 420, size0: 0.25 * s, size1: 0.6 * s, color0: SHATTER_COLORS[1], color1: SHATTER_COLORS[2], alpha: 0.55 }, now);
+    for (let i = 0; i < (this.quality.rich ? 3 : 2); i++) {
+      this.glow.emit({ x: at.x + r.range(-0.4, 0.4) * s, y: at.y + r.range(-0.2, 0.2) * s, z: at.z + r.range(-0.4, 0.4) * s, vy: r.range(0.5, 1), life: r.range(500, 800), size0: 0.05, size1: 0.015, color0: SHATTER_COLORS[i % 4]!, color1: SHATTER_COLORS[1], alpha: 0.9, drag: 1 }, now);
+    }
+  }
+
+  /** New shards glinting where a Shardborn unit shattered or a Starfall landed (SHB-16, SHB-19): a few teal motes and a soft flash. */
+  glint(at: Vec, now: number): void {
+    const r = this.rng;
+    this.glow.emit({ x: at.x, y: at.y + 0.1, z: at.z, life: 260, size0: 0.15, size1: 0.35, color0: 0xffffff, color1: SHATTER_COLORS[1], alpha: 0.9 }, now);
+    for (let i = 0; i < (this.quality.rich ? 5 : 2); i++) {
+      this.glow.emit({ x: at.x + r.range(-0.3, 0.3), y: at.y + 0.05, z: at.z + r.range(-0.3, 0.3), vy: r.range(0.4, 0.9), life: r.range(500, 900), size0: 0.05, size1: 0.01, color0: SHATTER_COLORS[i % 4]!, alpha: 1, drag: 1 }, now);
+    }
+  }
+
   private light(x: number, y: number, z: number, color: number, power: number, life: number, now: number, reach = 7): void {
     const slot = this.lights.reduce((a, b) => (b.until < a.until ? b : a));
     // Keep a brighter light that is still burning rather than replace it with a dimmer one.
@@ -1141,18 +1667,34 @@ export class CombatFx {
       for (const l of due) l.fn(now);
     }
     this.streaks.begin();
+    this.crystals.begin();
+    this.fragments = this.fragments.filter((f) => {
+      const t = (now - f.born) / 1000;
+      const k = (now - f.born) / f.life;
+      if (k >= 1) return false;
+      this.v.copy(f.at).addScaledVector(f.vel, t);
+      this.v.y = Math.max(this.groundAt(this.v.x, this.v.z) + 0.02, this.v.y - 0.5 * FRAGMENT_G * t * t);
+      this.w.copy(f.vel).setY(f.vel.y - FRAGMENT_G * t).normalize();
+      const size = f.size * (1 - k * k);
+      this.crystals.add(this.v, this.w, size, size * 0.4, f.spin * t, f.color, 1.6);
+      return true;
+    });
     this.beams = this.beams.filter((b) => {
       const k = (now - b.born) / b.life;
       if (k >= 1) return false;
       this.streaks.add(b.tail, b.head, b.width * (1 - k) ** 0.7, b.color, b.intensity * (1 - k) ** 1.5);
       return true;
     });
+    this.drawMeteors(now);
     this.warnings = this.warnings.filter((w) => {
       if (now >= w.end) return false;
       const k = Math.max(0, (now - w.start) / Math.max(1, w.end - w.start));
-      // The targeting beam from the sky thickens and brightens as the strike nears.
-      this.w.copy(w.at).setY(w.at.y + 40);
-      this.streaks.add(this.w, w.at, 0.012 + 0.05 * k * k, w.glow, 1.5 + 4 * k);
+      // The targeting beam from the sky thickens and brightens as the strike nears; the Starfall's target is marked only
+      // on the ground (SHB-19).
+      if (w.sky) {
+        this.w.copy(w.at).setY(w.at.y + 40);
+        this.streaks.add(this.w, w.at, 0.012 + 0.05 * k * k, w.glow, 1.5 + 4 * k);
+      }
       if (now - w.lastRing > 520 - 380 * k) {
         w.lastRing = now;
         this.ring(w.at, w.r * 1.15, 420, now, w.glow);
@@ -1213,13 +1755,18 @@ export class CombatFx {
         // A held lance beam (SKM-4): a flickering glow along its whole length with a white-hot core, fading at the end,
         // and motes thrown off where it burns into the target.
         const fade = k < 0.7 ? 1 : (1 - k) / 0.3;
+        // Only while the shooter is still on the map: a removed one's matrices no longer place it in the world.
+        if (s.source && inScene(s.source)) {
+          if (L.ahead) focusJunction(s.source, s.from);
+          else s.source.getWorldPosition(s.from);
+        }
         const flicker = 0.85 + 0.15 * Math.sin(now / 18 + s.born);
         this.streaks.add(s.from, s.to, L.width * flicker * fade, s.color, L.intensity * fade);
-        this.streaks.add(s.from, s.to, L.width * 0.35 * fade, 0xffffff, L.intensity * fade);
+        this.streaks.add(s.from, s.to, L.width * 0.35 * fade, 0xffffff, L.intensity * fade * (L.hold ? HELD_CORE : 1));
         if (now - s.lastTrail > 45) {
           s.lastTrail = now;
           const r = this.rng;
-          this.glow.emit({ x: s.to.x, y: s.to.y, z: s.to.z, vx: r.range(-0.8, 0.8), vy: r.range(0.4, 1.4), vz: r.range(-0.8, 0.8), life: r.range(160, 300), size0: 0.06, size1: 0.02, color0: L.flashColor, color1: BIO_DEEP, alpha: 1.2 * fade, gravity: 5 }, now);
+          this.glow.emit({ x: s.to.x, y: s.to.y, z: s.to.z, vx: r.range(-0.8, 0.8), vy: r.range(0.4, 1.4), vz: r.range(-0.8, 0.8), life: r.range(160, 300), size0: 0.06, size1: 0.02, color0: L.flashColor, color1: L.bio ? BIO_DEEP : L.color, alpha: 1.2 * fade, gravity: 5 }, now);
         }
       } else if (s.straight) {
         // Tracer: a bright bolt whose tail never starts behind the muzzle.
@@ -1232,14 +1779,23 @@ export class CombatFx {
           this.glow.emit({ x: this.w.x, y: this.w.y, z: this.w.z, vy: 0.15, life: 260, size0: L.width * 4, size1: L.width, color0: BIO, color1: BIO_DEEP, alpha: 0.8 }, now);
         }
       } else {
+        if (L.shard) {
+          // The crystal itself, pointing along its path and turning slowly about its length as it flies (spec 035).
+          this.pathAt(s, Math.max(0, k - 0.02), this.w);
+          this.w.subVectors(this.v, this.w);
+          if (this.w.lengthSq() < 1e-10) this.w.subVectors(s.to, s.from);
+          this.w.normalize();
+          this.crystals.add(this.v, this.w, L.shard, L.shard * 0.3, (now - s.born) / 90, s.color, Math.min(CRYSTAL_SHOT_GLOW, L.intensity));
+        }
         this.pathAt(s, Math.max(0, k - 0.04), this.w);
         const d = this.v.distanceTo(this.w);
         if (d > 1e-4) this.w.sub(this.v).multiplyScalar(L.len / d).add(this.v);
-        this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
+        // A flying crystal leaves only its glowing motes: no streak behind it, so it never reads as an arrow's shaft.
+        if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
         if (now - s.lastTrail > 16) {
           s.lastTrail = now;
           if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);
-          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: L.bio ? 220 : 90, size0: L.width * (L.bio ? 6 : 5), size1: L.width * 2, color0: s.color, color1: L.bio && s.color === L.color ? BIO_DEEP : s.color, alpha: 1.1 }, now);
+          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: L.bio ? 220 : 90, size0: L.width * (L.bio ? 6 : 5), size1: L.width * 2, color0: s.color, color1: L.bio && s.color === L.color ? BIO_DEEP : s.color, alpha: 1.1 * glowOf(L) }, now);
           if (L.bio) {
             // An acid glob drips glowing droplets and trails a wisp of green vapour (R3D-12).
             const r = this.rng;
@@ -1259,6 +1815,7 @@ export class CombatFx {
       return true;
     });
     this.streaks.end();
+    this.crystals.end();
     this.glow.update(now);
     this.smoke.update(now);
     for (const l of this.lights) l.light.intensity = now < l.until ? l.power * (1 - (now - l.born) / Math.max(1, l.until - l.born)) ** 1.5 : 0;

@@ -39,7 +39,7 @@ describe('crushing', () => {
 
   it('BAL-1, WLK-4: tanks, Brutes, both heroes and both walkers crush; harvesters, artillery, scouts and infantry do not', () => {
     const crushers = Object.keys(UNIT_DEFS).filter((k) => unitDef(k).crusher);
-    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'ali_thresher', 'hum_paladin', 'hum_sentinel', 'hum_tank']);
+    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'ali_thresher', 'hum_paladin', 'hum_sentinel', 'hum_tank', 'shb_geode', 'shb_heartstone', 'shb_monolith']);
     const crushes = (kind: string, victim: string): boolean => {
       const g = game([
         { owner: 0, kind, tx: 5, ty: 10 },
@@ -350,7 +350,10 @@ describe('infantry spam no longer wins', () => {
     }
   }, 120_000);
 
-  it('BAL-9: pure anti-armour infantry and pure crushers trade about evenly', () => {
+  // Since the Bulwark's range went from 6 to 5 (owner, 2026-12-06; BAL-18) it drives in among the squads and crushes them:
+  // measured +29.2% against Rocketeers and +26.5% against Spitters (were -21.3% and -7.3%), the Brutes unchanged at +38.1%
+  // and +25.5%; +29.8% on average (was +8.8%). The mark was 15%; spec 021 now allows 35%.
+  it('BAL-9: pure anti-armour infantry and pure crushers trade within 35% on average (since BAL-18; was 15%)', () => {
     const margins: number[] = [];
     for (const crusher of ['hum_tank', 'ali_brute'])
       for (const at of ['hum_rocketeer', 'ali_spitter']) {
@@ -360,8 +363,16 @@ describe('infantry spam no longer wins', () => {
         expect(mean(rs, 'bLost')).toBeGreaterThanOrEqual(60);
       }
     const avg = margins.reduce((s, m) => s + m, 0) / margins.length;
-    expect(Math.abs(avg)).toBeLessThan(15);
+    expect(Math.abs(avg)).toBeLessThan(35);
   }, 120_000);
+});
+
+describe('Bulwark range', () => {
+  it('BAL-18: the Bulwark Tank fires at range 5, one tile short of the Rocketeer and the Spitter; its gun is otherwise unchanged', () => {
+    expect(unitDef('hum_tank').weapon).toMatchObject({ damage: 38, range: 5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true });
+    expect(unitDef('hum_rocketeer').weapon!.range).toBe(6);
+    expect(unitDef('ali_spitter').weapon!.range).toBe(6);
+  });
 });
 
 describe('unit speeds', () => {

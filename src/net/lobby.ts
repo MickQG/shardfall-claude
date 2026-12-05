@@ -1,3 +1,4 @@
+import type { Faction } from '../data/defs';
 import { NET_VERSION, type MatchSetup, type NetMsg } from './protocol';
 import type { Transport } from './transport';
 
@@ -21,7 +22,8 @@ export interface Pending {
 }
 
 /**
- * Host a room (NET-1): wait for the first guest of the same version, welcome them with the match and start. A guest of
+ * Host a room (NET-1): wait for the first guest of the same version, welcome them with the match and start. The guest's
+ * own faction pick (SHB-18) becomes its seat's faction in the match; without one it plays `setup.factions[1]`. A guest of
  * another version is told so; anyone who asks after the start is told the room is full (`fromPeer`).
  */
 export function hostRoom(transport: Transport, room: string, setup: MatchSetup): Pending {
@@ -30,10 +32,11 @@ export function hostRoom(transport: Transport, room: string, setup: MatchSetup):
     transport.setHandler((msg: NetMsg, from: string) => {
       if (msg.t !== 'hello') return;
       if (msg.v !== NET_VERSION) return transport.send({ t: 'refuse', to: from, why: 'version' });
-      transport.send({ t: 'welcome', v: NET_VERSION, to: from, setup });
+      const agreed: MatchSetup = msg.faction ? { ...setup, factions: [setup.factions[0], msg.faction] } : setup;
+      transport.send({ t: 'welcome', v: NET_VERSION, to: from, setup: agreed });
       // Keep whatever the guest sends next (its first turns) until the game takes over.
       transport.setHandler(null);
-      resolve({ transport, me: 0, peer: from, setup, room });
+      resolve({ transport, me: 0, peer: from, setup: agreed, room });
     });
     cancel = () => {
       transport.setHandler(null);
@@ -60,10 +63,10 @@ const realTimers: Timers = {
   clearAfter: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
 };
 
-export function joinRoom(transport: Transport, room: string, timers: Timers = realTimers): Pending {
+export function joinRoom(transport: Transport, room: string, timers: Timers = realTimers, faction?: Faction): Pending {
   let cancel = (): void => undefined;
   const match = new Promise<Match>((resolve, reject) => {
-    const hello = (): void => transport.send({ t: 'hello', v: NET_VERSION });
+    const hello = (): void => transport.send(faction ? { t: 'hello', v: NET_VERSION, faction } : { t: 'hello', v: NET_VERSION });
     const done = (): void => {
       timers.clearEvery(ask);
       timers.clearAfter(give);

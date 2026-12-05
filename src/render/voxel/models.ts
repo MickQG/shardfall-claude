@@ -1,4 +1,5 @@
 import { box, createModel, cylinder, sphere, type Material, type VoxelModel } from './model';
+import { CRYSTAL_UNIT_MODELS } from './crystal';
 
 /** A unit is a hull plus an optional turret that turns independently about `pivot` (voxels from the hull's centre, z up). */
 export interface UnitModel {
@@ -414,4 +415,5 @@ export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   ali_skimmer: skimmer,
   ali_thresher: thresher,
   ali_strider: strider,
+  ...CRYSTAL_UNIT_MODELS,
 };

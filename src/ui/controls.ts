@@ -3,10 +3,11 @@ import { FP } from '../sim';
 
 /**
  * Ids of the player's living combat units: units with a weapon, and carriers (the Field Mender), which fight through
- * their passenger (SQD-7). Harvesters are not combat units.
+ * their passenger (SQD-7), and the Shardborn Choir, an unarmed support aircraft that follows the army (CTL-6). Harvesters
+ * are not combat units.
  */
 export function combatUnitIds(units: readonly { id: number; owner: number; kind: string }[], player: number): number[] {
-  return units.filter((u) => u.owner === player && (unitDef(u.kind).weapon !== undefined || unitDef(u.kind).carries !== undefined)).map((u) => u.id);
+  return units.filter((u) => u.owner === player && (unitDef(u.kind).weapon !== undefined || unitDef(u.kind).carries !== undefined || unitDef(u.kind).choir !== undefined)).map((u) => u.id);
 }
 
 /** The combat units among `selected`: the only ones an attack-move is given to. */

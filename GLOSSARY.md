@@ -16,6 +16,12 @@
 - **Seam** – the public simulation API through which everything else interacts with it.
 - **State hash** – a deterministic hash of the full game state, used to prove determinism.
 - **Faction** – Humans (the Aegis Union) or Aliens (the Vrax Hive); Aegis and Vrax for short.
+- **Shardborn** – the third faction (spec 035): a crystalline intelligence grown out of the shard fields. Playable from milestone 1. _Avoid_: crystals, the third faction.
+- **Resonance** – the Shardborn link between units standing close together: they share the damage one of them takes and add to each other's damage.
+- **Rooted** – of a Root Spire: placed over a shard field and mining it by itself, without haulers.
+- **Refraction** – a Shardborn `prism` beam bouncing from its target to a second enemy nearby for half damage.
+- **Focus** – Lens Arrays standing together joining their beams on one target into a single stronger beam.
+- **Shatter** – the small shard patch a Shardborn unit leaves where it dies, which anyone can mine.
 - **Map** – the battlefield a skirmish is played on, chosen before the game: a hand-made map (Crossroads, Riverbed or Highlands) or a generated map; every map is the same for both players, turned half a turn.
 - **Generated map** – a map produced from a map seed; the same seed always gives the same map.
 - **Map seed** – the number that identifies a generated map; shown so a map can be replayed or shared.
