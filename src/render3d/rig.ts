@@ -62,10 +62,11 @@ export type Anim =
   | { k: 'breathe'; amp: number; rate: number }
   /** Shown only while the unit carries shards. */
   /**
-   * Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19); `fill`
-   * fills a vessel from the bottom up, only upward, as full as the load (the Tumbler, SHB-2).
+   * Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19). With
+   * `grow: [from, to]` a crystal grows out of its own base (the node's origin) as the load goes from `from` to `to`, so
+   * crystals sprout one after another and shrink away as it empties (the Tumbler, SHB-2).
    */
-  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number; fill?: boolean }
+  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number; grow?: readonly [number, number] }
   /** A tipping bed: raised about the hinge at `pivot` by up to `max` radians while unloading (R3D-19). */
   | { k: 'tip'; pivot: [number, number, number]; max: number }
   /** A sliding hatch on a tipping bed: it slides `travel` along `along` (a unit direction in the bed's frame) and is fully open once the bed's tip reaches `by` of its way (R3D-30). */
@@ -554,11 +555,17 @@ export function poseRig(tree: RigTree, p: RigPose): void {
         break;
       case 'cargo': {
         const f = Math.max(0, Math.min(1, p.load ?? 1));
+        if (an.grow) {
+          const g = cargoGrow(f, an.grow);
+          obj.scale.setScalar(Math.max(1e-3, g));
+          obj.position.copy(a.pos);
+          break;
+        }
         const [px, py, pz] = an.pivot ?? [0, 0, 0];
         // A belly squeezes rhythmically while it empties.
         const squeeze = an.swell ? 1 - 0.12 * (p.tip ?? 0) * Math.max(0, Math.sin(p.time * 0.012)) : 1;
-        const sxz = an.fill ? 1 : (an.swell ? 0.55 + 0.45 * f : 0.7 + 0.3 * f) * squeeze;
-        const sy = an.swell ? sxz : an.fill ? cargoFill(f) : 0.15 + 0.85 * f;
+        const sxz = (an.swell ? 0.55 + 0.45 * f : 0.7 + 0.3 * f) * squeeze;
+        const sy = an.swell ? sxz : 0.15 + 0.85 * f;
         obj.scale.set(sxz, sy, sxz);
         // A tipped bed's load slides toward its low end (the rear, -X in the bed's frame) as it empties (R3D-30).
         const slide = an.slide ? -an.slide * (1 - f) * (p.tip ?? 0) : 0;
@@ -569,8 +576,11 @@ export function poseRig(tree: RigTree, p: RigPose): void {
   }
 }
 
-/** How high a filling vessel's shards stand, as a fraction of full, for a load `f` 0..1 (SHB-2): a little layer once it holds anything. */
-export const cargoFill = (f: number): number => 0.05 + 0.95 * Math.max(0, Math.min(1, f));
+/** How far grown (0..1) a crystal is that grows between loads `range[0]` and `range[1]`, at a load `f` 0..1 (SHB-2). */
+export function cargoGrow(f: number, range: readonly [number, number]): number {
+  const k = Math.max(0, Math.min(1, (f - range[0]) / Math.max(1e-6, range[1] - range[0])));
+  return k * k * (3 - 2 * k);
+}
 
 /** How long a claw blow takes, ms, and how far through it the contact is (R3D-37): the claws land 128 ms after the shot, as the lunge peaked. */
 export const STRIKE_MS = 320;

@@ -111,20 +111,24 @@ function geode(): UnitModel {
   return { hull: m };
 }
 
-/** Tumbler: an upright crystal vessel hovering off the ground, its glowing load standing inside a cage of ribs. */
+/** Tumbler: a geode hovering off the ground, broken open on top, crystals of its load growing up out of it. */
 function tumbler(): UnitModel {
-  const m = unit(12, 12, 20);
-  const c = 6;
-  // An upright vessel hovering off the ground (SHB-2): a pointed bowl, a cage of ribs round its glowing load, a crown.
-  for (let k = 0; k < 4; k++) cylinder(m, c, c, 2 + k, 1 + k, 1, DUSK);
-  cylinder(m, c, c, 6, 4.6, 1, DEEP);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-    line(m, [Math.round(c + Math.cos(a) * 4), Math.round(c + Math.sin(a) * 4), 6], [Math.round(c + Math.cos(a) * 4.4), Math.round(c + Math.sin(a) * 4.4), 15], i % 2 ? TEAM : DUSK);
-  }
-  cylinder(m, c, c, 7, 2.6, 7, TEAL); // the gathered load
-  cylinder(m, c, c, 15, 4.4, 1, DEEP); // collar
-  spike(m, c, c, 16, 2, 3, PALE);
+  const m = unit(14, 14, 20);
+  const c = 7;
+  // The geode shell (SHB-2): rough dusky crystal, its lining showing violet in the opening on top.
+  sphere(m, c, c, 7, 4.8, DUSK);
+  cylinder(m, c, c, 10, 3.4, 1, VIO);
+  cylinder(m, c, c, 9, 4.7, 1, TEAM); // the rim's team-coloured teeth
+  box(m, 11, 5, 5, 1, 2, 2, PINK); // pink cavities in its flanks
+  box(m, 3, 8, 6, 1, 2, 1, PINK);
+  box(m, 6, 11, 4, 2, 1, 1, TEAL); // a glowing crack
+  // The crystals it has gathered, rising out of the opening and breaking out through the flanks.
+  spike(m, c, c, 10, 1.6, 8, TEAM);
+  spike(m, c - 2, c + 1, 10, 1.2, 5, PALE);
+  spike(m, c + 2, c - 1, 10, 1.2, 6, TEAL);
+  spike(m, c + 1, c + 2, 10, 1, 4, VIO);
+  line(m, [c + 3, c - 2, 9], [c + 5, c - 3, 13], PALE);
+  line(m, [c - 3, c + 2, 9], [c - 5, c + 4, 12], TEAL);
   return { hull: m };
 }
 

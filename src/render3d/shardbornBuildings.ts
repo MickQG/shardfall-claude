@@ -266,7 +266,8 @@ function well(): RigDef {
 
 /**
  * Root Spire (refinery): a tall spire at the back, ringed by the crystals that grew up beside it, whose thick crystal
- * roots spread over the ground to every edge, lit along their backs. Shards drawn up the roots light a turning halo.
+ * roots spread over the ground to every edge, lit along their backs. High on the spire floats a crystal Möbius band, a
+ * single coil turning slowly, as the Resonance Vault's.
  */
 function root(): RigDef {
   const foot: V3 = [-0.55, 0.05, -0.15];
@@ -302,16 +303,8 @@ function root(): RigDef {
       s.ring(0.34, 0.03, TEAL, { at: [foot[0], 0.62, foot[2]], seg: 6, glow: true });
       return s;
     },
-    halo: () => {
-      const s = shape();
-      s.ring(0.5, 0.015, CORE, { seg: 6, glow: true });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        prism(s, [Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5], 0.06, 0.26, i % 2 ? TEAL : CORE, i % 2 ? TEAL : CORE, { glow: true });
-      }
-      return s;
-    },
-  }, [{ at: [foot[0], 1.6, foot[2]], rot: [0.12, 0, 0.08], kids: [{ geo: 'halo', anim: { k: 'spin', axis: 'y', rate: 0.8 } }] }]);
+    band: () => mobiusBand(ROOT_BAND, 0.25),
+  }, [{ at: [foot[0], 1.85, foot[2]], rot: [0.1, 0, 0.07], kids: [{ geo: 'band', anim: { k: 'spin', axis: 'y', rate: 0.35 } }] }]);
 }
 
 /** Facet Garden (barracks): rows of low crystal growths in lit furrows, a bud in each row pulsing as the next squad grows. */
@@ -438,27 +431,35 @@ function refractor(): RigDef {
   ], { weapon: 'prism' });
 }
 
-/** The Resonance Vault's band: its centre line circles the column twice, the two loops at different radii and heights. */
-const MOBIUS = { r: 0.46, dr: 0.13, dy: 0.27 } as const;
+/**
+ * A floating Möbius band's centre line (SHB-3): it circles its axis `loops` times (one coil, or two at different radii
+ * and heights) at radius `r`, the loops `dr` apart in radius, rising and falling by `dy`.
+ */
+interface Mobius {
+  loops: 1 | 2;
+  r: number;
+  dr: number;
+  dy: number;
+}
 
-/** A point on the band's centre line at `t` (0..1 over both loops). */
-function mobiusAt(t: number): THREE.Vector3 {
-  const th = t * Math.PI * 4;
-  const r = MOBIUS.r + MOBIUS.dr * Math.cos(t * Math.PI * 2);
-  return new THREE.Vector3(Math.cos(th) * r, MOBIUS.dy * Math.sin(t * Math.PI * 2), Math.sin(th) * r);
+/** A point on a band's centre line at `t` (0..1 over all its loops). */
+function mobiusAt(m: Mobius, t: number): THREE.Vector3 {
+  const th = t * Math.PI * 2 * m.loops;
+  const r = m.r + m.dr * Math.cos(t * Math.PI * 2);
+  return new THREE.Vector3(Math.cos(th) * r, m.dy * Math.sin(t * Math.PI * 2 * (m.loops === 1 ? 2 : 1)), Math.sin(th) * r);
 }
 
 /**
  * A sweep of the cross-section `section` (points across the band's width `s` and through its thickness `p`) along the
- * double-looped centre line from `t0` to `t1` in `n` steps. The section turns by half a turn over the whole length
- * (t 0..1), so the band joins itself flipped: one Möbius surface, a single edge running round four times.
+ * band's centre line from `t0` to `t1` in `n` steps. The section turns by half a turn over the whole length (t 0..1),
+ * so the band joins itself flipped: one Möbius surface with a single edge.
  */
-function mobiusSweep(t0: number, t1: number, n: number, section: readonly (readonly [number, number])[]): THREE.BufferGeometry {
+function mobiusSweep(m: Mobius, t0: number, t1: number, n: number, section: readonly (readonly [number, number])[]): THREE.BufferGeometry {
   const rings: THREE.Vector3[][] = [];
   for (let i = 0; i <= n; i++) {
     const t = t0 + ((t1 - t0) * i) / n;
-    const c = mobiusAt(t);
-    const tan = mobiusAt(t + 1e-4).sub(mobiusAt(t - 1e-4)).normalize();
+    const c = mobiusAt(m, t);
+    const tan = mobiusAt(m, t + 1e-4).sub(mobiusAt(m, t - 1e-4)).normalize();
     const u = Y.clone().addScaledVector(tan, -Y.dot(tan)).normalize();
     const v = new THREE.Vector3().crossVectors(tan, u);
     const phi = Math.PI * t;
@@ -487,8 +488,28 @@ function mobiusSweep(t0: number, t1: number, n: number, section: readonly (reado
 const band = (w: number, th: number, s0 = 0): [number, number][] => [[s0 - w / 2, 0], [s0, -th / 2], [s0 + w / 2, 0], [s0, th / 2]];
 
 /**
- * Resonance Vault (lab): a glowing column on a stepped plinth, wound round by one floating crystal Möbius band that
- * circles it twice before joining itself, turning slowly, clear of the column and the plinth.
+ * A floating crystal Möbius band (SHB-3), as the Resonance Vault, the Root Spire and the Starfall Engine wear: pale
+ * crystal `w` wide, light along its single edge (teal on one pass, violet on the other, where the half twist hands it
+ * over), and the team colour on a stretch of each pass. Hung on a node that turns it slowly about Y.
+ */
+function mobiusBand(m: Mobius, w: number, th = 0.06): Shape {
+  const s = shape();
+  const n = 28 * m.loops;
+  s.add(mobiusSweep(m, 0, 1, n, band(w, th)), PALE);
+  s.add(mobiusSweep(m, 0, 1, n, band(0.04, 0.04, w / 2)), TEAL, { glow: true });
+  s.add(mobiusSweep(m, 0, 1, n, band(0.04, 0.04, -w / 2)), VIOLET, { glow: true });
+  for (const t of m.loops === 2 ? [0.18, 0.68] : [0.1, 0.6]) s.add(mobiusSweep(m, t, t + 0.16 / m.loops + 0.04, 9, band(w * 0.85, th + 0.04)), 'team');
+  return s;
+}
+
+/** The bands: the Root Spire's single coil high on its spire, the Vault's single coil, the Starfall Engine's double coil. */
+export const ROOT_BAND: Mobius = { loops: 1, r: 0.54, dr: 0, dy: 0.06 };
+export const VAULT_BAND: Mobius = { loops: 1, r: 0.52, dr: 0, dy: 0.07 };
+export const STARFALL_BAND: Mobius = { loops: 2, r: 0.64, dr: 0.15, dy: 0.34 };
+
+/**
+ * Resonance Vault (lab): a glowing column on a stepped plinth, ringed by one floating crystal Möbius band, a single
+ * coil with its half twist, turning slowly, clear of the column and the plinth.
  */
 function vault(): RigDef {
   const c: V3 = [-0.08, 0, -0.08];
@@ -509,24 +530,16 @@ function vault(): RigDef {
       cluster(s, [-0.72, 0.05, 0.72], 3, 117, 0.45, 0.09, [TEAL, PALE]);
       return s;
     },
-    band: () => {
-      const s = shape();
-      const W = 0.22;
-      // The band itself, pale crystal, as one surface winding twice round the column with its half twist.
-      s.add(mobiusSweep(0, 1, 56, band(W, 0.06)), PALE);
-      // Light along its single edge: teal on one pass, violet on the other, where the half twist hands it over.
-      s.add(mobiusSweep(0, 1, 56, band(0.04, 0.04, W / 2)), TEAL, { glow: true });
-      s.add(mobiusSweep(0, 1, 56, band(0.04, 0.04, -W / 2)), VIOLET, { glow: true });
-      // The team colour on two stretches of the band, one on each loop.
-      for (const t of [0.18, 0.68]) s.add(mobiusSweep(t, t + 0.16, 9, band(W * 0.85, 0.1)), 'team');
-      return s;
-    },
+    band: () => mobiusBand(VAULT_BAND, 0.3),
   }, [
     { at: [c[0], 1.12, c[2]], rot: [0.05, 0, -0.04], kids: [{ geo: 'band', anim: { k: 'spin', axis: 'y', rate: 0.35 } }] },
   ]);
 }
 
-/** Starfall Engine (superweapon): a tall crystal needle rising from a cracked, light-filled base, charged by turning rings. */
+/**
+ * Starfall Engine (superweapon): a tall crystal needle rising from a cracked, light-filled base, wound round by a
+ * floating crystal Möbius band that circles it twice before joining itself, turning slowly.
+ */
 function cascade(): RigDef {
   const c: V3 = [-0.25, 0, -0.25];
   return def(3, 3, 3.4, {
@@ -560,19 +573,10 @@ function cascade(): RigDef {
       cluster(s, [0.95, 0.05, 0.95], 3, 131, 0.4, 0.09, [PALE, TEAL]);
       return s;
     },
-    coil: () => {
-      const s = shape();
-      s.ring(0.4, 0.035, CORE, { seg: 6, glow: true });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        prism(s, [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4], 0.06, 0.26, i % 2 ? 'team' : VIOLET, i % 2 ? 'team' : VIOLET, { glow: i % 2 === 0 });
-      }
-      return s;
-    },
+    band: () => mobiusBand(STARFALL_BAND, 0.26),
     tip: () => prism(shape(), [0, 0, 0], 0.12, 0.42, CORE, TEAL, { glow: true, seg: 6 }),
   }, [
-    { geo: 'coil', at: [c[0], 1.4, c[2]], anim: { k: 'spin', axis: 'y', rate: 1.4 } },
-    { geo: 'coil', at: [c[0], 2.15, c[2]], rot: [0, 0.5, 0], anim: { k: 'spin', axis: 'y', rate: -1.9 } },
+    { at: [c[0], 1.8, c[2]], rot: [0.04, 0, 0.05], kids: [{ geo: 'band', anim: { k: 'spin', axis: 'y', rate: 0.3 } }] },
     { geo: 'tip', at: [c[0], 3.45, c[2]], anim: { k: 'breathe', amp: 0.2, rate: 3.5 } },
   ]);
 }

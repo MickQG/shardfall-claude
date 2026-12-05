@@ -44,4 +44,18 @@ describe('Shardborn in the classic view', () => {
     fx.update(20000);
     expect(fx.layer.children.length).toBe(0);
   });
+
+  it("SHB-20: the Monolith's rail beams are drawn as pink crystal beams, not the walkers' rail streak", async () => {
+    const { Effects } = await import('../../src/render/effects');
+    const rail = { t: 'shot' as const, x: 2 * FP, y: 2 * FP, tx: 8 * FP, ty: 5 * FP, owner: 0, air: false, flight: 0, src: 7, weapon: 'rail' };
+    const drawn = (kind: string): number => {
+      const fx = new Effects();
+      fx.spawn(rail, 0, () => kind);
+      return fx.layer.children.length;
+    };
+    // A rail streak charges, streaks and throws a burst of sparks; a crystal beam is a flash and a beam.
+    expect(drawn('hum_sentinel')).toBeGreaterThan(5);
+    expect(drawn('shb_monolith')).toBe(drawn('shb_refractor'));
+    expect(drawn('shb_monolith')).toBeLessThan(drawn('hum_sentinel'));
+  });
 });

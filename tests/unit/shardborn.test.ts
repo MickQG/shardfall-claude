@@ -6,9 +6,9 @@ import { FP } from '../../src/sim';
 import { SCENE_CAST, sceneKinds } from '../../src/render/menuPlan';
 import { BUILDING_RIGS, DOCK_RIGS } from '../../src/render3d/buildings3d';
 import { kindStyle } from '../../src/render3d/factionStyle';
-import { cargoFill, flyExtra, muzzleCount, poseRig, rigStyle, rigTree, type RigDef, type RigPose } from '../../src/render3d/rig';
+import { cargoGrow, flyExtra, muzzleCount, poseRig, rigStyle, rigTree, type RigDef, type RigPose } from '../../src/render3d/rig';
 import { AIR_Y, airY } from '../../src/render3d/view3d';
-import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from '../../src/render3d/shardbornBuildings';
+import { ROOT_BAND, SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS, STARFALL_BAND, VAULT_BAND } from '../../src/render3d/shardbornBuildings';
 import { SHB_FLY, SHB_UNIT_RIGS, TUMBLER_FLOAT } from '../../src/render3d/shardbornUnits';
 import { crystalChunk, CRYSTAL_KEY, CRYSTAL_OPACITY, crystalMaterial, modelMaterials } from '../../src/render3d/surface3d';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
@@ -123,11 +123,8 @@ describe('Shardborn models (spec 035)', () => {
     }
   }, 30_000);
 
-  it('SHB-2: the Tumbler stands upright and hovers, its gathered shards filling it from the bottom up with its load, and tips back to unload', () => {
+  it('SHB-2: the Tumbler is a hovering geode whose crystals grow up out of it and multiply with its load, shrinking away as it unloads', () => {
     const def = SHB_UNIT_RIGS.shb_tumbler!();
-    const size = bounds(def);
-    // Upright: taller than it is wide.
-    expect(size.y).toBeGreaterThan(Math.max(size.x, size.z) * 1.3);
     // It floats: its lowest point is off the ground (measured at rest, cargo and all).
     const tree = rigTree(def);
     tree.root.updateMatrixWorld(true);
@@ -143,22 +140,45 @@ describe('Shardborn models (spec 035)', () => {
     }
     expect(low).toBeGreaterThan(0.1);
     expect(TUMBLER_FLOAT).toBeGreaterThan(0.1);
-    // The cargo fills from the bottom, only upward: a fuller load stands taller, never wider, its floor fixed.
-    const cargo = tree.anims.find((a) => a.anim.k === 'cargo')!;
-    expect(cargo.anim).toMatchObject({ fill: true });
-    const at = (load: number): [number, number, number] => {
+    // Its body is a rough geode shell, as the Geode's: a faceted, many-sided piece, wider than it is tall above its float.
+    const shell = def.shapes.shell!().build(0x3fa0ff).lit!;
+    expect(shell.attributes.position!.count).toBeGreaterThan(200);
+    // The crystals grow out of their own bases with the load: more of them, and taller, the fuller it is; none when empty.
+    const crystals = tree.anims.filter((a) => a.anim.k === 'cargo');
+    expect(crystals.length).toBeGreaterThanOrEqual(10);
+    for (const c of crystals) expect(c.anim).toMatchObject({ grow: expect.any(Array) });
+    const grown = (load: number): { n: number; top: number } => {
       poseRig(tree, { ...REST, load });
-      return [cargo.obj.scale.x, cargo.obj.scale.y, cargo.obj.position.y + (cargo.anim.k === 'cargo' ? cargo.anim.pivot![1] : 0) * cargo.obj.scale.y];
+      tree.root.updateMatrixWorld(true);
+      let n = 0;
+      let top = 0;
+      for (const c of crystals) {
+        if (c.obj.scale.x < 0.05) continue;
+        n++;
+        const d = tree.drawn.find((x) => x.obj === c.obj)!;
+        const g = def.shapes[d.geo]!().build(0x3fa0ff).lit!.clone().applyMatrix4(c.obj.matrixWorld);
+        g.computeBoundingBox();
+        top = Math.max(top, g.boundingBox!.max.y);
+      }
+      return { n, top };
     };
-    const [x1, y1, floor1] = at(0.2);
-    const [x2, y2, floor2] = at(1);
-    expect(x1).toBe(1);
-    expect(x2).toBe(1);
-    expect(y2).toBeGreaterThan(y1 * 3);
-    expect(floor1).toBeCloseTo(floor2, 6);
-    expect(cargoFill(0)).toBeGreaterThan(0);
-    expect(cargoFill(1)).toBe(1);
-    // It unloads by tipping its whole vessel back.
+    const a = grown(0.15);
+    const h = grown(0.5);
+    const f = grown(1);
+    expect(grown(0).n).toBe(0);
+    expect(a.n).toBeGreaterThan(0);
+    expect(h.n).toBeGreaterThan(a.n);
+    expect(f.n).toBe(crystals.length);
+    expect(h.top).toBeGreaterThan(a.top);
+    expect(f.top).toBeGreaterThan(h.top);
+    // A crystal grows about its own base: its node stays put while it scales.
+    poseRig(tree, { ...REST, load: 0.3 });
+    const p1 = crystals[3]!.obj.position.clone();
+    poseRig(tree, { ...REST, load: 1 });
+    expect(crystals[3]!.obj.position.distanceTo(p1)).toBeLessThan(1e-9);
+    expect(cargoGrow(0, [0.2, 0.5])).toBe(0);
+    expect(cargoGrow(1, [0.2, 0.5])).toBe(1);
+    // It unloads by tilting back over the intake.
     expect(tree.anims.some((a) => a.anim.k === 'tip')).toBe(true);
   });
 
@@ -235,6 +255,28 @@ describe('Shardborn models (spec 035)', () => {
       expect(b.glow, 'a glowing intake').not.toBeNull();
     }
   }, 30_000);
+
+  it('SHB-3: the Root Spire and the Resonance Vault wear a single-coil Möbius band and the Starfall Engine a two-coil one, each floating and turning slowly', () => {
+    expect(ROOT_BAND.loops).toBe(1);
+    expect(VAULT_BAND.loops).toBe(1);
+    expect(STARFALL_BAND.loops).toBe(2);
+    // Sized to its building: the Starfall Engine's band is the widest.
+    expect(STARFALL_BAND.r).toBeGreaterThan(VAULT_BAND.r);
+    for (const kind of ['shb_root', 'shb_vault', 'shb_cascade']) {
+      const def = SHB_BUILDING_RIGS[kind]!();
+      expect(def.shapes.band, kind).toBeDefined();
+      const tree = rigTree(def);
+      const node = tree.drawn.find((d) => d.geo === 'band')!;
+      // It turns slowly about the upright, and floats: its lowest point is well off the ground.
+      const spin = tree.anims.find((a) => a.obj === node.obj)!;
+      expect(spin.anim, kind).toMatchObject({ k: 'spin', axis: 'y' });
+      expect(spin.anim.k === 'spin' ? Math.abs(spin.anim.rate) : 9, kind).toBeLessThan(0.6);
+      tree.root.updateMatrixWorld(true);
+      const g = def.shapes.band!().build(0x3fa0ff).lit!.clone().applyMatrix4(node.obj.matrixWorld);
+      g.computeBoundingBox();
+      expect(g.boundingBox!.min.y, kind).toBeGreaterThan(0.8);
+    }
+  });
 
   it('SHB-4: Shardborn models take the crystal style by faction; Aegis and Vrax keep metal and chitin', () => {
     for (const make of [...Object.values(SHB_UNIT_RIGS), ...Object.values(SHB_BUILDING_RIGS), ...Object.values(SHB_DOCK_RIGS)]) expect(rigStyle(make())).toBe('crystal');

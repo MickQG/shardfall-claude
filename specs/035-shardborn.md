@@ -99,7 +99,7 @@ Units:
   - Shardling: a small floating cluster of three prisms around a glowing core, firing volleys of three small, dull crystal chips from its longest prism's tip, one after another (owner, 2026-12-05; not a beam); a squad of three.
   - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. Its shell is dark violet and dark teal, the Monolith's darker tones, so it is told apart from the light teal Shardling at a glance (owner, 2026-12-05). It fires volleys of three crystal shards (real flying shards, not beams), each striking only its target, with no burst; a squad of three.
   - Flicker: an air unit, an elegant, swept crystal flyer: slender crystal blades worked into one flowing, sculpted form around a bright core, firing from its front (not a kite, a glider or an airplane). Like the Choir it flies noticeably higher than other aircraft, in the match and the preview (owner, 2026-12-05).
-  - Tumbler: an upright crystal vessel that hovers a little off the ground over a soft glow (owner, 2026-12-05; it no longer rolls): a bowl pointed underneath holding a cage of tall crystal ribs under a turning crown. Through the gaps between the ribs the shards it gathers show, filling it from the bottom up, as full as its load. It backs onto the Root Spire's intake and tips back to pour them out.
+  - Tumbler: a floating geode that hovers a little off the ground over a soft glow (owner, 2026-12-05; it no longer rolls). Its body is a rough, faceted geode shell of the Geode's family, with its glowing cracks and pink-lit cavities, broken open on top. As it mines, crystals grow up out of the shell, rising and multiplying as its load fills, the last breaking out through its flanks (owner, 2026-12-05, second review; no vessel that fills inside). It backs onto the Root Spire's intake and tilts back, and its crystals shrink away into it as it empties.
   - Geode: a large rolling geode, its shell split by glowing cracks and pitted with small dents and cavities that show its pink crystal inside, with crystal spikes in its open face that fire. Nothing rings or bands the outside of the shell.
   - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target. It plants its legs and holds a continuous laser on the target from the lens face; it does not walk while the beam is on. The laser is soft, not glaring (owner, 2026-12-05). When lenses join their beams (Focus) the feeding lenses hold beams of light into a junction a little in front of the lead lens's face, toward the target, and the lead fires one thicker, brighter continuous beam from that junction, so no beam passes through the lead itself.
   - Choir: an air unit, a crystal flying saucer: a faceted crystal disc around a glowing core with a slowly turning rim, regrowing units from a soft glow beneath it (owner, 2026-12-05; not a floating chandelier).
@@ -112,12 +112,14 @@ Units:
 - **SHB-3**: Every Shardborn building has a 3D model grown, not built, in the style of Identity:
   - Seed Core: a great crystal cluster around a glowing seed.
   - Prism Well: a great faceted shard floating over a glowing well, the centrepiece of the building, with smaller crystals ringing the well (owner, 2026-12-05). An original design, not a copy of any other game's power structure.
-  - Root Spire: a spire whose crystal roots spread into the ground around it, with a glowing intake at its foot where Tumblers unload.
+  - Root Spire: a spire whose crystal roots spread into the ground around it, with a glowing intake at its foot where Tumblers unload. High on the spire floats a crystal Möbius band in the style of the Resonance Vault's, a single coil (owner, 2026-12-05, second review).
   - Facet Garden: low crystal growths in rows.
   - Geode Forge: a big split geode with a glowing interior.
   - Refractor: a short pillar with a turning prism head that fires pink beams.
-  - Resonance Vault: a glowing column wrapped by one floating, twisted crystal Möbius band that winds around it twice before joining itself, slowly turning (owner, 2026-12-05).
-  - Starfall Engine: a tall crystal needle over a cracked base, charged with light.
+  - Resonance Vault: a glowing column ringed by one floating, twisted crystal Möbius band, a single coil with its half twist (owner, 2026-12-05, second review; it was a two-coil band).
+  - Starfall Engine: a tall crystal needle over a cracked base, charged with light, wound round by a floating crystal Möbius band that circles it twice before joining itself, sized to the building (owner, 2026-12-05, second review).
+
+  Every band floats clear of its building and turns slowly.
 
   Each fills its footprint as the other factions' buildings do, and shows its team colour.
 - **SHB-4**: Shardborn models use a third material style, crystal, alongside metal (Aegis) and organic (Vrax): faceted flat shading, a faint inner glow, and slight transparency in the facets. It is matte rather than glossy, with little shine or reflection, so the team colour in the brightest facets reads easily at the game's zoom (owner, 2026-12-05). It is chosen by faction, not by the `ali_` prefix, wherever the mockup draws a Shardborn model.
@@ -196,7 +198,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - A Choir's area heal shows as a soft crystal glint on each unit it heals, not a beam to each.
   - Volleys leave one shot at a time from their own tips, with no gap.
   - Shattered shards appear as shard tiles, as any field does.
-  - A Shardborn death bursts into crystal fragments. The Starfall Engine's strike is a burst of crystal, like a large meteorite striking down (owner, 2026-12-05): over the last moments of the strike's delay a great crystal mass falls from the sky onto the target with a glowing trail, then lands in a heavy flash, rolling shockwave rings, great chunks of crystal thrown out and a glow that lingers for seconds. No smoke or fire; within the R3D-12 brightness cap.
+  - A Shardborn death bursts into crystal fragments. The Starfall Engine's strike comes from the side, a dark crystal meteor (owner, 2026-12-05, second review): over the last moments of the strike's delay a great, dark faceted crystal (deep violet and dark teal, not bright white) comes in from well off to one side of the target, across the screen, on a long, shallow diagonal, with a soft violet and teal trail, then lands in a big flash, rolling shockwave rings, great chunks of crystal thrown out (most of them on the way it came) and a glow that lingers for seconds. The target is marked only on the ground while it falls: no column or cone of light, at the target or the Engine. No smoke or fire; within the R3D-12 brightness cap.
 - **SHB-20**: In the classic view (`?renderer=classic`), every Shardborn kind has a voxel model in crystal colours, and a match plays there without errors.
 - **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
   - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.

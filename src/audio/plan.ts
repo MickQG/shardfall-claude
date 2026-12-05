@@ -61,7 +61,9 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
   switch (e.t) {
     case 'shot': {
       const k = who.kindOf(e.src);
-      return { ...base, at, size: 1, faction: k ? factionOfKind(k) : who.factionOf(e.owner) };
+      // The Monolith's beams deal rail damage but still sound as the prism beams they look like (SHB-19).
+      const name = e.weapon === 'rail' && k?.startsWith('shb_') ? 'laser' : base.name;
+      return { ...base, name, at, size: 1, faction: k ? factionOfKind(k) : who.factionOf(e.owner) };
     }
     case 'boom':
       return { ...base, at, size: explosionSize(e.r), faction: who.boomFaction(at.x, at.y) };

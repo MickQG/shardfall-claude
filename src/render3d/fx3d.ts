@@ -75,14 +75,20 @@ export const SHATTER_COLORS = [0xd6eef6, 0x5ff2e0, 0xb98cff, 0xf0fdff] as const;
 /** Ms after a crystal superweapon strike that its later crystal bursts go off (SHB-19). */
 const CASCADE_BURSTS = [60, 140, 230, 330, 440, 560] as const;
 /**
- * The Starfall's falling crystal (SHB-19; owner, 2026-12-05: like a large meteorite striking down): how long it falls before
- * the strike lands, ms (the last part of the launch's delay), how far up and how far off to the side it starts, tiles.
+ * The Starfall's falling crystal (SHB-19; owner, 2026-12-05: a dark crystal meteor coming in from the side, with no
+ * column of light): how long it falls before the strike lands, ms (the last part of the launch's delay), and where it
+ * starts: `CASCADE_SLANT` tiles off to one side of the target across the screen and `CASCADE_DROP` tiles up, a long,
+ * shallow diagonal.
  */
-export const CASCADE_FALL_MS = 1800;
-const CASCADE_DROP = 8;
-const CASCADE_SLANT = 8;
+export const CASCADE_FALL_MS = 2000;
+export const CASCADE_DROP = 7;
+export const CASCADE_SLANT = 18;
+/** Across the screen: the camera looks along the isometric heading (from +X +Z), so this ground axis runs left to right. */
+const CASCADE_SIDE = new THREE.Vector3(1, 0, -1).normalize();
+/** The meteor's dark crystal: deep violet and dark teal, not bright white. */
+export const METEOR_DARK = [0x2c1d63, 0x0f4f58, 0x3d2a85] as const;
 /** Below this height over the target the falling crystal sheds glowing motes; higher up (near the camera) its trail is drawn only as streaks, which keep their size. */
-const CASCADE_MOTES_BELOW = 5;
+const CASCADE_MOTES_BELOW = 8;
 /** The Starfall's shockwave rings: when each starts after impact, ms, and its size in blast radii. */
 const CASCADE_RINGS: readonly (readonly [number, number])[] = [[0, 1.8], [80, 2.8], [200, 3.9], [380, 5.2]];
 
@@ -194,13 +200,19 @@ export function shotDuration(look: WeaponLook, distance: number, flightMs: numbe
   return L.speed > 0 ? Math.max(30, (distance / L.speed) * 1000) : Math.max(80, flightMs);
 }
 
-/** The shards locked round a falling Starfall meteor: offset from its middle (tiles), length, and colour (0 teal, 1 violet, 2 pink). */
+/**
+ * The shards locked round a falling Starfall meteor: offset from its middle (tiles, before its size), length, and colour
+ * (0 dark teal, 1 deep violet, 2 a teal glow showing through a crack).
+ */
 const METEOR_SHARDS: readonly (readonly [number, number, number, number, 0 | 1 | 2])[] = [
-  [0.1, 0.45, 0.1, 1.0, 0],
-  [-0.2, -0.35, 0.3, 0.85, 1],
-  [0.25, 0.05, -0.45, 0.9, 2],
-  [-0.35, 0.2, -0.2, 0.7, 0],
-  [0.4, -0.3, 0.25, 0.65, 1],
+  [0.3, 0.9, 0.2, 2.0, 0],
+  [-0.4, -0.75, 0.6, 1.8, 1],
+  [0.5, 0.1, -0.9, 1.9, 0],
+  [-0.7, 0.4, -0.4, 1.5, 1],
+  [0.8, -0.6, 0.5, 1.4, 0],
+  [-0.2, 0.2, 0.95, 1.3, 1],
+  [0.6, 0.55, -0.35, 1.1, 2],
+  [-0.5, -0.3, -0.7, 1.0, 2],
 ];
 const METEOR_V = new THREE.Vector3();
 const METEOR_T = new THREE.Vector3();
@@ -497,10 +509,11 @@ export class CombatFx {
   puddles: Flash[] = [];
   /** Long-lived columns of light (superweapon beams). */
   private beams: { tail: Vec; head: Vec; born: number; life: number; width: number; color: number; intensity: number }[] = [];
-  /** Falling Starfall meteors (SHB-19): each falls from `from` to `to` between `start` and `end`. */
+  /** Falling Starfall meteors (SHB-19): each comes in from the side, from `from` to `to` between `start` and `end`. */
   meteors: { from: Vec; to: Vec; start: number; end: number; size: number; lastMote: number }[] = [];
   /** Superweapon targets, marked from launch until the strike lands (R3D-16). */
-  warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number }[] = [];
+  /** Marked superweapon targets (R3D-16); `sky`: with a targeting beam from the sky (not the Starfall's, SHB-19). */
+  warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number; sky: boolean }[] = [];
   /** Effects scheduled for later. */
   private later: { at: number; fn: (now: number) => void }[] = [];
   /** When each welder (by key) last threw sparks, so the spray keeps its rate whatever the frame rate (R3D-38). */
@@ -582,6 +595,11 @@ export class CombatFx {
   /** Live particle total. */
   get particleCount(): number {
     return this.smoke.live(this.clock) + this.glow.live(this.clock);
+  }
+
+  /** Columns of light standing now (superweapon launch and strike beams, R3D-16); the Starfall draws none (SHB-19). */
+  get beamCount(): number {
+    return this.beams.length;
   }
 
   /** Crystal fragments in flight (Shardborn hits and shatters, SHB-19), and their colours. */
@@ -1318,24 +1336,26 @@ export class CombatFx {
    */
   superweaponLaunch(from: Vec | null, top: number, to: Vec, radius: number, delayMs: number, style: RigStyle, now: number): void {
     const P = swOf(style);
-    // A launch site out of the viewer's sight (SW-2) shows nothing there: only the target is marked.
-    if (from) this.launchFlare(from, top, P, now);
-    // The Starfall Engine's needle throws off a burst of crystal as it fires (SHB-19).
-    if (from && style === 'crystal') this.shatter(from.clone().setY(from.y + top * 0.8), 1.2, P.fire, now);
-    this.mark(to, radius, delayMs, P, now);
-    // A great crystal falls from the sky onto the target over the last moments before the strike (SHB-19), coming in on a
-    // slant from the side of the launch.
-    if (style === 'crystal') {
+    const crystal = style === 'crystal';
+    // A launch site out of the viewer's sight (SW-2) shows nothing there: only the target is marked. The Starfall
+    // Engine sends no beam up (SHB-19): its needle flares and throws off a burst of crystal.
+    if (from) this.launchFlare(from, top, P, now, !crystal);
+    if (from && crystal) this.shatter(from.clone().setY(from.y + top * 0.8), 1.2, P.fire, now);
+    this.mark(to, radius, delayMs, P, now, !crystal);
+    // A great dark crystal meteor comes in from the side over the last moments before the strike (SHB-19): from well off
+    // to the launch's side of the target across the screen, on a long, shallow diagonal down onto it.
+    if (crystal) {
       const fall = Math.min(CASCADE_FALL_MS, delayMs);
-      const d = this.v.set(from ? to.x - from.x : 1, 0, from ? to.z - from.z : 0.6);
-      if (d.lengthSq() < 1e-6) d.set(1, 0, 0.6);
-      d.normalize();
-      const start = to.clone().addScaledVector(d, -CASCADE_SLANT).setY(to.y + CASCADE_DROP);
-      this.meteors.push({ from: start, to: to.clone(), start: now + delayMs - fall, end: now + delayMs, size: Math.max(0.6, Math.min(1, radius / 4.5)), lastMote: -1e9 });
+      const side = from && (from.x - to.x) * CASCADE_SIDE.x + (from.z - to.z) * CASCADE_SIDE.z < 0 ? -1 : 1;
+      const start = to.clone().addScaledVector(CASCADE_SIDE, side * CASCADE_SLANT).setY(to.y + CASCADE_DROP);
+      this.meteors.push({ from: start, to: to.clone(), start: now + delayMs - fall, end: now + delayMs, size: Math.max(0.75, Math.min(1.2, radius / 3)), lastMote: -1e9 });
     }
   }
 
-  /** Draw the falling Starfall meteors (SHB-19): a great faceted mass with a long glowing trail, speeding up as it falls. */
+  /**
+   * Draw the falling Starfall meteors (SHB-19): a great, dark faceted crystal mass, deep violet and dark teal with teal
+   * light in its cracks, tumbling in from the side with a long violet and teal trail, speeding up as it comes.
+   */
   private drawMeteors(now: number): void {
     const P = SW.shardborn;
     const r = this.rng;
@@ -1343,47 +1363,50 @@ export class CombatFx {
       if (now >= m.end + 60) return false;
       if (now < m.start) return true;
       const k = Math.min(1, (now - m.start) / (m.end - m.start));
-      // It speeds up as it falls.
-      const e = k * (0.45 + 0.55 * k);
+      // It speeds up a little as it comes.
+      const e = k * (0.7 + 0.3 * k);
       const at = this.v.lerpVectors(m.from, m.to, e);
       const dir = this.w.subVectors(m.to, m.from).normalize();
       const S = m.size;
-      // The mass: a great pale crystal with teal, violet and pink shards locked round it, all turning slowly.
-      const roll = now / 260;
-      this.crystals.add(at, dir, 1.4 * S, 0.75 * S, roll, P.deep, 0.85);
+      // The mass: a great dark crystal with dark teal and violet shards locked round it, all tumbling slowly.
+      const roll = now / 300;
+      this.crystals.add(at, dir, 3.2 * S, 1.7 * S, roll, METEOR_DARK[0], 1);
       METEOR_SHARDS.forEach(([ox, oy, oz, len, color], i) => {
         const p = METEOR_V.set(ox, oy, oz).multiplyScalar(S).applyAxisAngle(dir, roll).add(at);
-        this.crystals.add(p, dir, len * S, len * 0.35 * S, roll + i, color === 0 ? P.glow : color === 1 ? 0xd6eef6 : P.fire, 0.95);
+        const glow = color === 2;
+        this.crystals.add(p, dir, len * S, len * (glow ? 0.2 : 0.4) * S, roll + i, glow ? P.glow : METEOR_DARK[color === 0 ? 1 : 2], glow ? 0.9 : 1);
       });
-      // Its trail: a long teal glow with a white-hot core and a pink fringe, streaming back up the way it came.
-      METEOR_T.copy(at).addScaledVector(dir, -6 * S);
-      this.streaks.add(METEOR_T, at, 0.5 * S, P.fire, 0.5);
-      METEOR_T.copy(at).addScaledVector(dir, -5 * S);
-      this.streaks.add(METEOR_T, at, 0.3 * S, P.glow, 1.3);
-      METEOR_T.copy(at).addScaledVector(dir, -3 * S);
-      this.streaks.add(METEOR_T, at, 0.1 * S, P.core, 2);
-      if (now - m.lastMote > 28 && at.y - m.to.y < CASCADE_MOTES_BELOW) {
+      // Its trail: a long, soft violet wake with a teal glow inside, streaming back the way it came; no white-hot core.
+      METEOR_T.copy(at).addScaledVector(dir, -11 * S);
+      this.streaks.add(METEOR_T, at, 1.1 * S, P.deep, 0.35);
+      METEOR_T.copy(at).addScaledVector(dir, -8 * S);
+      this.streaks.add(METEOR_T, at, 0.55 * S, P.glow, 0.45);
+      METEOR_T.copy(at).addScaledVector(dir, -4 * S);
+      this.streaks.add(METEOR_T, at, 0.18 * S, P.glow, 0.7);
+      if (now - m.lastMote > 30 && at.y - m.to.y < CASCADE_MOTES_BELOW) {
         m.lastMote = now;
-        this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 90, size0: 0.8 * S, size1: 0.6 * S, color0: P.glow, color1: P.deep, alpha: 0.4 }, now);
-        for (let i = 0; i < (this.quality.rich ? 4 : 2); i++) {
-          this.glow.emit({ x: at.x + r.range(-0.3, 0.3) * S, y: at.y + r.range(-0.3, 0.3) * S, z: at.z + r.range(-0.3, 0.3) * S, vx: r.range(-0.6, 0.6), vy: r.range(0, 0.8), vz: r.range(-0.6, 0.6), life: r.range(500, 900), size0: 0.22 * S, size1: 0.04, color0: i % 2 ? P.glow : P.deep, color1: P.fire, alpha: 0.8, drag: 1.5 }, now);
+        // A soft teal glow round its leading face, and motes and chips shed into its wake.
+        METEOR_T.copy(at).addScaledVector(dir, 1.2 * S);
+        this.glow.emit({ x: METEOR_T.x, y: METEOR_T.y, z: METEOR_T.z, life: 100, size0: 1.3 * S, size1: 1.0 * S, color0: P.glow, color1: P.deep, alpha: 0.35 }, now);
+        for (let i = 0; i < (this.quality.rich ? 5 : 2); i++) {
+          this.glow.emit({ x: at.x + r.range(-0.6, 0.6) * S, y: at.y + r.range(-0.6, 0.6) * S, z: at.z + r.range(-0.6, 0.6) * S, vx: -dir.x * 2 + r.range(-0.6, 0.6), vy: r.range(0, 0.6), vz: -dir.z * 2 + r.range(-0.6, 0.6), life: r.range(500, 900), size0: 0.26 * S, size1: 0.04, color0: i % 2 ? P.glow : P.deep, color1: P.deep, alpha: 0.7, drag: 1.5 }, now);
         }
-        this.light(at.x, at.y, at.z, P.glow, 4 + 10 * k, 120, now, 5 + 5 * k);
+        this.light(at.x, at.y, at.z, P.glow, 3 + 8 * k, 120, now, 5 + 5 * k);
       }
-      this.shake = Math.max(this.shake, 0.04 * k);
+      this.shake = Math.max(this.shake, 0.05 * k);
       return true;
     });
   }
 
-  /** The flash and beam into the sky at a superweapon as it launches (R3D-16). */
-  private launchFlare(from: Vec, top: number, P: (typeof SW)[keyof typeof SW], now: number): void {
+  /** The flash at a superweapon as it launches, and (`sky`) a beam of light into the sky with motes streaming up it (R3D-16). */
+  private launchFlare(from: Vec, top: number, P: (typeof SW)[keyof typeof SW], now: number, sky = true): void {
     const r = this.rng;
     const base = from.clone().setY(from.y + top);
     this.glow.emit({ x: base.x, y: base.y, z: base.z, life: 280, size0: 1.2, size1: 2.6, color0: 0xffffff, color1: P.glow, alpha: 2 }, now);
-    const sky = base.clone().setY(base.y + 40);
-    this.beam(base, sky, 0.24, P.glow, 3, 1100, now);
-    this.beam(base, sky, 0.08, P.core, 7, 800, now);
-    for (let i = 0; i < (this.quality.rich ? 20 : 8); i++) {
+    const up = base.clone().setY(base.y + 40);
+    if (sky) this.beam(base, up, 0.24, P.glow, 3, 1100, now);
+    if (sky) this.beam(base, up, 0.08, P.core, 7, 800, now);
+    for (let i = 0; i < (sky ? (this.quality.rich ? 20 : 8) : 0); i++) {
       this.glow.emit({ x: base.x + r.range(-0.25, 0.25), y: base.y, z: base.z + r.range(-0.25, 0.25), vx: r.range(-0.3, 0.3), vy: r.range(4, 9), vz: r.range(-0.3, 0.3), life: r.range(700, 1100), size0: 0.09, size1: 0.02, color0: P.core, color1: P.glow, alpha: 1.4, drag: 0.4, delay: r.range(0, 300) }, now);
     }
     if (this.quality.rich) {
@@ -1396,9 +1419,9 @@ export class CombatFx {
     this.shake = Math.max(this.shake, 0.1);
   }
 
-  /** A superweapon's target, marked until the strike lands (R3D-16). */
-  private mark(to: Vec, radius: number, delayMs: number, P: (typeof SW)[keyof typeof SW], now: number): void {
-    this.warnings.push({ at: to.clone(), r: radius, start: now, end: now + delayMs, glow: P.glow, core: P.core, lastRing: -1e9, lastMote: -1e9, lastLight: -1e9 });
+  /** A superweapon's target, marked until the strike lands (R3D-16); `sky`, with a targeting beam from the sky. */
+  private mark(to: Vec, radius: number, delayMs: number, P: (typeof SW)[keyof typeof SW], now: number, sky = true): void {
+    this.warnings.push({ at: to.clone(), r: radius, start: now, end: now + delayMs, glow: P.glow, core: P.core, lastRing: -1e9, lastMote: -1e9, lastLight: -1e9, sky });
     this.puddle(to, radius * 0.75, now, P.glow, delayMs + 300, true);
   }
 
@@ -1466,25 +1489,25 @@ export class CombatFx {
   }
 
   /**
-   * The Starfall Engine's strike (SHB-19): the great falling crystal lands like a meteorite, in crystal, not fire. A heavy
+   * The Starfall Engine's strike (SHB-19): the dark crystal meteor lands from the side, in crystal, not fire. A heavy
    * white and teal impact flash, four shockwave rings rolling out wide, a wall of light along the ground, crystal bursts
-   * across the whole blast, great chunks of crystal thrown high to tumble down round the crater, and a glow that lingers
-   * for seconds, motes rising from it, where the shard patch forms. No smoke and no fires.
+   * across the whole blast, great chunks of dark and glowing crystal thrown high and on along the way it came, to tumble
+   * down round the crater, and a glow that lingers for seconds, motes rising from it, where the shard patch forms. No
+   * column of light, no smoke and no fires.
    */
   private cascadeStrike(at: Vec, radius: number, now: number): void {
     const P = SW.shardborn;
     const r = this.rng;
     const rich = this.quality.rich;
     const R = Math.max(1.5, radius);
-    // The falling crystal has landed: it is gone into the blast.
-    this.meteors = this.meteors.filter((m) => m.to.distanceTo(at) > 2);
+    // The meteor has landed: it is gone into the blast, and its pieces fly on the way it came.
+    const landed = this.meteors.find((m) => m.to.distanceTo(at) <= 2);
+    const on = landed ? new THREE.Vector3().subVectors(landed.to, landed.from).setY(0).normalize() : new THREE.Vector3();
+    this.meteors = this.meteors.filter((m) => m !== landed && m.to.distanceTo(at) > 2);
     // A heavy impact flash: a white core, a teal blast round it and a violet glow that lingers over the crater.
     this.glow.emit({ x: at.x, y: at.y + 0.6, z: at.z, life: 320, size0: R * 2.2, size1: R * 4, color0: 0xffffff, color1: P.core, alpha: 2 }, now);
     this.glow.emit({ x: at.x, y: at.y + 0.4, z: at.z, life: 650, size0: R * 1.3, size1: R * 3, color0: P.core, color1: P.glow, alpha: 1.3 }, now);
     this.glow.emit({ x: at.x, y: at.y + 0.3, z: at.z, life: 4200, size0: R * 1.6, size1: R * 2.4, color0: P.glow, color1: P.deep, alpha: 0.45 }, now);
-    const sky = at.clone().setY(at.y + 40);
-    this.beam(sky, at, R * 0.17, P.glow, 2.2, 1200, now);
-    this.beam(sky, at, R * 0.06, P.core, 2.6, 900, now);
     this.light(at.x, at.y + 1.5, at.z, P.glow, 110, 3500, now, 12 + R * 3);
     // The crater glows long after, cooling from teal to violet.
     this.puddle(at, R * 0.9, now, P.glow, 9000);
@@ -1504,17 +1527,18 @@ export class CombatFx {
       const p = new THREE.Vector3(at.x + Math.cos(a) * dd, at.y, at.z + Math.sin(a) * dd);
       this.after(now + d, (t) => this.shatter(p, 0.9, i % 2 ? P.fire : P.deep, t));
     });
-    // Great chunks of the crystal thrown high and wide, tumbling down round the crater.
-    for (let i = 0; i < (rich ? 26 : 12); i++) {
+    // Great chunks of the meteor thrown high and wide, most of them on along the way it came, tumbling down round the crater.
+    for (let i = 0; i < (rich ? 40 : 18); i++) {
       const a = r.range(0, Math.PI * 2);
-      const sp = r.range(2.5, 6.5);
+      const sp = r.range(2.5, 7);
+      const push = r.range(2, 6);
       this.fragments.push({
         at: at.clone().setY(at.y + 0.3),
-        vel: new THREE.Vector3(Math.cos(a) * sp, r.range(4, 9), Math.sin(a) * sp),
+        vel: new THREE.Vector3(Math.cos(a) * sp + on.x * push, r.range(4, 10), Math.sin(a) * sp + on.z * push),
         born: now,
-        life: r.range(1300, 2000),
-        size: r.range(0.22, 0.5),
-        color: [0xd6eef6, P.glow, P.deep, P.fire][i % 4]!,
+        life: r.range(1400, 2300),
+        size: r.range(0.3, i % 3 === 0 ? 0.95 : 0.6),
+        color: [METEOR_DARK[0], P.glow, METEOR_DARK[1], 0xd6eef6, METEOR_DARK[2], P.deep][i % 6]!,
         spin: r.range(-8, 8),
       });
     }
@@ -1665,9 +1689,12 @@ export class CombatFx {
     this.warnings = this.warnings.filter((w) => {
       if (now >= w.end) return false;
       const k = Math.max(0, (now - w.start) / Math.max(1, w.end - w.start));
-      // The targeting beam from the sky thickens and brightens as the strike nears.
-      this.w.copy(w.at).setY(w.at.y + 40);
-      this.streaks.add(this.w, w.at, 0.012 + 0.05 * k * k, w.glow, 1.5 + 4 * k);
+      // The targeting beam from the sky thickens and brightens as the strike nears; the Starfall's target is marked only
+      // on the ground (SHB-19).
+      if (w.sky) {
+        this.w.copy(w.at).setY(w.at.y + 40);
+        this.streaks.add(this.w, w.at, 0.012 + 0.05 * k * k, w.glow, 1.5 + 4 * k);
+      }
       if (now - w.lastRing > 520 - 380 * k) {
         w.lastRing = now;
         this.ring(w.at, w.r * 1.15, 420, now, w.glow);

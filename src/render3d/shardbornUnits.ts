@@ -35,7 +35,7 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  *   every one on three planted `stalk` legs a third of a circle apart (`tripodLegs`). `stride` is tiles per gait cycle, `turn` the hull's turn rate (rad/s). Other
  *   useful anims: `body` (takes pitch, roll and bob: put the hull under one), `turret` (turns toward the aim), `aim` or
  *   `elev` (pitch a gun or a lens), `spin` (turning prisms), `flap` (beating wings), `breathe` (a pulsing core), `cargo` (shards shown
- *   with the load; `fill` fills a vessel from the bottom up) and `tip` (unloading).
+ *   with the load; `grow` grows a crystal out of its base) and `tip` (unloading).
  * - Weapons: armed units need at least one `{ muzzle: true }` node where the shot leaves, its +X along the shot; `weapon`
  *   picks the shot's look (`WeaponLook` in rig.ts, drawn by fx3d.ts): every Shardborn beam is 'prism' (pink), the Lens
  *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
@@ -335,85 +335,85 @@ function lancer(): RigDef {
   };
 }
 
-/** The Tumbler's vessel (SHB-2): how high its lowest point floats, where its hollow starts and ends, and its radius. */
+/** The Tumbler's geode (SHB-2): how high its lowest point floats, its shell's radius, and its shell's middle. */
 export const TUMBLER_FLOAT = 0.2;
-const TUMBLER_FLOOR = 0.34;
-const TUMBLER_TOP = 0.86;
-const TUMBLER_R = 0.27;
+const TUMBLER_R = 0.28;
+const TUMBLER_MID = TUMBLER_FLOAT + TUMBLER_R;
+/** How far up the shell (a fraction of its radius) the opening in its top begins. */
+const TUMBLER_HOLE = 0.3;
 
 /**
- * Tumbler: an upright crystal vessel that hovers a little off the ground over a soft teal glow. A deep-teal bowl pointed
- * underneath holds a cage of six tall crystal ribs (team-coloured and teal in turn) bound by a collar, under a slowly
- * turning crown of shards. Through the gaps between the ribs its hollow shows: the shards it gathers stand in it and
- * fill it from the bottom up, as full as its load. Unloading at the Root Spire it backs onto the intake and tips back,
- * pouring the shards out behind it.
+ * The crystals a Tumbler grows as it mines, in the order they sprout: [shape, base, lean (radians from upright), heading
+ * (radians about Y from ahead), load range over which it grows]. The first sprout in the shell's opening, later ones
+ * crowd round them and break out through its flanks, the tallest last; unloading, they shrink away in reverse.
+ */
+const TUMBLER_XTALS: readonly (readonly [string, V3, number, number, readonly [number, number]])[] = [
+  ['xtalShort', [0.03, 0.5, 0.01], 0.15, 0.4, [0, 0.2]],
+  ['xtalShort', [-0.07, 0.5, 0.07], 0.4, 2.4, [0.04, 0.24]],
+  ['xtalShort', [0.06, 0.5, -0.08], 0.4, -1.1, [0.08, 0.28]],
+  ['xtalMid', [-0.05, 0.5, -0.05], 0.25, 3.6, [0.14, 0.4]],
+  ['xtalLilac', [0.11, 0.5, 0.06], 0.45, 0.5, [0.2, 0.46]],
+  ['xtalMid', [-0.12, 0.5, -0.1], 0.5, 3.9, [0.26, 0.52]],
+  ['xtalTall', [0, 0.48, 0], 0.05, 0, [0.32, 0.68]],
+  ['xtalLilac', [-0.09, 0.5, 0.12], 0.5, 2.1, [0.4, 0.7]],
+  ['xtalMid', [0.2, 0.5, -0.08], 0.85, -0.35, [0.48, 0.78]],
+  ['xtalShort', [-0.19, 0.5, 0.13], 0.95, 2.5, [0.54, 0.82]],
+  ['xtalMid', [-0.06, 0.5, -0.21], 0.9, -1.7, [0.6, 0.86]],
+  ['xtalTall', [0.09, 0.5, 0.11], 0.35, 0.9, [0.68, 0.94]],
+  ['xtalLilac', [0.13, 0.48, 0.19], 0.95, 1.0, [0.74, 1]],
+  ['xtalMid', [-0.13, 0.5, 0.0], 0.4, 3.1, [0.8, 1]],
+];
+
+/**
+ * Tumbler: a floating geode, hovering a little off the ground over a soft teal glow. Its shell is the Geode's: rough,
+ * faceted deep-teal crystal split by glowing cracks and pitted with cavities of pink crystal, broken open on top, where
+ * deep violet and pink crystal lines it. As it mines, crystals grow up out of the opening, rising and multiplying, and
+ * at last break out through its flanks, as many and as tall as its load; team-coloured ones stand tallest. Unloading at
+ * the Root Spire, it backs onto the intake and tilts back, and its crystals shrink away into it as it empties.
  */
 function tumbler(): RigDef {
-  const F = TUMBLER_FLOOR;
-  const T = TUMBLER_TOP;
   const R = TUMBLER_R;
+  const xtal = (len: number, r: number, paint: Paint) => (): Shape => gem(shape(), [0, 0, 0], [0, len, 0], r, paint, { base: 0.08, tip: 0.3, taper: 0.85, seg: 5 });
   return {
     move: 'hover',
     turn: 5,
     radius: 0.7,
     height: 1.0,
     shapes: {
-      vessel: () => {
+      // The geode shell, in its own frame with Z up (the node turns it upright): open on top, lined inside.
+      shell: () => {
         const s = shape();
-        // The bowl: a deep-teal geode half, pointed underneath and open on top, its floor at F; deep violet crystal lines it.
-        s.lathe([[0, TUMBLER_FLOAT], [R * 0.72, F - 0.1], [R * 1.08, F + 0.04], [R * 1.04, F + 0.1], [R * 0.86, F + 0.07], [0, F]], SHELL, { seg: 6 });
-        s.lathe([[0, F + 0.005], [R * 0.84, F + 0.06], [R * 0.8, F + 0.07], [0, F + 0.015]], SHARD_DEEP, { seg: 6 });
-        // Crystals jutting from the bowl's flanks, between the ribs.
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          const c = Math.cos(a);
-          const sn = Math.sin(a);
-          gem(s, [c * R * 0.7, F - 0.06, sn * R * 0.7], [c * R * 1.25, F - 0.12 + 0.03 * (i % 2), sn * R * 1.25], 0.035, i % 3 === 0 ? LILAC : SHARD_DEEP, { tip: 0.5, seg: 4 });
-        }
-        // The ribs: six tall crystal staves standing round the hollow from the bowl's rim to the collar, flaring a little.
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-          const c = Math.cos(a);
-          const sn = Math.sin(a);
-          gem(s, [c * R * 0.98, F + 0.02, sn * R * 0.98], [c * R * 1.08, T + 0.02, sn * R * 1.08], 0.055, i % 2 ? 'team' : SHARD, { base: 0.06, tip: 0.06, seg: 4 });
-        }
-        // The collar binding the staves at the top: a faceted band of deep violet crystal.
-        s.lathe([[R * 0.86, T - 0.05], [R * 1.12, T - 0.02], [R * 1.12, T + 0.04], [R * 0.86, T + 0.06], [R * 0.86, T - 0.05]], SHARD_DEEP, { seg: 6 });
-        return s;
-      },
-      crown: () => {
-        const s = shape();
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2;
-          const c = Math.cos(a);
-          const sn = Math.sin(a);
-          gem(s, [c * R * 0.8, T, sn * R * 0.8], [c * R * 1.05, T + 0.16 + 0.04 * (i % 2), sn * R * 1.05], 0.035, i % 2 ? SHARD_LIGHT : LILAC, { tip: 0.45, seg: 4 });
+        const outer = geodeShell(R, 0.07, 23, TUMBLER_HOLE);
+        s.add(outer, SHELL);
+        s.add(geodeShell(R * 0.94, 0.05, 24, TUMBLER_HOLE, true), SHARD_DEEP);
+        // The bed of the opening: deep violet crystal, pink glowing up through its middle.
+        s.ball(R * 0.75, SHARD_DEEP, { at: [0, 0, R * 0.05], scale: [1, 1, 0.3], seg: 5 });
+        s.ball(R * 0.3, PINK, { at: [0, 0, R * 0.12], scale: [1, 1, 0.4], seg: 5 });
+        const pits: [number, number][] = [[0.1, 0.5], [-0.3, 1.7], [0.2, 2.8], [-0.5, 3.9], [0.05, 5.0], [-0.75, 0.9], [-0.7, 3.0], [-0.2, 5.7]];
+        pits.forEach(([la, lo], i) => cavity(s, R, la, lo, 50 + i, i % 3 === 0));
+        const m = shellMesh(outer);
+        crack(s, m, -0.1, 0.2, 5, 0.32, 8, TEAL);
+        crack(s, m, 0.05, 2.2, 5, 0.32, 9, VIOLET);
+        crack(s, m, -0.35, 4.3, 5, 0.32, 10, TEAL);
+        // Jagged teeth of crystal round the opening's rim, team-coloured in turn.
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2 + 0.2;
+          const c = Math.cos(a) * R * 0.8;
+          const sn = Math.sin(a) * R * 0.8;
+          gem(s, [c * 1.05, sn * 1.05, R * 0.2], [c * 1.15, sn * 1.15, R * (0.5 + 0.08 * (i % 2))], 0.035, i % 3 === 0 ? 'team' : i % 2 ? SHARD_LIGHT : SHARD_DEEP, { tip: 0.5, seg: 4 });
         }
         return s;
       },
-      // The soft glow it floats on, well below the hull's point so the hull clears it as it tips to unload.
+      // The soft glow it floats on, well below the shell so the shell clears it as it tilts to unload.
       under: () => {
         const s = shape();
         s.ball(0.1, TEAL, { at: [0, TUMBLER_FLOAT - 0.065, 0], scale: [1, 0.25, 1], seg: 6, glow: true });
         return s;
       },
-      // The gathered shards standing in the hollow, from its floor up to just under the collar.
-      shards: () => {
-        const s = shape();
-        const H = T - F - 0.04;
-        const spikes: [number, number, number, number, Paint][] = [
-          [0, 0, 1, 0.07, SHARD_LIGHT],
-          [0.11, 0.02, 0.85, 0.05, 'team'],
-          [-0.1, 0.06, 0.92, 0.05, SHARD],
-          [0.02, -0.12, 0.8, 0.05, LILAC],
-          [-0.05, 0.12, 0.75, 0.045, 'team'],
-          [0.09, -0.09, 0.7, 0.045, SHARD],
-          [-0.12, -0.06, 0.66, 0.045, SHARD_LIGHT],
-        ];
-        for (const [x, z, h, r, p] of spikes) gem(s, [x, F + 0.01, z], [x * 1.15, F + H * h, z * 1.15], r, p, { tip: 0.3, seg: 5 });
-        s.cyl(0.03, H * 0.9, TEAL, { at: [0, F + H * 0.45, 0], seg: 5, glow: true });
-        return s;
-      },
+      xtalTall: xtal(0.62, 0.075, 'team'),
+      xtalMid: xtal(0.44, 0.062, SHARD_LIGHT),
+      xtalShort: xtal(0.3, 0.052, SHARD),
+      xtalLilac: xtal(0.38, 0.05, LILAC),
     },
     root: {
       kids: [
@@ -421,12 +421,16 @@ function tumbler(): RigDef {
           anim: { k: 'body' },
           kids: [
             {
-              // Unloading, the whole vessel tips back about its point, pouring its shards out behind it.
-              anim: { k: 'tip', pivot: [0, TUMBLER_FLOAT, 0], max: 0.45 },
+              // Unloading, the whole geode tilts back about its lowest point over the intake as its crystals shrink.
+              anim: { k: 'tip', pivot: [0, TUMBLER_FLOAT, 0], max: 0.35 },
               kids: [
-                { geo: 'vessel' },
-                { geo: 'crown', anim: { k: 'spin', axis: 'y', rate: 0.5 } },
-                { geo: 'shards', anim: { k: 'cargo', pivot: [0, F, 0], fill: true } },
+                { geo: 'shell', at: [0, TUMBLER_MID, 0], rot: [-Math.PI / 2, 0, 0] },
+                ...TUMBLER_XTALS.map(([geo, at, lean, head, grow]): RigNode => ({
+                  geo,
+                  at,
+                  rot: [lean * Math.sin(head), 0, -lean * Math.cos(head)],
+                  anim: { k: 'cargo', grow },
+                })),
               ],
             },
             { geo: 'under', anim: { k: 'breathe', amp: 0.12, rate: 2.4 } },

@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFS, buildingDef, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import type { SimEvent } from '../../src/sim';
+import { worldSoundFor, type SoundWho } from '../../src/audio/plan';
 import { BUILDING_RIGS, DOCK_RIGS, dockFrame, dockIntake, dockYaw } from '../../src/render3d/buildings3d';
 import { CRYSTAL_DEBRIS, Debris } from '../../src/render3d/debris3d';
 import { FACTION_STYLE, kindFaction, kindStyle } from '../../src/render3d/factionStyle';
-import { CASCADE_FALL_MS, CombatFx, FOCUS_AHEAD, focusJunction, LOOKS, PRISM_PINK, SHATTER_COLORS } from '../../src/render3d/fx3d';
+import { CASCADE_FALL_MS, CombatFx, FOCUS_AHEAD, focusJunction, LOOKS, METEOR_DARK, PRISM_PINK, SHATTER_COLORS } from '../../src/render3d/fx3d';
 import { muzzleCount, rigStyle } from '../../src/render3d/rig';
 import { BOUNCE_MS, fallbackLook, HOLD_TAIL_MS, planShot, type ShotEvent } from '../../src/render3d/shotPlan';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
@@ -105,6 +106,14 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     const def = UNIT_RIGS.shb_monolith!();
     expect(muzzleCount(def)).toBe(3);
     expect(def.charge).toBeGreaterThan(0);
+    // Its beams deal rail damage (spec 035) but keep their pink prism look, chosen by its model, not the Aegis or Vrax rail.
+    expect(unitDef('shb_monolith').weapon?.type).toBe('rail');
+    expect(def.weapon).toBe('prism');
+    for (const v of [0, 1, 2]) expect(planShot(shot({ weapon: 'rail', volley: v, delay: v * 4 }), def.weapon, MS)).toMatchObject({ look: 'prism', muzzle: v });
+    // And they still sound as the prism beams they look like; the walkers' rails still sound as rails.
+    const who: SoundWho = { kindOf: (id) => (id === 7 ? 'shb_monolith' : 'hum_sentinel'), factionOf: () => 'crystal', boomFaction: () => 'crystal' };
+    expect(worldSoundFor(shot({ weapon: 'rail' }), 0, who).name).toBe('laser');
+    expect(worldSoundFor(shot({ weapon: 'rail', src: 8 }), 0, who).name).toBe('rail');
     const view = readFileSync('src/render3d/view3d.ts', 'utf8');
     expect(view).toContain('if (index !== undefined) return rig.muzzles[index % rig.muzzles.length]');
     // The shot starts at the muzzle's own world position: no gap between the tip and the shot.
@@ -179,31 +188,44 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(view).toContain("this.debris.spawn('crystalBuilding'");
   });
 
-  it('SHB-19: the Starfall Engine launches and strikes in a burst of crystal, not fire and smoke', () => {
+  it('SHB-19: the Starfall Engine strikes from the side, a dark crystal meteor, in a burst of crystal with no column of light, fire or smoke', () => {
     const fx = new CombatFx();
     const to = new THREE.Vector3(14, 0, 9);
     fx.superweaponLaunch(new THREE.Vector3(2, 0, 2), 3, to, 1.5, 3000, 'crystal', 0);
     fx.update(16, 0.016);
     expect(fx.fragmentColors.length).toBeGreaterThan(0);
+    // The target is marked on the ground only: no targeting beam from the sky, and no launch beam into it.
     expect(fx.warnings).toHaveLength(1);
-    // A great crystal falls from the sky with a trail over the last moments before the strike, landing on the target.
+    expect(fx.warnings[0]!.sky).toBe(false);
+    expect(fx.beamCount).toBe(0);
+    // A dark crystal meteor comes in from the side over the last moments before the strike, landing on the target: it
+    // starts well off to one side, on a long, shallow diagonal (much further across than down).
     expect(fx.meteors).toHaveLength(1);
     const m = fx.meteors[0]!;
     expect(m.end).toBe(3000);
     expect(m.end - m.start).toBe(CASCADE_FALL_MS);
-    expect(m.from.y - m.to.y).toBeGreaterThan(6);
+    const across = Math.hypot(m.from.x - m.to.x, m.from.z - m.to.z);
+    expect(m.from.y - m.to.y).toBeGreaterThan(4);
+    expect(across).toBeGreaterThan(12);
+    expect(across).toBeGreaterThan(2 * (m.from.y - m.to.y));
     expect(m.to.distanceTo(to)).toBeLessThan(1e-6);
+    // Dark crystal: deep violet and dark teal, not bright white.
+    for (const c of METEOR_DARK) expect(Math.max(...new THREE.Color(c).toArray())).toBeLessThan(0.6);
     for (let t = 32; t < 2990; t += 16) fx.update(t, 0.016);
     expect(fx.meteors).toHaveLength(1);
     expect(fx.particleCounts.smoke).toBe(0);
+    expect(fx.beamCount).toBe(0);
     const strike = new CombatFx();
     strike.superweaponStrike(to, 1.5, 'crystal', 0);
     // The strike ends the fall where it lands.
     fx.superweaponStrike(to, 1.5, 'crystal', 3000);
     expect(fx.meteors).toHaveLength(0);
+    expect(fx.beamCount).toBe(0);
+    expect(strike.beamCount).toBe(0);
     expect(strike.shake).toBeGreaterThan(0.2);
     for (let t = 16; t < 700; t += 16) strike.update(t, 0.016);
     expect(strike.fragmentColors.length).toBeGreaterThan(40);
+    expect(strike.fragmentColors.some((c) => (METEOR_DARK as readonly number[]).includes(c))).toBe(true);
     expect(strike.particleCounts.smoke).toBe(0);
     expect(strike.puddles.some((p) => p.mesh.visible)).toBe(true);
     // Aegis and Vrax strikes still smoke.
@@ -211,6 +233,8 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     lance.superweaponStrike(to, 4, 'metal', 0);
     lance.update(700, 0.016);
     expect(lance.particleCounts.smoke).toBeGreaterThan(0);
+    // The Aegis lance keeps its pillar of light.
+    expect(lance.beamCount).toBeGreaterThan(0);
   });
 
   it('SHB-19: a Shatter glints where it forms, and new shard tiles are redrawn within a few ticks however ticks fall between frames', () => {
