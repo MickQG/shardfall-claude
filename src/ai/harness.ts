@@ -1,6 +1,6 @@
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../data/defs';
 import { skirmishConfig, type MapId } from '../data/maps';
-import { createGame, FP, hash, Rng, snapshot, submit, tick, type Game } from '../sim';
+import { createGame, FP, hash, RESONANCE_LINK, Rng, snapshot, submit, tick, type Game } from '../sim';
 import { Hv } from '../sim/state';
 import { AI, type AiRules, type AiStats, type Difficulty, type Personality } from './ai';
 import { kitOf, type Kit } from './kit';
@@ -84,6 +84,8 @@ export interface MatchResult {
   economy: [EconomyLog, EconomyLog];
   /** Value traded (HAR-8): what each side lost, and so what it destroyed of the other's. */
   traded: [Traded, Traded];
+  /** How each player played its faction's own mechanics (SHB-23 to SHB-28), read off the game state and its events. */
+  play: [PlayLog, PlayLog];
   /** Both players' stock (AI-22) at the first attack a steamroll opponent (HAR-5) launched, or null if none did. */
   atLaunch: { tick: number; by: number; at: [EconomyAt, EconomyAt]; army: [ArmyAt, ArmyAt] } | null;
 }
@@ -111,6 +113,23 @@ export interface ArmyAt {
   artillery: number;
   heroes: number;
 }
+
+/**
+ * One player's use of the Shardborn mechanics over a match (SHB-23 to SHB-28), for any faction whose data has them: what
+ * it trained, its channelled lasers' firings and Focus, and how linked (Resonance, SHB-9) its fighting units stood.
+ */
+export interface PlayLog {
+  /** Units of each kind it had at some point (sampled every 10 ticks), each counted once. */
+  trained: Record<string, number>;
+  /** Firings of its channelled lasers (SHB-13): each lead's or lone lens's beam and each feeder's, and of those the ones in a Focus group of two or more (SHB-14). */
+  channelShots: number;
+  focusShots: number;
+  /** Samples (every LINK_SAMPLE ticks) of its armed resonant units fighting (with a target), and the linked allies they had, summed (SHB-9, SHB-27). */
+  fightSamples: number;
+  fightLinks: number;
+}
+/** How often (ticks) the harness counts the linked allies of fighting resonant units (SHB-27). */
+export const LINK_SAMPLE = 40;
 
 /** How near (tiles, to a building's footprint) its own buildings a unit counts as at home (AI-23 measurement). */
 export const HOME_RANGE = 12;
@@ -177,6 +196,29 @@ export function playMatch(o: MatchOptions): MatchResult {
     { at: [], refineryLostAt: -1, factory2At: -1, factory3At: -1 },
   ];
   const kits = [kitOf(o.factions[0]), kitOf(o.factions[1])];
+  const play: [PlayLog, PlayLog] = [0, 1].map(() => ({ trained: {}, channelShots: 0, focusShots: 0, fightSamples: 0, fightLinks: 0 })) as [PlayLog, PlayLog];
+  const seenUnits = new Set<number>();
+  /** Resonance links (SHB-9) of a player's fighting armed units, counted as the simulation links them: centres within RESONANCE_LINK tiles, or both near the same Choir. */
+  const sampleLinks = (): void => {
+    const res = s.units.filter((u) => u.hp > 0 && unitDef(u.kind).resonant);
+    if (res.length === 0) return;
+    const r2 = (RESONANCE_LINK * FP) ** 2;
+    const d2 = (a: { x: number; y: number }, b: { x: number; y: number }): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+    const choirs = res.filter((u) => unitDef(u.kind).choir);
+    for (const u of res) {
+      if (u.target < 0 || !unitDef(u.kind).weapon) continue;
+      const near = (c: (typeof res)[number]): boolean => d2(u, c) <= (((unitDef(c.kind).choir ?? 0) * FP) ** 2);
+      const mine = choirs.filter((c) => c.owner === u.owner && near(c));
+      let n = 0;
+      for (const a of res) {
+        if (a === u || a.owner !== u.owner) continue;
+        if (d2(u, a) <= r2 || mine.some((c) => a === c || d2(a, c) <= (((unitDef(c.kind).choir ?? 0) * FP) ** 2))) n++;
+      }
+      const log = play[u.owner] as PlayLog;
+      log.fightSamples++;
+      log.fightLinks += n;
+    }
+  };
   const refineriesSeen = [new Set<number>(), new Set<number>()];
   const s = game.state;
   let atLaunch: MatchResult['atLaunch'] = null;
@@ -290,6 +332,11 @@ export function playMatch(o: MatchOptions): MatchResult {
     }
     tick(game);
     for (const e of s.events) {
+      if (e.t === 'shot' && (e.weapon === 'lensFeed' || (e.hold !== undefined && UNIT_DEFS[s.units.find((u) => u.id === e.src)?.kind ?? '']?.weapon?.channel))) {
+        const log = play[e.owner] as PlayLog;
+        log.channelShots++;
+        if (e.weapon === 'lensFeed' || (e.focus ?? 1) >= 2) log.focusShots++;
+      }
       if (e.t !== 'die') continue;
       const d = UNIT_DEFS[e.kind];
       if (d) tradeUnits[e.owner] = (tradeUnits[e.owner] as number) + d.cost;
@@ -297,6 +344,13 @@ export function playMatch(o: MatchOptions): MatchResult {
     }
     if (s.tick % 10 !== 0) continue;
     if (atLaunch === null) sweep();
+    for (const u of s.units) {
+      if (seenUnits.has(u.id)) continue;
+      seenUnits.add(u.id);
+      const log = play[u.owner] as PlayLog;
+      log.trained[u.kind] = (log.trained[u.kind] ?? 0) + 1;
+    }
+    if (s.tick % LINK_SAMPLE === 0) sampleLinks();
 
     const t = s.tick;
     if (t >= SCOUT_SAMPLE_FROM && t % SCOUT_SAMPLE === 0) {
@@ -396,7 +450,7 @@ export function playMatch(o: MatchOptions): MatchResult {
     const own = (tradeUnits[p] as number) + (tradeBuildings[p] as number);
     return { lostUnits: tradeUnits[p] as number, lostBuildings: tradeBuildings[p] as number, lost: own, destroyed: (tradeUnits[1 - p] as number) + (tradeBuildings[1 - p] as number) };
   }) as [Traded, Traded];
-  return { winner, reason, ticks: s.tick, material: m, hash: hash(game), violations: viol, ai: [ais[0].stats, ais[1].stats], peak, orders, watch: watched, economy, traded, atLaunch };
+  return { winner, reason, ticks: s.tick, material: m, hash: hash(game), violations: viol, ai: [ais[0].stats, ais[1].stats], peak, orders, watch: watched, economy, traded, play, atLaunch };
 }
 
 /** Shared by tests and the CLI: sum of every violation counter. */
