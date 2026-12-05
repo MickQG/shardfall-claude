@@ -2,7 +2,7 @@
 
 Player-facing input only. No simulation rules, costs or AI behaviour change.
 
-- **CTL-6**: Pressing `Q` selects every living combat unit the player owns (harvesters excluded), on or off screen; with nothing to select the selection is left unchanged. Pressing `Q` twice quickly also centres the camera on the group.
+- **CTL-6**: Pressing `Q` selects every living combat unit the player owns (harvesters excluded; the Field Mender and the Shardborn Choir count as combat units, so Q, a box and attack-move all include them), on or off screen; with nothing to select the selection is left unchanged. Pressing `Q` twice quickly also centres the camera on the group.
 - **CTL-7**: The graphics-quality toggle moves from `Q` to `F2`; `Q` no longer changes quality, and the on-screen hint text names the new key.
 - **CTL-8**: Pressing `F` with combat units selected arms attack-move; the next right-click on the map orders the selected units to attack-move to that point, using the existing attack-move command, and disarms it. A left-click or `Escape` disarms it without an order, and the left-click also does its usual job in the same press (a click selects, a drag starts a box). With no combat unit selected `F` does nothing. Attack-move is available only this way: `Ctrl` never arms or changes an order, and the camera panning keys (`W` `A` `S` `D`) never arm any order.
 - **CTL-9**: When a production building is selected, a line is drawn from the building to its rally point; the line is not drawn when the building has no explicit rally point or is not selected.
