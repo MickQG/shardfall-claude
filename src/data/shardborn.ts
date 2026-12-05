@@ -1,0 +1,108 @@
+import type { BuildingDef, UnitDef } from './defs';
+
+/**
+ * The Shardborn, a third faction (spec 035): the roster as data (SHB-1). Since milestone 1 these kinds are part of
+ * UNIT_DEFS and BUILDING_DEFS, after the Aegis and Vrax kinds (SHB-6); the mockup (`?mockup=shardborn`, SHB-5) still
+ * reads them from here.
+ */
+
+/** The Shardborn's faction id (SHB-6). */
+export const SHARDBORN = 'crystal' as const;
+
+export type ShardbornUnitDef = UnitDef & { faction: typeof SHARDBORN };
+export type ShardbornBuildingDef = BuildingDef & { faction: typeof SHARDBORN };
+
+const f = SHARDBORN;
+
+/** Shatter (SHB-11): the percent of a Shardborn unit's cost that forms as shards where it dies. */
+export const SHATTER_PCT = 40;
+/** Rooted mining (SHB-10): a Root Spire takes shards every this many ticks... */
+export const ROOT_MINE_EVERY = 10;
+/** ...this many at a time: about half a Shard Hauler's income beside a field (measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10; 24 until 2026-12-06)... */
+export const ROOT_MINE_TAKE = 10;
+/** ...from one tile under it or within this many tiles of its footprint (Chebyshev). */
+export const ROOT_MINE_REACH = 3;
+/** Resonance (SHB-9): how far a Choir widens the link, tiles. */
+export const CHOIR_LINK = 5;
+/** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
+export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
+/** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
+export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
+/** ...and on an attack-move it holds while a unit of its owner within this many tiles of it is fighting. */
+export const CHOIR_ESCORT = 3;
+/** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
+export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
+
+/** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
+const r = { resonant: true, shatter: SHATTER_PCT } as const;
+
+export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>> = {
+  shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 1450, cost: 0, buildTime: 0, requires: [], power: 20, vision: 9, hq: true, tier: 1 },
+  shb_well: { faction: f, name: 'Prism Well', w: 2, h: 2, hp: 550, cost: 275, buildTime: 300, requires: ['shb_core'], power: 65, vision: 5, tier: 1 },
+  // Rooted economy (spec 035): mines the shard tiles under it and within 3 tiles of it, and docks Tumblers.
+  shb_root: { faction: f, name: 'Root Spire', w: 3, h: 2, hp: 850, cost: 600, buildTime: 500, requires: ['shb_well'], power: -14, vision: 6, refinery: true, tier: 1, mines: { every: ROOT_MINE_EVERY, take: ROOT_MINE_TAKE, reach: ROOT_MINE_REACH } },
+  shb_garden: { faction: f, name: 'Facet Garden', w: 2, h: 2, hp: 650, cost: 375, buildTime: 400, requires: ['shb_well'], power: -9, vision: 6, tier: 1 },
+  shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1050, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 6, tier: 2 },
+  shb_refractor: {
+    faction: f, name: 'Refractor', w: 1, h: 1, hp: 800, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 8, needsPower: true, tier: 1,
+    weapon: { damage: 40, range: 7, cooldown: 24, type: 'prism', antiAir: true, antiGround: true },
+  },
+  shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 6, tier: 3 },
+  shb_cascade: {
+    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 6, needsPower: true, tier: 3,
+    superweapon: { charge: 20 * 230, damage: 850, radius: 4.5, seeds: CASCADE_SEEDS },
+  },
+};
+
+export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
+  shb_tumbler: { faction: f, name: 'Tumbler', speed: 32, hp: 380, radius: 96, vision: 6, cost: 400, buildTime: 450, builtAt: 'shb_forge', requires: ['shb_root'], armor: 'heavy', capacity: 200, role: 'harvester', ...r },
+  shb_shardling: {
+    faction: f, name: 'Shardling', speed: 27, hp: 90, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
+    // Fires a volley of three small crystal shards, not a beam (owner, 2026-12-05): the same damage a second against
+    // infantry as the old prism beam (5 every 10 ticks), through the volley rules (SHB-12).
+    weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: false, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
+  },
+  shb_lancer: {
+    faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
+    // Fires a volley of three crystal shards, not a beam (owner, 2026-12-05).
+    weapon: { damage: 12, range: 6, cooldown: 24, type: 'rocket', antiAir: true, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
+  },
+  shb_flicker: {
+    faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'scout', ...r,
+    weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: true, antiGround: true },
+  },
+  shb_geode: {
+    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
+    weapon: { damage: 36, range: 4, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
+  },
+  shb_lens: {
+    faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
+    // A continuous laser, direct fire, held on its target in damage ticks: 13 every 10 ticks, the same damage per second
+    // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
+    // (Focus): a channelled laser (SHB-13, SHB-14). Its `laser` damage burns armour and buildings, little use against
+    // infantry (owner, 2026-12-05).
+    weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
+  },
+  // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
+  // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).
+  shb_choir: {
+    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'support', ...r, choir: CHOIR_LINK,
+    repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
+  },
+  shb_monolith: {
+    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r,
+    // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
+    // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19).
+    weapon: { damage: 34, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
+  },
+  shb_heartstone: {
+    faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r,
+    // Three crystal blasts in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
+    weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', flight: 8, antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
+  },
+};
+
+/** A Shardborn unit kind's definition, or undefined for any other kind. */
+export const shardbornUnit = (kind: string): ShardbornUnitDef | undefined => SHARDBORN_UNITS[kind];
+/** A Shardborn building kind's definition, or undefined for any other kind. */
+export const shardbornBuilding = (kind: string): ShardbornBuildingDef | undefined => SHARDBORN_BUILDINGS[kind];

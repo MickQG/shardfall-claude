@@ -1,6 +1,7 @@
 import { DIFFICULTIES, resolvePersonality } from './ai/ai';
 import { brawlConfig, duelConfig, mapIdOf, mapSeedOf, resolveMapSeed, rushConfig, showcaseConfig, skirmishConfig } from './data/maps';
-import { buildingDef, unitDef } from './data/defs';
+import { buildingDef, unitDef, type Faction } from './data/defs';
+import { factionOf, factionsOfParams } from './ui/factionPick';
 import { AudioEngine } from './audio/engine';
 import { BattleIntensity } from './audio/intensity';
 import { worldSoundFor, type SoundWho } from './audio/plan';
@@ -49,7 +50,7 @@ const host = document.getElementById('app');
 if (!host) throw new Error('missing #app');
 // Up at once, before three.js loads and the battlefield is built: never a black screen (UI-12).
 const params = new URLSearchParams(location.search);
-const loading = showLoading('Preparing the battlefield…', params.get('faction') === 'alien' ? 'alien' : 'human', tipOf(Date.now()));
+const loading = showLoading('Preparing the battlefield…', factionOf(params.get('faction'), 'human'), tipOf(Date.now()));
 // An online match (NET-1) is handed over by the menu in this page; a reloaded online page has lost its connection, so
 // it goes back to the menu.
 const match = activeMatch();
@@ -59,10 +60,10 @@ if (params.has('online') && !match) {
 }
 /** This browser's seat: player 0 alone or as host, player 1 as an online guest. */
 const PLAYER = match?.me ?? 0;
-const myFaction = params.get('faction') === 'alien' ? 'alien' : 'human';
+const [myFaction, enemyFaction] = factionsOfParams(params);
 const level = (['easy', 'medium', 'hard'] as const).find((d) => d === params.get('difficulty')) ?? 'medium';
 const scenario = params.get('scenario');
-const opts = { factions: [myFaction, myFaction === 'human' ? 'alien' : 'human'] as ['human' | 'alien', 'human' | 'alien'], bonuses: [0, DIFFICULTIES[level].bonus] as [number, number], map: mapIdOf(params.get('map')), mapSeed: resolveMapSeed(mapSeedOf(params.get('mapseed'), 1)) };
+const opts = { factions: [myFaction, enemyFaction] as [Faction, Faction], bonuses: [0, DIFFICULTIES[level].bonus] as [number, number], map: mapIdOf(params.get('map')), mapSeed: resolveMapSeed(mapSeedOf(params.get('mapseed'), 1)) };
 const seed = seedOf(params.get('seed'), Date.now() % 100000);
 /** The AI opponent's personality (AI-12): picked in the menu, or drawn from the game seed for Random (MENU-5). */
 const personality = resolvePersonality(params.get('personality'), seed);
@@ -340,8 +341,8 @@ const sidebar = new Sidebar({
   refused: (reason) => refuse(reason),
 }, myFaction);
 
-const FACTION_NAME = { human: 'Aegis Union', alien: 'Vrax Hive' } as const;
-const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c' } as const;
+const FACTION_NAME = { human: 'Aegis Union', alien: 'Vrax Hive', crystal: 'Shardborn' } as const;
+const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c', crystal: '#5ff2e0' } as const;
 
 /** Score table and army graph for the result screen (SCR-3). */
 function scoreView(snap: Snapshot): ScoreView {
@@ -484,7 +485,8 @@ function frame(prevTime: number): (t: number) => void {
         lastAlertTick = curr.tick;
         for (const a of alerts.update(curr)) {
           hud.toast(a.text, a.level);
-          audio.play(a.id === 'structure' ? 'built' : a.level === 'info' ? 'ready' : 'alert');
+          // A finished building sounds in the player's palette: the Shardborn's rings in glass (SHB-32).
+          audio.play(a.id === 'structure' ? 'built' : a.level === 'info' ? 'ready' : 'alert', 1, { faction: myFaction });
           if (a.at && minimap) minimap.ping(a.at.tx, a.at.ty, t, a.level === 'bad' ? '#ff5a4a' : '#ffd34a');
         }
       }
@@ -942,7 +944,7 @@ async function boot(): Promise<void> {
     /** Renders a dense battle offline through the real engine graph and returns its peak sample (AUD-12). */
     audioBurst: (n?: number) => import('./audio/offline').then((m) => m.renderBurst(n)),
     /** Renders the score offline through the real engine graph at a battle level and returns its loudness (AUD-13, AUD-16). */
-    audioMusic: (level: number, musicOn = true) => import('./audio/offline').then((m) => m.renderMusic(level, musicOn)),
+    audioMusic: (level: number, musicOn = true, faction: Faction = 'human') => import('./audio/offline').then((m) => m.renderMusic(level, musicOn, 5, faction)),
     /** Renders the idle soundscape offline and returns its energy above 2 kHz (AUD-8, AUD-10). */
     audioSoundscape: (seconds?: number) => import('./audio/offline').then((m) => m.renderSoundscape(seconds)),
     camera: () => cam,

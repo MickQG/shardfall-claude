@@ -73,7 +73,7 @@ describe('sound effects: layers and variation', () => {
     expect(sizeMods(2).time).toBeGreaterThan(sizeMods(1).time);
     expect(sizeMods(2).pitch).toBeLessThan(sizeMods(1).pitch);
     expect(sizeMods(2).gain).toBeGreaterThan(sizeMods(1).gain);
-    for (const faction of ['human', 'alien'] as const) {
+    for (const faction of ['human', 'alien', 'crystal'] as const) {
       const big = recipeFor('bigboom', faction)!;
       const small = recipeFor('pop', faction)!;
       const sub = big.layers.find((l) => l.src === 'osc' && l.wave === 'sine' && (l.freq ?? 1e9) <= 80)!;
@@ -351,7 +351,7 @@ describe('UI sounds', () => {
     expect(() => {
       for (const n of UI_SOUNDS) e.play(n);
       e.ack('hum_tank', 'select');
-      e.setMovement({ vehicle: 1, walker: 1, infantry: 1, swarm: 1, skim: 1 });
+      e.setMovement(Object.fromEntries(MOVE_CLASSES.map((c) => [c, 1])) as Record<(typeof MOVE_CLASSES)[number], number>);
       e.setAmbience({ water: 1, rumble: 1 });
     }).not.toThrow();
     expect(e.stats.requested.hover).toBe(1);

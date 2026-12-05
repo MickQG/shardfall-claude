@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { amoveClick, attackMoveIds, combatUnitIds, DoubleTap } from '../../src/ui/controls';
+import { boxSelect } from '../../src/ui/selection';
 import { rallyLine } from '../../src/ui/rally';
 import { cursorCss, cursorFor, type CursorState } from '../../src/ui/cursor';
 import { cancelPlan } from '../../src/ui/cancelPlan';
@@ -18,6 +19,12 @@ describe('select-all-combat', () => {
   });
   it('CTL-6: yields nothing when the player has no combat units', () => {
     expect(combatUnitIds([{ id: 2, owner: 0, kind: 'hum_hauler' }], 0)).toEqual([]);
+  });
+  it('CTL-6 SHB-17: the unarmed Shardborn Choir counts as an army unit for Q, a box and attack-move, like the Field Mender', () => {
+    const army = [{ id: 1, owner: 0, kind: 'shb_choir' }, { id: 2, owner: 0, kind: 'shb_tumbler' }, { id: 3, owner: 0, kind: 'hum_mender' }, { id: 4, owner: 0, kind: 'shb_lancer' }];
+    expect(combatUnitIds(army, 0)).toEqual([1, 3, 4]);
+    expect(attackMoveIds(army, [1, 2], 0)).toEqual([1]);
+    expect(boxSelect(army.map((u, i) => ({ ...u, sx: 100 + i, sy: 100 })), 0, 0, 500, 500, 0).sort()).toEqual([1, 3, 4]);
   });
   it('CTL-6: a second press inside the window is a double tap, a slow one is not', () => {
     const t = new DoubleTap(350);

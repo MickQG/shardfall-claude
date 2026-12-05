@@ -1,5 +1,5 @@
 import { buildingDef } from '../data/defs';
-import { IDEAL_HAULERS, idealHaulers, type HaulerKind } from '../data/haulers';
+import { idealHaulers, isHaulerKind } from '../data/haulers';
 import { BUILD_RANGE, EXPLORED, type BuildingSnap } from '../sim';
 import type { ShardField } from './ai';
 
@@ -77,8 +77,8 @@ export function padDistance(ref: BuildingSnap, f: ShardField, shards: ArrayLike<
  */
 export function fieldHaulers(kind: string, tiles: number, padDist: number, left: number, haulerCost: number): number {
   if (tiles <= 0 || left <= 0) return 0;
-  const k: HaulerKind = kind in IDEAL_HAULERS ? (kind as HaulerKind) : 'hum_hauler';
-  return Math.max(0, Math.min(idealHaulers(k, tiles, padDist), Math.floor(left / Math.max(1, haulerCost))));
+  if (!isHaulerKind(kind)) throw new Error(`no ideal hauler table for ${kind}`);
+  return Math.max(0, Math.min(idealHaulers(kind, tiles, padDist), Math.floor(left / Math.max(1, haulerCost))));
 }
 
 /** One mined field's plan: its index in the AI's field list, the haulers it wants, and whether it is running low (AI-43, AI-44). */

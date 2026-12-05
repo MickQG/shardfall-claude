@@ -37,7 +37,9 @@ export class SimRunner {
     aiSetups: readonly AiSetup[] = [],
   ) {
     this.game = createGame(cfg);
-    this.ais = aiSetups.map((a) => ({ ai: new AI(a.player, (cfg.players?.[a.player]?.faction ?? 'alien'), DIFFICULTIES[a.difficulty], cfg.map, cfg.seed, a.personality ?? 'balanced'), phase: a.player * 7 }));
+    // Each AI plays its seat's faction as the simulation set it up (SHB-6), defaults included.
+    const seats = snapshot(this.game).players;
+    this.ais = aiSetups.map((a) => ({ ai: new AI(a.player, seats[a.player]?.faction ?? 'alien', DIFFICULTIES[a.difficulty], cfg.map, cfg.seed, a.personality ?? 'balanced'), phase: a.player * 7 }));
     this.onSnapshot(snapshot(this.game, this.viewer));
   }
 

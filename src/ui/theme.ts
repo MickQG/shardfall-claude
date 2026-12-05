@@ -1,9 +1,11 @@
+import type { Faction } from '../data/defs';
+
 /**
- * The two faction skins (UI-16, MENU-12), the font stacks (MENU-9) and the wordmark (MENU-8). The menu, HUD, sidebar,
- * loading screen and score screen read only these tokens: `data-faction="human|alien"` on a root element with the
+ * The three faction skins (UI-16, MENU-12), the font stacks (MENU-9) and the wordmark (MENU-8). The menu, HUD, sidebar,
+ * loading screen and score screen read only these tokens: `data-faction="human|alien|crystal"` on a root element with the
  * `skin` class chooses the skin. Everything is CSS custom properties and inline SVG; no font or image file exists.
  */
-export type SkinId = 'human' | 'alien';
+export type SkinId = Faction;
 
 /** Headings and labels: a condensed face already on the device (MENU-9). */
 export const FONT_HEAD = "'Bahnschrift', 'DIN Condensed', 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif";
@@ -20,6 +22,7 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--accent-ink': '#04121a',
     '--warn': '#e0b040',
     '--panel': 'linear-gradient(180deg, rgba(24,34,46,.92), rgba(10,15,22,.92))',
+    '--panel-big': 'var(--panel)',
     '--glass': 'linear-gradient(180deg, rgba(24,34,46,.88), rgba(10,15,22,.9))',
     '--panel-top': '#17202c',
     '--panel-bot': '#0a0f16',
@@ -34,6 +37,7 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--r-s': '0',
     '--clip': 'polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)',
     '--clip-s': 'polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)',
+    '--clip-doc': 'var(--clip)',
     '--frame-shadow': 'inset 0 1px 0 var(--edge-hi)',
     '--hazard': 'repeating-linear-gradient(135deg, var(--warn) 0 5px, transparent 5px 10px)',
     '--hazard-h': '3px',
@@ -44,6 +48,7 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--accent-ink': '#0f1406',
     '--warn': '#e0a43a',
     '--panel': 'radial-gradient(120% 140% at 0% 0%, rgba(38,34,18,.92), rgba(12,11,7,.92))',
+    '--panel-big': 'var(--panel)',
     '--glass': 'radial-gradient(120% 140% at 0% 0%, rgba(38,34,18,.88), rgba(12,11,7,.9))',
     '--panel-top': '#242011',
     '--panel-bot': '#0b0b07',
@@ -58,9 +63,38 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--r-s': '10px 4px 10px 4px',
     '--clip': 'none',
     '--clip-s': 'none',
+    '--clip-doc': 'none',
     '--frame-shadow': 'inset 0 0 14px rgba(182,255,92,.10)',
     '--hazard': 'linear-gradient(90deg, var(--accent-2), transparent 85%)',
     '--hazard-h': '2px',
+  },
+  crystal: {
+    '--accent': '#5ff2e0',
+    '--accent-2': '#b98cff',
+    '--accent-ink': '#04161a',
+    '--warn': '#e8c26a',
+    // Thin facet lines, on the big frames only (`--panel-big`): a teal stroke along the upper-left cut, a violet one along the lower-right cut, and two faint diagonal fracture lines. Small and dense elements use the plain `--panel` and `--glass`.
+    '--facet': 'linear-gradient(135deg, transparent 8.4px, rgba(95,242,224,.85) 8.4px, rgba(95,242,224,.85) 9.9px, transparent 9.9px) 0 0 / 20px 20px no-repeat, linear-gradient(315deg, transparent 5.6px, rgba(185,140,255,.85) 5.6px, rgba(185,140,255,.85) 7px, transparent 7px) 100% 100% / 16px 16px no-repeat, linear-gradient(112deg, transparent 0 71%, rgba(95,242,224,.07) 71% calc(71% + 1px), transparent calc(71% + 1px)), linear-gradient(112deg, transparent 0 86%, rgba(185,140,255,.09) 86% calc(86% + 1px), transparent calc(86% + 1px))',
+    '--panel': 'linear-gradient(135deg, rgba(20,30,46,.92), rgba(14,10,30,.93))',
+    '--panel-big': 'var(--facet), var(--panel)',
+    '--glass': 'linear-gradient(135deg, rgba(20,30,46,.88), rgba(14,10,30,.9))',
+    '--panel-top': '#141d2c',
+    '--panel-bot': '#0d0a1c',
+    '--field': '#0a1220',
+    '--sel-bg': '#10303a',
+    '--edge': '#3b6674',
+    '--edge-hi': '#8fe6dc',
+    '--btn-bg': 'linear-gradient(135deg, #5ff2e0, #3aa8c8)',
+    '--btn-lo': '#3aa8c8',
+    // Faceted frames (SHB-17), big HUD frames only: all four corners cut, unevenly like a struck gem (14 px upper left, 6 upper right, 10 lower right, 4 lower left), with padding of at least 8 px so no text reaches a cut. Small and dense elements get `--clip-s`, a plain 4 px even chamfer; documents (the help sheet) `--clip-doc`, the same.
+    '--r': '0',
+    '--r-s': '0',
+    '--clip': 'polygon(14px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 4px 100%, 0 calc(100% - 4px), 0 14px)',
+    '--clip-s': 'polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px)',
+    '--clip-doc': 'var(--clip-s)',
+    '--frame-shadow': 'inset 0 1px 0 var(--edge-hi), inset 1px 0 0 rgba(95,242,224,.3), inset 0 -2px 0 rgba(185,140,255,.3)',
+    '--hazard': 'linear-gradient(90deg, var(--accent-2), var(--accent) 50%, transparent)',
+    '--hazard-h': '3px',
   },
 };
 
@@ -102,10 +136,14 @@ export function themeCss(): string {
 .skin { ${decl(SHARED)} --font-head: ${FONT_HEAD}; --font-body: ${FONT_BODY}; font-family: var(--font-body); color: var(--ink); }
 .skin[data-faction="human"] { ${decl(SKINS.human)} }
 .skin[data-faction="alien"] { ${decl(SKINS.alien)} }
+.skin[data-faction="crystal"] { ${decl(SKINS.crystal)} }
 .skin .head, .skin h1, .skin h2, .skin h3, .skin h4 { font-family: var(--font-head); font-stretch: 87.5%; text-transform: uppercase; letter-spacing: .1em; }
-.skin .frame { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); }
+.skin .frame { background: var(--panel-big); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); }
 .skin .hdr { position: relative; padding-bottom: 6px; }
 .skin .hdr::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--hazard-h); background: var(--hazard); opacity: .35; border-radius: 2px; }
+/* Shardborn headers are angular (SHB-17): a violet diamond before the text and a rule that ends in a slanted cut. */
+.skin[data-faction="crystal"] .hdr::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; background: var(--accent-2); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); vertical-align: .05em; }
+.skin[data-faction="crystal"] .hdr::after { opacity: .6; border-radius: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
 `;
 }
 

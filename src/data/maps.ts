@@ -1,4 +1,4 @@
-import { buildingDef, type Faction } from './defs';
+import { BUILDING_DEFS, buildingDef, haulerOf, hqOf, refineryOf, UNIT_DEFS, unitDef, type Faction } from './defs';
 import type { BuildingSpawn, GameConfig, MapDef, PlayerSetup, UnitSpawn } from '../sim';
 import { generatedMap } from './mapgen';
 import { buildMap, DEFAULT_START, MAP_SIZE, turnMap, type Blob, type Field, type MapPlan } from './mapPlan';
@@ -188,19 +188,25 @@ export function mapStarts(id: MapId = DEFAULT_MAP, mapSeed = 0): [{ tx: number; 
   return [footprint(plan, 0, 0, 0, 3, 3), footprint(plan, 1, 0, 0, 3, 3)];
 }
 
+/** A faction's first power plant in the table (SHB-6, SHB-7). */
+const powerOf = (f: Faction): string => Object.keys(BUILDING_DEFS).find((k) => buildingDef(k).faction === f && buildingDef(k).power > 0 && !buildingDef(k).hq) as string;
+/** A faction's basic infantry squad (SHB-6, SHB-7): its first infantry or raider kind that needs nothing built. */
+const infantryOf = (f: Faction): string => Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === f && (unitDef(k).role === 'infantry' || unitDef(k).role === 'raider') && unitDef(k).requires.length === 0) as string;
+/** A faction's first anti-armour squad. */
+const antiArmourOf = (f: Faction): string => Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === f && unitDef(k).role === 'antiarmor' && (unitDef(k).squad ?? 1) > 1) as string;
+
+/**
+ * A player's starting force (SHB-7): headquarters, power plant, refinery, a hauler and three infantry squads of its
+ * faction, each kind looked up in the tables, standing in the same places whatever the faction.
+ */
 function startingForce(owner: number, faction: Faction, plan: MapPlan): { buildings: BuildingSpawn[]; units: UnitSpawn[] } {
-  const human = faction === 'human';
   // Player 1 mirrors player 0 through the map centre, so footprints are reflected too.
   const b = (kind: string, dx: number, dy: number, w: number, h: number): BuildingSpawn => ({ owner, kind, ...footprint(plan, owner, dx, dy, w, h) });
   const u = (kind: string, dx: number, dy: number): UnitSpawn => ({ owner, kind, ...footprint(plan, owner, dx, dy, 1, 1) });
-  const hq = human ? 'hum_hq' : 'ali_hq';
-  const power = human ? 'hum_reactor' : 'ali_generator';
-  const ref = human ? 'hum_refinery' : 'ali_extractor';
-  const hauler = human ? 'hum_hauler' : 'ali_gorger';
-  const inf = human ? 'hum_rifleman' : 'ali_skitter';
+  const inf = infantryOf(faction);
   return {
-    buildings: [b(hq, 0, 0, 3, 3), b(power, 0, 4, 2, 2), b(ref, 4, 0, 3, 2)],
-    units: [u(hauler, 5, 4), u(inf, 4, 6), u(inf, 5, 6), u(inf, 6, 6)],
+    buildings: [b(hqOf(faction), 0, 0, 3, 3), b(powerOf(faction), 0, 4, 2, 2), b(refineryOf(faction), 4, 0, 3, 2)],
+    units: [u(haulerOf(faction), 5, 4), u(inf, 4, 6), u(inf, 5, 6), u(inf, 6, 6)],
   };
 }
 
@@ -248,7 +254,7 @@ export function demoMap(width = 96, height = 96): MapDef {
 /** Dev/test scenario: the enemy has a single weak building next to the player's squad, so the game ends within seconds. */
 export function rushConfig(seed = 1, o: SkirmishOptions = {}): GameConfig {
   const c = skirmishConfig(seed, o);
-  const enemyBuilding = (o.factions?.[1] ?? 'alien') === 'human' ? 'hum_barracks' : 'ali_nest';
+  const enemyBuilding = unitDef(infantryOf(o.factions?.[1] ?? 'alien')).builtAt;
   const mine = (c.buildings ?? []).filter((b) => b.owner === 0);
   return { ...c, buildings: [...mine, { owner: 1, kind: enemyBuilding, tx: 20, ty: 16 }], units: (c.units ?? []).filter((u) => u.owner === 0) };
 }
@@ -256,18 +262,12 @@ export function rushConfig(seed = 1, o: SkirmishOptions = {}): GameConfig {
 /** Dev/test scenario: an enemy squad starts next to the player's base so a fight begins immediately. */
 export function duelConfig(seed = 1, o: SkirmishOptions = {}): GameConfig {
   const c = skirmishConfig(seed, o);
-  const enemyHuman = (o.factions?.[1] ?? 'alien') === 'human';
-  const raiders: UnitSpawn[] = enemyHuman
-    ? [
-        { owner: 1, kind: 'hum_rifleman', tx: 19, ty: 17 },
-        { owner: 1, kind: 'hum_rifleman', tx: 20, ty: 17 },
-        { owner: 1, kind: 'hum_rocketeer', tx: 21, ty: 18 },
-      ]
-    : [
-        { owner: 1, kind: 'ali_skitter', tx: 19, ty: 17 },
-        { owner: 1, kind: 'ali_skitter', tx: 20, ty: 17 },
-        { owner: 1, kind: 'ali_spitter', tx: 21, ty: 18 },
-      ];
+  const enemy = o.factions?.[1] ?? 'alien';
+  const raiders: UnitSpawn[] = [
+    { owner: 1, kind: infantryOf(enemy), tx: 19, ty: 17 },
+    { owner: 1, kind: infantryOf(enemy), tx: 20, ty: 17 },
+    { owner: 1, kind: antiArmourOf(enemy), tx: 21, ty: 18 },
+  ];
   return { ...c, units: [...(c.units ?? []), ...raiders] };
 }
 
@@ -347,6 +347,7 @@ export function showcaseConfig(seed = 1, extra = 0, side: Faction = 'human'): Ga
 const BRAWL_MIX: Record<Faction, readonly string[]> = {
   human: ['hum_rifleman', 'hum_rifleman', 'hum_tank', 'hum_rocketeer', 'hum_buggy', 'hum_tank', 'hum_artillery', 'hum_rifleman', 'hum_tank', 'hum_rocketeer'],
   alien: ['ali_skitter', 'ali_skitter', 'ali_brute', 'ali_spitter', 'ali_stalker', 'ali_brute', 'ali_lobber', 'ali_skitter', 'ali_brute', 'ali_spitter'],
+  crystal: ['shb_shardling', 'shb_shardling', 'shb_geode', 'shb_lancer', 'shb_flicker', 'shb_geode', 'shb_lens', 'shb_shardling', 'shb_geode', 'shb_lancer'],
 };
 
 /**

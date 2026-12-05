@@ -83,6 +83,10 @@ export interface Unit {
   ride: number;
   /** A repair vehicle: the unit it is mending now, or -1 (CMB-16). */
   mend: number;
+  /** A channelled laser (SHB-13): ticks it has stood still, up to PLANT_TICKS (planted); ticks of unplanting left; the tick it last fired, or -1. */
+  plant: number;
+  unplant: number;
+  fired: number;
 }
 
 export type Mode = 'idle' | 'move' | 'amove' | 'attack';
@@ -99,6 +103,8 @@ export interface Projectile {
   air: boolean;
   /** Unit that fired it, credited with the damage (VET-1); -1 for buildings. */
   shooter: number;
+  /** A prism shot (SHB-8): what its weapon can hit, for the bounce. */
+  hits?: { antiAir: boolean; antiGround: boolean };
 }
 
 export interface Strike {
@@ -137,6 +143,8 @@ export interface Building {
   target: number;
   /** Refineries: the dock pad tile [tx, ty], beside the side facing the nearest shards, chosen once when placed (ECO-7). */
   pad: [number, number] | null;
+  /** A mining building (SHB-10): shards it has mined so far, so its owner's bonus is paid exactly over all of them. */
+  mined: number;
 }
 
 export interface Player {
@@ -239,6 +247,9 @@ export function addUnit(s: State, owner: number, kind: string, x: number, y: num
     cargo: null,
     ride: -1,
     mend: -1,
+    plant: 0,
+    unplant: 0,
+    fired: -1,
   };
   s.units.push(u);
   return u;
@@ -249,7 +260,7 @@ export function addBuilding(s: State, owner: number, kind: string, tx: number, t
   const W = s.grid.width;
   const open = (x: number, y: number): boolean => !isBlocked(s.grid, x, y);
   const pad = choosePad(kind, tx, ty, W, s.grid.height, open, (x, y) => nearestShard2(s.shards, W, x, y)) ?? null;
-  const b: Building = { id: s.nextId++, owner, kind, tx, ty, hp: d.hp, queue: [], rally: null, repairing: false, cooldown: 0, charge: 0, target: -1, pad };
+  const b: Building = { id: s.nextId++, owner, kind, tx, ty, hp: d.hp, queue: [], rally: null, repairing: false, cooldown: 0, charge: 0, target: -1, pad, mined: 0 };
   s.buildings.push(b);
   rebuildBlocked(s);
   return b;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_RANK } from '../../src/sim';
-import { BADGE_ACID, BADGE_EDGE, BADGE_GOLD, BADGE_SHAPES, badgeBob, badgePieces, CHEVRON_STEP, rankBadge, THORN_STEP } from '../../src/render/rank';
+import { readFileSync } from 'node:fs';
+import { BADGE_ACID, BADGE_EDGE, BADGE_FACET, BADGE_GOLD, BADGE_SHAPES, BADGE_TEAL, badgeBob, badgePieces, CHEVRON_STEP, DIAMOND_STEP, rankBadge, THORN_STEP } from '../../src/render/rank';
 
 /** Bounding box of an outline. */
 const box = (pts: readonly (readonly [number, number])[]) => ({
@@ -23,6 +24,32 @@ describe('VET-3: veterancy badges', () => {
     expect(rankBadge(1, 'alien')).toEqual({ kind: 'thorns', count: 1, color: BADGE_ACID });
     expect(rankBadge(2, 'alien')).toEqual({ kind: 'thorns', count: 2, color: BADGE_ACID });
     expect(rankBadge(3, 'alien')).toEqual({ kind: 'eye', color: BADGE_ACID });
+  });
+
+  it('VET-3: Shardborn units show one or two teal faceted crystal diamonds, then a teal cut crystal at the top rank', () => {
+    expect(rankBadge(0, 'crystal')).toBeNull();
+    expect(rankBadge(1, 'crystal')).toEqual({ kind: 'diamonds', count: 1, color: BADGE_TEAL });
+    expect(rankBadge(2, 'crystal')).toEqual({ kind: 'diamonds', count: 2, color: BADGE_TEAL });
+    expect(rankBadge(3, 'crystal')).toEqual({ kind: 'gem', color: BADGE_TEAL });
+    // Side by side, each diamond with a light facet over it, so it reads cut; the cut crystal has a light crown and facet.
+    const two = badgePieces(rankBadge(2, 'crystal'));
+    expect(two.map((p) => [p.shape, p.x, p.edge])).toEqual([
+      ['diamond', -DIAMOND_STEP / 2, true],
+      ['diamondFacet', -DIAMOND_STEP / 2, false],
+      ['diamond', DIAMOND_STEP / 2, true],
+      ['diamondFacet', DIAMOND_STEP / 2, false],
+    ]);
+    const gem = badgePieces(rankBadge(3, 'crystal'));
+    expect(gem.map((p) => p.shape)).toEqual(['gem', 'gemCrown', 'gemFacet']);
+    for (const p of gem.slice(1)) expect(p).toMatchObject({ color: BADGE_FACET, edge: false });
+    // Their own shapes: a diamond is taller than wide and pointed at both ends; the cut crystal is about a badge wide, with a flat table on top.
+    expect(box(BADGE_SHAPES.diamond).h).toBeGreaterThan(box(BADGE_SHAPES.diamond).w * 1.4);
+    expect(BADGE_SHAPES.diamond).toHaveLength(4);
+    expect(box(BADGE_SHAPES.gem).w).toBeCloseTo(1, 5);
+    const top = box(BADGE_SHAPES.gem).top;
+    expect(BADGE_SHAPES.gem.filter((p) => p[1] === top)).toHaveLength(2);
+    // Both views draw the facets over the coloured shapes: the 3D view by edge, the classic one in order.
+    expect(readFileSync('src/render3d/view3d.ts', 'utf8')).toContain('p.edge ? 23 : 24');
   });
 
   it('VET-3: chevrons stack upward, thorns stand side by side, the star stands alone and the eye has a dark slit pupil on top', () => {

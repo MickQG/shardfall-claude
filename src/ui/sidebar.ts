@@ -7,7 +7,7 @@ import { QUEUE_MAX, TICKS_PER_SECOND, type BuildingSnap, type Snapshot } from '.
 
 const CSS = `
 #sidebar { position: fixed; right: 12px; top: 12px; bottom: 12px; width: 248px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; font: 12px/1.25 var(--font-body); color: var(--ink); }
-#sidebar .box { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
+#sidebar .box { background: var(--panel-big); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
 #sidebar .res { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; font-family: var(--font-head); font-stretch: 87.5%; letter-spacing: .08em; text-transform: uppercase; }
 #sidebar .res .cr { color: var(--accent); }
 #sidebar .power { height: 6px; background: var(--field); border-radius: 3px; margin-top: 6px; overflow: hidden; }
@@ -46,7 +46,7 @@ const CSS = `
 #sidebar button.fire { grid-row: 1 / span 2; grid-column: 2; min-width: 66px; padding: 9px 10px; border-radius: var(--r-s); border: 1px solid var(--edge); background: var(--field); color: var(--ink-dim); font: 700 12px/1 var(--font-head); letter-spacing: .1em; text-transform: uppercase; cursor: not-allowed; }
 #sidebar .sw-row.ready .sw-bar > i { background: var(--warn); }
 #sidebar .sw-row.ready button.fire { cursor: pointer; color: var(--accent-ink); background: var(--btn-bg); border-color: var(--accent); animation: swpulse .9s ease-in-out infinite alternate; }
-#sidebar .sw.alien .sw-row.ready .sw-bar > i { background: var(--accent); }
+#sidebar .sw.alien .sw-row.ready .sw-bar > i, #sidebar .sw.crystal .sw-row.ready .sw-bar > i { background: var(--accent); }
 #sidebar .sw-row.armed button.fire { cursor: pointer; background: #3a1010; color: var(--bad); border-color: var(--bad); animation: none; }
 #sidebar .sw-row.armed .sw-state { color: var(--bad); }
 @keyframes swpulse { from { box-shadow: 0 0 2px rgba(255,138,58,.15); } to { box-shadow: 0 0 7px rgba(255,176,74,.3); } }
@@ -230,6 +230,7 @@ export class Sidebar {
     const rows = superweaponRows(mine, low, targeting, this.left);
     this.swEl.style.display = rows.length ? 'block' : 'none';
     this.swEl.classList.toggle('alien', faction === 'alien');
+    this.swEl.classList.toggle('crystal', faction === 'crystal');
     const seen = new Set<number>();
     for (const r of rows) {
       seen.add(r.id);

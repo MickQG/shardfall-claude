@@ -11,23 +11,27 @@ import type { RenderUnit } from '../render/interp';
 import type { Projector } from '../render/projector';
 import { crystalLevel, propAt, rockVariant } from '../render/voxel/props';
 import { BUILDING_RIGS, crystalShape, DOCK_RIGS, dockFrame, dockModelYaw, dockYaw, grassShape, propShape, reedShape } from './buildings3d';
-import { cameraPose, FOV, PX_PER_UNIT } from './camera3d';
-import { chargeDelay, CombatFx, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
+import { cameraPose, FAR, FOV, NEAR } from './camera3d';
+import { poseProjector } from './projector3d';
+import { AIR_Y, airY } from './air3d';
+import { chargeDelay, CombatFx, focusJunction, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
 import { Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
 import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
 import { newMember, stepSquad, type Member } from './squad3d';
-import { bodyTurnsToAim, poseRig, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigTree } from './rig';
+import { bodyTurnsToAim, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
+import { kindStyle } from './factionStyle';
+import { planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
 import { MENDER_HATCH, MENDER_TIP } from './mender3d';
-import { selectedRings } from '../render/rings';
+import { heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
 import { DEFAULT_TARGET, scatterKind, shotScatter, wallEnd, type Offset, type ScatterKind, type ScatterTarget } from './scatter';
 import { BREAK_FIRST_MS, pieceAt, planBreakup, type Piece, type PieceStart } from './breakup';
-import { applySurface, modelMaterials, setSurface } from './surface3d';
+import { applySurface, crystalMaterial, modelMaterials, setSurface } from './surface3d';
 import { noiseNormalMap, WATER } from './noiseNormal';
 import { unexploredMask } from './unexplored';
 import { RallyMarker } from './rally3d';
@@ -100,8 +104,16 @@ const ARM_READY = 0.85;
 const WELD_FLICKER_MS = 110;
 /** How long a dying hover hull takes to drop onto the ground, ms (SKM-4). */
 const HOVER_DROP_MS = 350;
-/** Air units fly this high (tiles). */
-export const AIR_Y = 0.85;
+// How high air units fly (SHB-2): shared with picking, so a click lands on the body where it is drawn (CTL-23).
+export { AIR_Y, airY } from './air3d';
+/**
+ * Whether the shard fields are due to be redrawn from the snapshot (R3D-19, SHB-19): every 4 ticks, however many ticks
+ * pass between frames, so depleted tiles shrink and new ones (a Shatter patch, a Starfall strike) appear within a moment.
+ */
+export const shardSyncDue = (tick: number, last: number): boolean => tick !== last && (tick < last || tick - last >= 4 || last < 0);
+
+/** How long a Shardborn body takes to burst into crystal and be gone, ms (SHB-19). */
+export const SHATTER_MS = 320;
 /** A veterancy badge's width, tiles (VET-3). */
 export const BADGE_TILES = 0.26;
 /** Units are drawn when their bounding circle (plus a shadow margin) touches the view. */
@@ -205,7 +217,7 @@ interface UnitObj {
   lastPuff: number;
   alive: number;
   seed: number;
-  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush' | 'collapse'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
+  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush' | 'collapse' | 'shatter'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
   /** The pose its first figure was last drawn in, so a dying walker buckles from where it stood (WLK-11). */
   lastPose: RigPose | null;
   lastDust: number;
@@ -248,6 +260,16 @@ interface PendingShot {
   to: THREE.Vector3;
   /** A passenger's shot: the carrier it fires from, out of its hatch (SQD-4, R3D-38). */
   carrier?: UnitObj;
+  /** A volley's shot: the muzzle it leaves from (SHB-12, SHB-19), else the next in turn. */
+  muzzle?: number;
+  /** Where the shot starts when not at a muzzle: a prism bounce leaves the first unit it hit (SHB-8, SHB-19). */
+  from?: THREE.Vector3;
+  /** How long a held laser stays on from when it is drawn, ms (SHB-13). */
+  holdMs?: number;
+  /** A feeding lens's beam (SHB-14): the lead lens it beams into, its end kept on the lead's lens. */
+  lead?: UnitObj;
+  /** How long its muzzle charges before the shot, ms (the Monolith's crown shards, SHB-19). */
+  charge?: number;
 }
 
 /** A crystal or prop: a fixed placement of one model. */
@@ -273,7 +295,7 @@ const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0
 export class View3D {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 400);
+  private camera = new THREE.PerspectiveCamera(FOV, 1, NEAR, FAR);
   private lights = matchLights();
   private sun = this.lights.sun;
   private hemi = this.lights.hemi;
@@ -283,6 +305,8 @@ export class View3D {
   private organicMat = this.modelMats.organic;
   private propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 });
   private crystalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.25, emissive: 0x0c3a34 });
+  /** The Shardborn's faceted crystal (SHB-4, SHB-19), for their units, buildings and docks. */
+  private facetMat = crystalMaterial();
   // The view starts with bloom on (`bloomOn`), so the glows start at their bloom levels; applyQuality changes them.
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color().setScalar(glowLevels(true).glow) });
   /** Vrax buildings are covered in bioluminescence, with their own brightness. */
@@ -325,9 +349,6 @@ export class View3D {
   private lowRes = false;
   private prepMs = 0;
   private proj: { key: string; p: Projector } | null = null;
-  private ray = new THREE.Raycaster();
-  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private hit = new THREE.Vector3();
   private frustum = new THREE.Frustum();
   private projView = new THREE.Matrix4();
   private sphere = new THREE.Sphere();
@@ -483,9 +504,12 @@ export class View3D {
    * never stalls the game.
    */
   private prewarm(): void {
+    // Each model's material style (SHB-4): metal, chitin or crystal, as `instantiate` will draw it.
+    const styles = new Map<string, RigStyle>();
     for (const team of OWNER_COLORS) {
-      for (const [kind, make] of [...Object.entries(UNIT_RIGS), ...Object.entries(BUILDING_RIGS)]) {
+      for (const [kind, make] of [...Object.entries(UNIT_RIGS), ...Object.entries(BUILDING_RIGS), ...Object.entries(DOCK_RIGS).map(([k, m]) => [`${k}_dock`, m] as const)]) {
         const def = make();
+        styles.set(kind, rigStyle(def));
         for (const [geo, shape] of Object.entries(def.shapes)) this.shapeGeo(`${kind}/${geo}`, shape, team);
       }
     }
@@ -496,7 +520,7 @@ export class View3D {
     const warm = this.warmGroup;
     const geo = new THREE.BoxGeometry(0.001, 0.001, 0.001);
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position!.count * 3).fill(1), 3));
-    for (const [mat, shadow] of [[this.metalMat, true], [this.organicMat, true], [this.propMat, true], [this.crystalMat, true], [this.glowMat, false], [this.hiveGlowMat, false], [this.ringMat, false], [this.ackMat, false], [this.barMat, false]] as const) {
+    for (const [mat, shadow] of [[this.metalMat, true], [this.organicMat, true], [this.facetMat, true], [this.propMat, true], [this.crystalMat, true], [this.glowMat, false], [this.hiveGlowMat, false], [this.ringMat, false], [this.ackMat, false], [this.barMat, false]] as const) {
       const m = new THREE.InstancedMesh(geo, mat, 1);
       m.setColorAt(0, new THREE.Color(1, 1, 1));
       m.castShadow = m.receiveShadow = shadow;
@@ -515,8 +539,8 @@ export class View3D {
     const upload = new THREE.Group();
     upload.position.set(0, -50, 0);
     for (const [key, b] of this.built) {
-      const organic = key.startsWith('ali_');
-      for (const [geo, mat] of [[b.lit, key.startsWith('crystal') ? this.crystalMat : key.startsWith('prop') ? this.propMat : organic ? this.organicMat : this.metalMat], [b.glow, this.glowMat]] as const) {
+      const style = styles.get(key.slice(0, key.indexOf('/')));
+      for (const [geo, mat] of [[b.lit, style ? this.litMat(style) : key.startsWith('crystal') ? this.crystalMat : this.propMat], [b.glow, this.glowMat]] as const) {
         if (!geo) continue;
         const m = new THREE.InstancedMesh(geo, mat, 1);
         m.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -725,10 +749,16 @@ export class View3D {
     return b;
   }
 
+  /** The lit material of a model style (SHB-4): painted metal, chitin or faceted crystal. */
+  private litMat(style: RigStyle): THREE.Material {
+    return style === 'crystal' ? this.facetMat : style === 'organic' ? this.organicMat : this.metalMat;
+  }
+
   private instantiate(def: RigDef, kind: string, team: number): RigInst {
     const tree = rigTree(def);
-    const mat = def.organic ? this.organicMat : this.metalMat;
-    const glowMat = kind.startsWith('ali_') && BUILDING_RIGS[kind] ? this.hiveGlowMat : this.glowMat;
+    const mat = this.litMat(rigStyle(def));
+    // Vrax buildings are covered in bioluminescence, with their own brightness.
+    const glowMat = kindStyle(kind) === 'organic' && BUILDING_RIGS[kind] ? this.hiveGlowMat : this.glowMat;
     const parts: Part[] = [];
     for (const d of tree.drawn) {
       const shape = def.shapes[d.geo];
@@ -844,19 +874,36 @@ export class View3D {
         this.missiles.push({ at: now + lead + (e.delay ?? 0) * this.msPerTick, src, side: this.missileTurn++ % 2, to, flightMs: Math.max(80, e.flight * this.msPerTick - lead), elite: e.elite === true });
         return;
       }
+      // How the shot is drawn (SHB-19): its look, its muzzle in a volley, a held laser, a prism bounce, a Focus feed.
+      const plan = planShot(e, src?.def.weapon, this.msPerTick);
+      const look = plan.look;
+      // A sim splash weapon fired by something drawn with a body look still lands where its damage does.
+      const kind = e.weapon === 'blast' ? scatterKind('howitzer') : e.weapon === 'claw' || e.weapon === 'bite' ? scatterKind('claw') : scatterKind(look);
+      if (plan.bounce) {
+        // A prism bounce (SHB-8): from the first unit hit, at its chest, to the second; the shooter does not turn to it.
+        const from = new THREE.Vector3(sx, this.groundAt(sx, sz) + 0.25, sz);
+        this.pending.push({ at: now + plan.delayMs, src: null, figure: 0, e, look, from, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz) });
+        return;
+      }
       if (src) {
         // The gun still turns to the middle of the target (AIM-1); only where the shot ends is scattered.
         src.aim = Math.atan2(dz, dx);
         src.aimHold = now + 900;
       }
-      const look = src?.def.weapon ?? (e.weapon === 'claw' || e.weapon === 'bite' ? 'claw' : e.weapon === 'rocket' ? 'rocket' : e.weapon === 'blast' ? 'howitzer' : 'rifle');
-      // A sim splash weapon fired by something drawn with a body look still lands where its damage does.
-      const kind = e.weapon === 'blast' ? scatterKind('howitzer') : e.weapon === 'claw' || e.weapon === 'bite' ? scatterKind('claw') : scatterKind(look);
+      if (plan.feed && src) {
+        // A feeding lens beams into the lead lens's own lens (SHB-14), not at the target.
+        const lead = this.unitNear(tx, tz, e.src);
+        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: new THREE.Vector3(tx, this.groundAt(tx, tz) + 0.5, tz), ...(lead ? { lead } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
+        return;
+      }
       if (src && isUnit(src)) {
         // Every standing squad member fires from its own weapon, a beat apart, at its own point.
-        // A rail gathers its charge before the streak is drawn (WLK-10): drawing only, the damage is already done.
-        const charge = chargeDelay(look);
-        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + i * 55 + charge, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz) });
+        // A rail gathers its charge before the streak is drawn (WLK-10): drawing only, the damage is already done. So
+        // does each of the Monolith's crown shards before its beam (SHB-19), each volley shot from its own shard.
+        const shard = plan.muzzle !== undefined ? (src.def.charge ?? 0) : 0;
+        const charge = chargeDelay(look) + shard;
+        const extra = { ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}), ...(shard > 0 ? { charge: shard } : {}) };
+        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + plan.delayMs + i * 55 + charge, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz), ...extra });
         if (look === 'claw') {
           src.lunge = now;
           src.strikeAt = now;
@@ -865,7 +912,7 @@ export class View3D {
       } else {
         // A passenger fires out of its carrier's hatch (SQD-4, R3D-38).
         const carrier = src ? undefined : this.riders.get(e.src);
-        this.pending.push({ at: now, src, figure: 0, e, look, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz), ...(carrier ? { carrier } : {}) });
+        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz), ...(carrier ? { carrier } : {}), ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
       }
       return;
     }
@@ -874,7 +921,20 @@ export class View3D {
       const [x, z] = P(e.x, e.y);
       const m = this.units.get(e.id);
       const u = this.units.get(e.to);
-      this.fx.sparks(this.mendContact(m ? m.x : x, m ? m.z : z, e.to, u ? u.x : x, u ? u.z : z, this.v), false, now);
+      if (e.area) {
+        // The Choir heals all round it at once (SHB-15, SHB-19): a soft regrowth glint on each unit it heals, itself
+        // included, not a beam to each; cheap, since many come on one tick.
+        if (u && !u.dying && this.inView(u.x, u.groundY, u.z, 1)) this.fx.regrow(this.v.set(u.x, u.groundY + airY(u.def) + u.def.height * (u.def.scale ?? 1) * 0.5, u.z), u.def.radius * (u.def.scale ?? 1), now);
+        return;
+      }
+      // The Choir regrows crystal (SHB-15, SHB-19): glinting splinters, not welding sparks.
+      this.fx.sparks(this.mendContact(m ? m.x : x, m ? m.z : z, e.to, u ? u.x : x, u ? u.z : z, this.v), m && kindStyle(m.kind) === 'crystal' ? 'crystal' : 'metal', now);
+      return;
+    }
+    if (e.t === 'shatter') {
+      // The shards a dead Shardborn unit leaves glint as they form (SHB-16); the tile itself comes with the snapshot's shards.
+      const [x, z] = P(e.x, e.y);
+      this.fx.glint(new THREE.Vector3(x, this.groundAt(x, z), z), now);
       return;
     }
     if (e.t === 'boom') {
@@ -891,12 +951,12 @@ export class View3D {
       const from = e.unseen ? null : new THREE.Vector3(x, b ? b.y : this.groundAt(x, z), z);
       const radius = buildingDef(e.kind).superweapon?.radius ?? 3;
       if (b && !e.unseen) b.lastFire = now;
-      this.fx.superweaponLaunch(from, b ? b.def.height : 1.2, new THREE.Vector3(tx, this.groundAt(tx, tz), tz), radius, e.delay * this.msPerTick, !e.kind.startsWith('ali_'), now);
+      this.fx.superweaponLaunch(from, b ? b.def.height : 1.2, new THREE.Vector3(tx, this.groundAt(tx, tz), tz), radius, e.delay * this.msPerTick, kindStyle(e.kind) ?? 'metal', now);
       return;
     }
     if (e.t === 'strike') {
       const [x, z] = P(e.x, e.y);
-      this.fx.superweaponStrike(new THREE.Vector3(x, this.groundAt(x, z), z), e.r, !e.kind.startsWith('ali_'), now);
+      this.fx.superweaponStrike(new THREE.Vector3(x, this.groundAt(x, z), z), e.r, kindStyle(e.kind) ?? 'metal', now);
       return;
     }
     if (e.t === 'die') {
@@ -904,12 +964,24 @@ export class View3D {
       const at = new THREE.Vector3(x, this.groundAt(x, z), z);
       const u = this.units.get(e.id);
       if (u && !u.dying) {
+        // A Shardborn body bursts into crystal fragments where it is, in the air or on the ground (SHB-19): no wreck,
+        // no gore, no fire; a hero and the Monolith burst bigger.
+        if (kindStyle(u.kind) === 'crystal') {
+          u.dying = { t0: now, mode: 'shatter', side: e.id % 2 ? 1 : -1, boomed: true };
+          const hero = !!(e.kind && UNIT_DEFS[e.kind]?.hero);
+          const size = u.def.radius * (u.def.scale ?? 1) * (hero ? 1.6 : 1) * (e.crushed ? 0.6 : 1);
+          const mid = at.clone().setY(at.y + (u.def.move === 'air' ? airY(u.def) : u.def.height * (u.def.scale ?? 1) * 0.4));
+          this.fx.shatter(mid, size, u.team, now);
+          if (hero || u.def.thrown) this.fx.shatter(mid.setY(mid.y + u.def.height * 0.3), size * 0.7, u.team, now);
+          this.debris.spawn(hero ? 'crystalBuilding' : 'crystal', at, e.id, u.def.radius, u.team, now);
+          return;
+        }
         const mode = u.def.move === 'air' ? 'crash' : u.def.move === 'walker' ? 'fall' : 'wreck';
         u.dying = { t0: now, mode, side: e.id % 2 ? 1 : -1, boomed: mode !== 'crash' };
         // Run over by a heavy vehicle or a hero (BAL-2, BAL-10): flattened into the ground with dust or ichor.
         if (e.crushed) {
           u.dying.mode = 'crush';
-          this.fx.crushed(at, !!u.def.organic, now);
+          this.fx.crushed(at, kindStyle(u.kind) === 'organic', now);
           // A vehicle or walker flattened by a hero (BAL-10) also bursts.
           if (e.big) this.fx.explosion(at.clone().setY(at.y + 0.15), 0.5, now);
           return;
@@ -918,17 +990,17 @@ export class View3D {
         if (u.def.thrown && !(e.kind && UNIT_DEFS[e.kind]?.hero)) {
           u.dying.mode = 'collapse';
           u.dying.boomed = false;
-          this.fx.walkerDeath(at, !!u.def.organic, u.def.height * (u.def.scale ?? 1), now);
+          this.fx.walkerDeath(at, kindStyle(u.kind) === 'organic', u.def.height * (u.def.scale ?? 1), now);
           return;
         }
         // A hero goes down in a long, violent death of its own (HERO-3).
         if (e.kind && UNIT_DEFS[e.kind]?.hero) {
           u.dying.mode = 'break';
           u.dying.pieces = this.breakApart(u, e.id);
-          this.fx.heroDeath(at, !!u.def.organic, u.def.height * (u.def.scale ?? 1), now);
+          this.fx.heroDeath(at, kindStyle(u.kind) === 'organic', u.def.height * (u.def.scale ?? 1), now);
           return;
         }
-        if (mode === 'fall') this.fx.splatter(at.setY(at.y + 0.15), !!u.def.organic, now);
+        if (mode === 'fall') this.fx.splatter(at.setY(at.y + 0.15), kindStyle(u.kind) === 'organic', now);
         // Vehicles and big organic bodies throw chunks; infantry and raiders just fall (R3D-27).
         const role = (e.kind ? UNIT_DEFS[e.kind] : undefined)?.role;
         if (mode === 'wreck') this.debris.spawn('vehicle', at, e.id, u.def.radius, u.team, now);
@@ -938,6 +1010,18 @@ export class View3D {
         return;
       }
       const b = this.buildings.get(e.id);
+      if (b && b.dying === null && kindStyle(b.kind) === 'crystal') {
+        // A Shardborn building bursts into crystal as it sinks (SHB-19): no fire.
+        b.dying = now;
+        const d = buildingDef(b.kind);
+        for (let i = 0; i < 4; i++) {
+          const off = new THREE.Vector3(((i * 0.37) % 1) * d.w - d.w / 2, 0.3 + (i % 2) * 0.4, ((i * 0.61) % 1) * d.h - d.h / 2);
+          this.fx.shatter(new THREE.Vector3(b.x, b.y, b.z).add(off), i === 0 ? 1.4 : 0.8, b.team, now);
+        }
+        this.debris.spawn('crystalBuilding', { x: b.x, y: b.y, z: b.z }, e.id, (d.w + d.h) / 2, b.team, now);
+        this.fx.shake = Math.max(this.fx.shake, 0.12);
+        return;
+      }
       if (b && b.dying === null) {
         b.dying = now;
         const d = buildingDef(b.kind);
@@ -990,7 +1074,7 @@ export class View3D {
     t.height = h;
     if (air) {
       t.aimY = 0;
-      return AIR_Y + 0.05;
+      return (best ? airY(best.def) : AIR_Y) + 0.05;
     }
     t.aimY = Math.min(0.2, h * 0.6);
     return this.groundAt(x, z);
@@ -1023,6 +1107,8 @@ export class View3D {
         later.push(p);
         // The coils light up and a glow gathers at the muzzle while a rail charges (WLK-10).
         if (p.src && isUnit(p.src) && p.at - now <= RAIL_CHARGE_MS && chargeDelay(p.look) > 0) this.railCharge(p.src, p.figure, p.look!, 1 - (p.at - now) / RAIL_CHARGE_MS, now);
+        // A crown shard glows brighter and brighter before its beam leaves it (SHB-19).
+        if (p.src && isUnit(p.src) && p.charge && p.muzzle !== undefined && p.at - now <= p.charge) this.shardCharge(p.src, p.figure, p.muzzle, p.look!, 1 - (p.at - now) / p.charge, now);
         continue;
       }
       // A turret fires once it is on target (R3D-9); the shell then flies that much faster, so it lands with the damage.
@@ -1034,17 +1120,32 @@ export class View3D {
       }
       const look = p.look ?? 'rifle';
       const flight = flightAfterWait(p.e.flight * this.msPerTick, late);
-      const muzzle = this.muzzleOf(p.src, p.figure);
+      const muzzle = p.from ? null : this.muzzleOf(p.src, p.figure, p.muzzle);
+      // A feeding lens's beam ends at the Focus junction just in front of the lead lens's face (SHB-14, SHB-19), wherever
+      // the lead was drawn this frame, so no beam passes through the lead itself.
+      const leadLens = p.lead && !p.lead.dying ? this.muzzleOf(p.lead, 0, 0) : null;
+      if (leadLens && p.lead) {
+        if (p.lead.drawn !== this.frame) p.lead.root.updateMatrixWorld(true);
+        focusJunction(leadLens, p.to);
+      }
       // The shooter may not have been drawn this frame (off screen), so bring its matrices up to date first.
       if (p.src && p.src.drawn !== this.frame) {
         p.src.root.updateMatrixWorld(true);
         p.src.drawn = this.frame;
       }
       if (muzzle) {
-        muzzle.getWorldPosition(this.v);
+        // The joined Focus beam starts at the junction in front of the lead lens (SHB-19).
+        if (look === 'focusBeam') focusJunction(muzzle, this.v);
+        else muzzle.getWorldPosition(this.v);
         this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
-        this.fx.muzzle(look, this.v, this.v2, now);
-        this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true);
+        // A continuous beam flashes when it starts, not on every damage tick (spec 035).
+        if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
+        // The lead of a Focus drops its own laser as the joined beam takes over (SHB-14).
+        if (look === 'focusBeam') this.fx.release(muzzle, 'lensBeam');
+        this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true, muzzle, p.holdMs);
+      } else if (p.from) {
+        // A prism bounce (SHB-8): from the first unit hit to the second.
+        this.fx.shot(look, p.from, p.to, flight, now, p.e.elite === true);
       } else if (p.carrier) {
         // Out of the carrier's roof hatch (R3D-38).
         const c = p.carrier;
@@ -1065,6 +1166,31 @@ export class View3D {
     }
     this.pending = later;
     this.fireMissiles(now);
+  }
+
+  /** Muzzle `index` of `src`'s figure charging before its shot (SHB-19), `k` 0..1 of the way: its shard glows brighter. */
+  private shardCharge(src: UnitObj, figure: number, index: number, look: NonNullable<RigDef['weapon']>, k: number, now: number): void {
+    const rig = src.figures[figure] ?? src.figures[0];
+    const muzzle = rig?.muzzles.length ? rig.muzzles[index % rig.muzzles.length] : undefined;
+    if (!muzzle || src.drawn !== this.frame) return;
+    muzzle.getWorldPosition(this.v);
+    this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
+    this.fx.shardCharge(look, this.v, this.v2, 0.5 * (src.def.scale ?? 1), k, now);
+  }
+
+  /** The drawn, living unit nearest (x, z) within a tile, other than `not` (SHB-14: the lead lens a feeder beams into). */
+  private unitNear(x: number, z: number, not: number): UnitObj | undefined {
+    let best: UnitObj | undefined;
+    let bestD = 1;
+    for (const [id, u] of this.units) {
+      if (id === not || u.dying) continue;
+      const d = Math.hypot(u.x - x, u.z - z);
+      if (d < bestD) {
+        best = u;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   /** A rail charging on `src` (WLK-10): glow along its barrel's coils and at its muzzle, `k` 0..1 of the way to the shot. */
@@ -1117,10 +1243,12 @@ export class View3D {
     return gunYaw(body, src.turretYaw, src.reach);
   }
 
-  private muzzleOf(src: UnitObj | BuildingObj | null, figure: number): THREE.Object3D | null {
+  private muzzleOf(src: UnitObj | BuildingObj | null, figure: number, index?: number): THREE.Object3D | null {
     if (!src) return null;
     const rig = isUnit(src) ? src.figures[figure] ?? src.figures[0] : src.rig;
     if (!rig || rig.muzzles.length === 0) return null;
+    // A volley's shot leaves its own muzzle (SHB-12, SHB-19): the Monolith's crown shards in turn.
+    if (index !== undefined) return rig.muzzles[index % rig.muzzles.length] ?? null;
     src.muzzleTurn++;
     return rig.muzzles[src.muzzleTurn % rig.muzzles.length] ?? null;
   }
@@ -1130,25 +1258,8 @@ export class View3D {
     const vp = this.viewport;
     const key = `${cam.x}|${cam.y}|${cam.zoom}|${cam.rise ?? ''}|${vp.width}|${vp.height}`;
     if (this.proj?.key === key) return this.proj.p;
-    // A separate camera at the asked-for pose, so projecting never moves the one being rendered.
-    const cameraRef = this.camera.clone();
-    const pose = cameraPose(cam);
-    cameraRef.aspect = vp.width / Math.max(1, vp.height);
-    cameraRef.updateProjectionMatrix();
-    cameraRef.position.set(...pose.position);
-    cameraRef.lookAt(...pose.target);
-    cameraRef.updateMatrixWorld();
-    const { ray, ground: plane, hit } = this;
-    const p: Projector = {
-      toScreen: (tx, ty, liftPx = 0) => {
-        const v = new THREE.Vector3(tx, liftPx / PX_PER_UNIT, ty).project(cameraRef);
-        return { x: ((v.x + 1) / 2) * vp.width, y: ((1 - v.y) / 2) * vp.height };
-      },
-      toGround: (sx, sy) => {
-        ray.setFromCamera(new THREE.Vector2((sx / vp.width) * 2 - 1, 1 - (sy / vp.height) * 2), cameraRef);
-        return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.z } : { x: 0, y: 0 };
-      },
-    };
+    // Its own camera at the asked-for pose, so projecting never moves the one being rendered; it knows which points are in view (CTL-23).
+    const p = poseProjector(cam, vp);
     this.proj = { key, p };
     return p;
   }
@@ -1203,7 +1314,7 @@ export class View3D {
         this.fogTex.needsUpdate = true;
         this.lastFogTick = snap.tick;
       }
-      if (snap.tick !== this.lastShardTick && snap.tick % 4 === 0) {
+      if (shardSyncDue(snap.tick, this.lastShardTick)) {
         this.syncShards(snap);
         this.lastShardTick = snap.tick;
       }
@@ -1303,9 +1414,9 @@ export class View3D {
     if (changed) this.compileAll();
   }
 
-  private ringAt(x: number, y: number, z: number, r: number, team: number, flash = 0): void {
+  private ringAt(x: number, y: number, z: number, r: number, team: number, flash = 0, level = 1): void {
     this.uiM.compose(this.uiP.set(x, y, z), this.uiQ, this.uiS.set(r, 1, r));
-    this.inst.push('ui/ring', this.ringGeo, this.ringMat, false, this.uiM, this.uiC.setHex(team).lerp(this.white, flash * 0.8), 3);
+    this.inst.push('ui/ring', this.ringGeo, this.ringMat, false, this.uiM, this.uiC.setHex(team).lerp(this.white, flash * 0.8).multiplyScalar(level), 3);
   }
 
   /** Order acknowledgement markers (UI-13): a ring and a centre dot on the ground, shrinking and fading. */
@@ -1354,7 +1465,8 @@ export class View3D {
 
   /**
    * A unit's veterancy badge (VET-3), facing the camera with its middle at (x, y, z) and bobbing slowly: gold chevrons
-   * and a star for the Aegis, acid-green thorns and an eye for the Vrax, each over a dark edge, drawn over the world.
+   * and a star for the Aegis, acid-green thorns and an eye for the Vrax, teal crystal diamonds and a cut crystal for the
+   * Shardborn, each over a dark edge, its pupil or light facets on top, drawn over the world.
    */
   private badgeAt(x: number, y: number, z: number, kind: string, rank: number, id: number, t: number, motion: boolean): void {
     const pieces = badgePieces(rankBadge(rank, unitDef(kind).faction));
@@ -1366,7 +1478,7 @@ export class View3D {
       this.uiP.set(x, y + lift, z).addScaledVector(this.camRight, p.x * BADGE_TILES).addScaledVector(this.camUp, p.y * BADGE_TILES);
       this.uiM.compose(this.uiP, q, this.uiS.set(BADGE_TILES, BADGE_TILES, 1));
       if (p.edge) this.inst.push(`ui/badgeEdge/${p.shape}`, g.edge, this.barMat, false, this.uiM, this.uiC.setHex(BADGE_EDGE), 22);
-      this.inst.push(`ui/badge/${p.shape}`, g.fill, this.barMat, false, this.uiM, this.uiC.setHex(p.color), p.shape === 'pupil' ? 24 : 23);
+      this.inst.push(`ui/badge/${p.shape}`, g.fill, this.barMat, false, this.uiM, this.uiC.setHex(p.color), p.edge ? 23 : 24);
     }
   }
 
@@ -1381,6 +1493,7 @@ export class View3D {
 
   private animateUnits(units: readonly RenderUnit[], vs: ViewState, snap: Snapshot | null, t: number, dt: number): void {
     const byId = new Map(units.map((u) => [u.id, u]));
+    const planted = new Set((snap?.units ?? []).filter((u) => u.planted).map((u) => u.id));
     const seen = new Set<number>();
     this.riders.clear();
     for (const u of units) {
@@ -1391,9 +1504,14 @@ export class View3D {
         this.units.set(u.id, o);
       }
       const def = o.def;
-      const air = def.move === 'air';
       // The drawn position rides a spring toward the simulation's, so uneven snapshots never show as jitter (R3D-10).
       follow(o.follow, u.tx, u.ty, dt, o.members.length > 0 ? SQUAD_SMOOTH_TIME : SMOOTH_TIME);
+      // A Lens Array planted to fire (SHB-13, SHB-19) stands still on its legs: no drift, so its gait settles at once.
+      if (planted.has(u.id)) {
+        o.follow.x = u.tx;
+        o.follow.z = u.ty;
+        o.follow.vx = o.follow.vz = 0;
+      }
       o.motion = stepMotion(o.motion, o.follow.x - o.x, o.follow.z - o.z, dt, def.turn ?? 4, def.walk?.blend);
       // A unit the simulation turns (a hero, HERO-5) faces exactly where the simulation says, however it is moving.
       o.simFacing = u.yaw !== undefined;
@@ -1452,10 +1570,13 @@ export class View3D {
       // UI: selection ring on the ground, health bar over the model (both instanced, R3D-13).
       const sel = vs.selectedUnits.has(u.id);
       const frac = hpFraction(u.hp, u.kind, u.rank);
-      if ((sel || frac < 1) && this.inView(o.x, o.groundY, o.z, 0.5)) {
+      const heroR = heroRingRadius(u.kind);
+      if ((sel || frac < 1 || heroR !== null) && this.inView(o.x, o.groundY, o.z, 0.5)) {
         // The ordered units' rings flash white and wide for a moment (UI-15).
         const fl = vs.flash?.get(u.id) ?? 0;
-        if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
+        // A hero always stands in its ring, dim until selected, in place of the selection ring (HERO-10); only units in the list are drawn, so a hero in the fog has none.
+        if (heroR !== null) this.ringAt(o.x, o.groundY + 0.03, o.z, heroR * (1 + 0.35 * fl), o.team, fl, heroRingLevel(sel));
+        else if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
         // A selected Field Mender shows how far it repairs (R3D-38, CMB-16), a selected hero how far its aura reaches (HERO-9).
         if (sel) {
           for (const r of selectedRings(u.kind)) {
@@ -1463,10 +1584,10 @@ export class View3D {
             this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75), 3);
           }
         }
-        this.barAt(o.x, o.groundY + def.height * (def.scale ?? 1) + (air ? AIR_Y : 0) + 0.22, o.z, frac);
+        this.barAt(o.x, o.groundY + def.height * (def.scale ?? 1) + airY(def) + 0.22, o.z, frac);
       }
       // A ranked unit's veterancy badge floats above where its health bar shows (VET-3).
-      if (u.rank > 0 && this.inView(o.x, o.groundY, o.z, 0.5)) this.badgeAt(o.x, o.groundY + def.height * (def.scale ?? 1) + (air ? AIR_Y : 0) + 0.42, o.z, u.kind, u.rank, u.id, t, vs.fx.shake);
+      if (u.rank > 0 && this.inView(o.x, o.groundY, o.z, 0.5)) this.badgeAt(o.x, o.groundY + def.height * (def.scale ?? 1) + airY(def) + 0.42, o.z, u.kind, u.rank, u.id, t, vs.fx.shake);
       // Dust behind moving vehicles (R3D-12).
       if ((def.move === 'tracked' || def.move === 'wheeled') && o.motion.speed > 0.4 && t - o.lastDust > 70 && this.inView(o.x, 0, o.z, 1) && !(this.shardTiles?.[Math.floor(o.z) * this.mapW + Math.floor(o.x)])) {
         o.lastDust = t;
@@ -1572,7 +1693,10 @@ export class View3D {
    * tumble out of the back into the intake, the gorger squeezes its belly and spills a glowing mass at its maw.
    */
   private harvestFx(id: number, o: UnitObj, t: number, dt: number): void {
-    const organic = o.kind.startsWith('ali_');
+    const style = kindStyle(o.kind);
+    const organic = style === 'organic';
+    // The Tumbler (SHB-19) draws shards up into its open geode and, tilted back, pours them out over its rim behind it.
+    const crystal = style === 'crystal';
     const fx = Math.cos(o.motion.heading);
     const fz = Math.sin(o.motion.heading);
     const mining = t - o.mineAt < 300;
@@ -1584,7 +1708,11 @@ export class View3D {
     if (mining) o.drum += dt * 14;
     if (mining && organic && t - o.lunge > 700) o.lunge = t; // a chomp
     const g = o.groundY;
-    if (mining) {
+    if (mining && crystal) {
+      this.fx.harvest(id, this.v.set(o.x + fx * 0.6, g + 0.05, o.z + fz * 0.6), this.v2.set(o.x, g + 0.55, o.z), false, false, t);
+    } else if (unloading && crystal) {
+      if (t - o.unloadAt < 300 && o.tip > 0.3) this.fx.harvest(id, this.v.set(o.x - fx * 0.45, g + 0.8, o.z - fz * 0.45), this.v2.set(o.x - fx * 0.8, g + 0.08, o.z - fz * 0.8), false, true, t);
+    } else if (mining) {
       const from = organic ? this.v.set(o.x + fx * 0.75, g + 0.06, o.z + fz * 0.75) : this.v.set(o.x + fx * 1.2, g + 0.1, o.z + fz * 1.2);
       const into = organic ? this.v2.set(o.x + fx * 0.55, g + 0.32, o.z + fz * 0.55) : this.v2.set(o.x - fx * 0.1, g + 0.7, o.z - fz * 0.1);
       this.fx.harvest(id, from, into, organic, false, t);
@@ -1608,8 +1736,7 @@ export class View3D {
   private poseUnit(o: UnitObj, aiming: boolean, t: number, dt: number): void {
     const def = o.def;
     const m = o.motion;
-    const air = def.move === 'air';
-    o.root.position.set(o.x, o.groundY + (air ? AIR_Y : 0), o.z);
+    o.root.position.set(o.x, o.groundY + airY(def), o.z);
     const squad = o.members.length > 0;
     // Squads: every member walks on its own around the squad's position, in world axes (R3D-15).
     o.root.rotation.set(0, squad ? 0 : -m.heading, 0);
@@ -1738,6 +1865,14 @@ export class View3D {
     const age = t - d.t0;
     const rich = this.fx.quality.rich;
     const life = d.mode === 'fall' || d.mode === 'crush' ? 2600 : d.mode === 'break' ? (rich ? 9000 : 5000) : d.mode === 'collapse' ? (rich ? 6500 : 4000) : rich ? 9000 : 3500;
+    if (d.mode === 'shatter') {
+      // Burst into crystal (SHB-19): the body flashes bright and is gone in a moment, its fragments flying.
+      const k = age / SHATTER_MS;
+      if (k >= 1) return false;
+      o.root.scale.setScalar(Math.max(0.01, 1 - k * k));
+      this.tint.setScalar(1 + 0.6 * (1 - k));
+      return true;
+    }
     if (age > life) return false;
     if (d.mode === 'collapse') return this.collapse(o, age, life, t);
     if (d.mode === 'break') {
@@ -1756,7 +1891,7 @@ export class View3D {
       const k = Math.min(1, age / CRASH_MS);
       const h = o.motion.heading;
       const carry = CRASH_CARRY * (1 - (1 - k) ** 2);
-      o.root.position.set(o.x + Math.cos(h) * carry, o.groundY + AIR_Y * (1 - k * k) - (k >= 1 ? 0.04 : 0), o.z + Math.sin(h) * carry);
+      o.root.position.set(o.x + Math.cos(h) * carry, o.groundY + airY(o.def) * (1 - k * k) - (k >= 1 ? 0.04 : 0), o.z + Math.sin(h) * carry);
       // The spin winds down as it falls and stops dead on impact: a wreck does not turn on the ground.
       o.root.rotation.set(d.side * 0.55 * k, -h - d.side * 2.4 * (1 - (1 - k) ** 2), -0.6 * k);
       if (k < 1 && t - o.lastBurn > 30) {
@@ -1828,7 +1963,7 @@ export class View3D {
       if (age >= WALKER_BURST_MS) {
         d.boomed = true;
         d.pieces = this.breakApart(o, o.seed + 17, o.def.thrown).map((p, i) => ({ pivot: p.pivot, plan: { ...p.plan, at: WALKER_BURST_MS + i * 45 } }));
-        this.debris.spawn(o.def.organic ? 'organic' : 'vehicle', { x: o.x, y: o.groundY, z: o.z }, o.seed, o.def.radius, o.team, t);
+        this.debris.spawn(kindStyle(o.kind) === 'organic' ? 'organic' : 'vehicle', { x: o.x, y: o.groundY, z: o.z }, o.seed, o.def.radius, o.team, t);
       }
     }
     for (const b of d.pieces ?? []) {
@@ -1910,7 +2045,13 @@ export class View3D {
         const a = Math.min(1, (t - o.dying) / 2400);
         o.root.position.y = o.y - a * a * def.height * 0.9;
         tint = 1 - 0.75 * Math.min(1, a * 3);
-        if (t - o.lastSmoke > 70) {
+        if (kindStyle(o.kind) === 'crystal') {
+          // Crystal does not burn (SHB-19): it glints as it sinks back into the ground.
+          if (t - o.lastSmoke > 220 && a < 0.9) {
+            o.lastSmoke = t;
+            this.fx.glint(this.v.set(o.x + Math.sin(t) * def.radius * 0.5, o.y + def.height * (1 - a) * 0.5, o.z + Math.cos(t) * def.radius * 0.5), t);
+          }
+        } else if (t - o.lastSmoke > 70) {
           o.lastSmoke = t;
           this.fx.burn(this.v.set(o.x, o.y + def.height * (1 - a) * 0.6, o.z), true, def.radius * 0.9, t);
         }
@@ -1954,7 +2095,8 @@ export class View3D {
           // Plumes rise from fixed spots across the roof, different for every building.
           const ox = (((o.root.id * 13 + p * 7) % 10) / 10 - 0.5) * bd.w * 0.6;
           const oz = (((o.root.id * 7 + p * 11) % 10) / 10 - 0.5) * bd.h * 0.6;
-          this.fx.buildingDamage(this.v.set(o.x + ox, o.y + def.height * (0.5 + 0.1 * p), o.z + oz), sm.fire && p < 2, sm.scale, t);
+          // Crystal smokes but does not catch fire (SHB-19).
+          this.fx.buildingDamage(this.v.set(o.x + ox, o.y + def.height * (0.5 + 0.1 * p), o.z + oz), sm.fire && p < 2 && kindStyle(o.kind) !== 'crystal', sm.scale, t);
         }
       } else if (sm.plumes === 0 && rich && def.vents && t - o.lastSmoke > 110) {
         o.lastSmoke = t;
@@ -1965,7 +2107,7 @@ export class View3D {
       if (look.sparkEvery > 0 && t >= o.nextSpark) {
         const bd = buildingDef(o.kind);
         const r = (o.root.id * 7919 + Math.floor(t)) % 997;
-        this.fx.sparks(this.v.set(o.x + ((r % 10) / 10 - 0.5) * bd.w * 0.7, o.y + def.height * (0.5 + ((r >> 3) % 5) / 10), o.z + (((r >> 5) % 10) / 10 - 0.5) * bd.h * 0.7), o.kind.startsWith('ali_'), t);
+        this.fx.sparks(this.v.set(o.x + ((r % 10) / 10 - 0.5) * bd.w * 0.7, o.y + def.height * (0.5 + ((r >> 3) % 5) / 10), o.z + (((r >> 5) % 10) / 10 - 0.5) * bd.h * 0.7), kindStyle(o.kind) ?? 'metal', t);
         o.nextSpark = t + look.sparkEvery * (0.6 + ((r >> 2) % 9) / 10);
       }
     }
