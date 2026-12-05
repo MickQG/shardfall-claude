@@ -69,15 +69,22 @@ describe('Shardborn menus and online (SHB-17, SHB-18)', () => {
     const s = SKINS.crystal;
     expect(s['--accent']).toBe('#5ff2e0');
     expect(s['--accent-2']).toBe('#b98cff');
-    expect(s['--clip']).toContain('calc(100% - 12px) 0');
+    // Faceted and uneven: every corner cut, the upper left the longest cut, the upper right a short one.
+    expect(s['--clip']).toContain('20px 0');
+    expect(s['--clip']).toContain('calc(100% - 8px) 0');
+    expect(s['--clip']!.split(',')).toHaveLength(8);
+    expect(s['--panel']).toContain('--facet');
+    expect(s['--facet']).toContain('rgba(95,242,224');
+    expect(s['--facet']).toContain('rgba(185,140,255');
+    expect(themeCss()).toContain('.skin[data-faction="crystal"] .hdr::before');
     expect(s['--clip']).not.toBe(SKINS.human['--clip']);
     expect(themeCss()).toContain('.skin[data-faction="crystal"]');
     for (const { fg, bg, large } of CONTRAST_PAIRS) expect(contrast(tokenOf('crystal', fg), tokenOf('crystal', bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(large ? 3 : 4.5);
   });
 
-  it('SHB-17: Shardborn rank badges are teal, shaped like the Aegis ones', () => {
-    expect(rankBadge(1, 'crystal')).toMatchObject({ kind: 'chevrons', count: 1, color: 0x5ff2e0 });
-    expect(rankBadge(3, 'crystal')).toMatchObject({ kind: 'star' });
+  it('SHB-17: Shardborn rank badges are teal, in shapes of their own (crystal diamonds and a cut crystal, VET-3)', () => {
+    expect(rankBadge(1, 'crystal')).toMatchObject({ kind: 'diamonds', count: 1, color: 0x5ff2e0 });
+    expect(rankBadge(3, 'crystal')).toMatchObject({ kind: 'gem' });
     expect(rankBadge(0, 'crystal')).toBeNull();
   });
 

@@ -183,7 +183,8 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - The main menu shows three faction cards (Aegis Union, Vrax Hive, Shardborn) and an opponent pick of the three. The pick's default is a faction other than the player's.
   - The URL carries both factions (`?faction=crystal&enemy=human`). The loading screen and score screen know the Shardborn.
   - The unit sheet has a third tab. The sidebar builds the Shardborn kinds.
-  - The HUD has a third skin, `crystal`: teal and violet on dark glass, with faceted panel corners.
+  - The HUD has a third skin, `crystal`: teal and violet on dark glass, sharp and angular: every panel and button corner is cut, unevenly (a long cut upper left, short ones elsewhere), with thin bright teal and violet facet lines on the glass and angular section headers (a diamond mark and a slanted rule). It applies wherever the skin does: sidebar, HUD, loading screen and menu.
+  - The Choir is an ordinary army unit for the controls: `Q`, a box with combat units, and attack-move include it (CTL-6). The Field Mender already was one (SQD-7), and stays one.
 - **SHB-18**: Online.
   - A match setup accepts the Shardborn.
   - The guest picks its own faction in the online panel, and the host's match uses it.

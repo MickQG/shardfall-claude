@@ -69,8 +69,10 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--accent-2': '#b98cff',
     '--accent-ink': '#04161a',
     '--warn': '#e8c26a',
-    '--panel': 'linear-gradient(135deg, rgba(20,30,46,.92), rgba(14,10,30,.93))',
-    '--glass': 'linear-gradient(135deg, rgba(20,30,46,.88), rgba(14,10,30,.9))',
+    // Thin facet lines on the glass: a teal stroke along the large upper-left cut, a violet one along the lower-right cut, and two faint diagonal fracture lines.
+    '--facet': 'linear-gradient(135deg, transparent 13.5px, rgba(95,242,224,.85) 13.5px, rgba(95,242,224,.85) 15px, transparent 15px) 0 0 / 26px 26px no-repeat, linear-gradient(315deg, transparent 10.5px, rgba(185,140,255,.85) 10.5px, rgba(185,140,255,.85) 12px, transparent 12px) 100% 100% / 22px 22px no-repeat, linear-gradient(112deg, transparent 0 71%, rgba(95,242,224,.07) 71% calc(71% + 1px), transparent calc(71% + 1px)), linear-gradient(112deg, transparent 0 86%, rgba(185,140,255,.09) 86% calc(86% + 1px), transparent calc(86% + 1px))',
+    '--panel': 'var(--facet), linear-gradient(135deg, rgba(20,30,46,.92), rgba(14,10,30,.93))',
+    '--glass': 'var(--facet), linear-gradient(135deg, rgba(20,30,46,.88), rgba(14,10,30,.9))',
     '--panel-top': '#141d2c',
     '--panel-bot': '#0d0a1c',
     '--field': '#0a1220',
@@ -79,14 +81,14 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--edge-hi': '#8fe6dc',
     '--btn-bg': 'linear-gradient(135deg, #5ff2e0, #3aa8c8)',
     '--btn-lo': '#3aa8c8',
-    // Faceted frames: a 12 px cut on all four corners, like a cut gem, and a violet lower edge.
+    // Faceted frames (SHB-17): all four corners cut, unevenly like a struck gem: a long 20 px cut upper left, a short 8 px one upper right, 14 px lower right, 5 px lower left; and a violet lower edge.
     '--r': '0',
     '--r-s': '0',
-    '--clip': 'polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px)',
-    '--clip-s': 'polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px)',
-    '--frame-shadow': 'inset 0 1px 0 var(--edge-hi), inset 0 -2px 0 rgba(185,140,255,.28)',
+    '--clip': 'polygon(20px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 5px 100%, 0 calc(100% - 5px), 0 20px)',
+    '--clip-s': 'polygon(11px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 3px 100%, 0 calc(100% - 3px), 0 11px)',
+    '--frame-shadow': 'inset 0 1px 0 var(--edge-hi), inset 1px 0 0 rgba(95,242,224,.3), inset 0 -2px 0 rgba(185,140,255,.3)',
     '--hazard': 'linear-gradient(90deg, var(--accent-2), var(--accent) 50%, transparent)',
-    '--hazard-h': '2px',
+    '--hazard-h': '3px',
   },
 };
 
@@ -133,6 +135,9 @@ export function themeCss(): string {
 .skin .frame { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); }
 .skin .hdr { position: relative; padding-bottom: 6px; }
 .skin .hdr::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--hazard-h); background: var(--hazard); opacity: .35; border-radius: 2px; }
+/* Shardborn headers are angular (SHB-17): a violet diamond before the text and a rule that ends in a slanted cut. */
+.skin[data-faction="crystal"] .hdr::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; background: var(--accent-2); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); vertical-align: .05em; }
+.skin[data-faction="crystal"] .hdr::after { opacity: .6; border-radius: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
 `;
 }
 
