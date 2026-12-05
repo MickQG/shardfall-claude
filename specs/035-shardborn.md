@@ -313,7 +313,7 @@ Final state (commit `8e4846a`, the Geode at range 4.5, on the `shardborn-m3` bra
 | SHB-35, SHB-21 series (seeds 1-2) | 47579965840 | against Aegis 5 of 12 (42%), against Vrax 5 of 12 (42%) | at least 35% each |
 | SHB-35, seeds 1-8 | 47579962927 | against Aegis 27 of 46 (59%), against Vrax 24 of 46 (52%) | at least 35% each |
 | SHB-36 | 47579968736 | Raider 18, Balanced 9, Doomsday 8 of 32 (against the Aegis opponent 22 of 48, the Vrax one 13 of 48) | 16, 7, 6 |
-| SHB-37 | 47579973247 | without Menders 10 / 16 / 16, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-37 | 47579973247, 47581801398 (all checks green) | without Menders 10 / 16 / 16, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
 | SHB-38 | 47579977777 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 15 of 17), won 4 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4 or never, tech share 0.753 against 0.681, at least 131 Shardlings trained, struck in 5 games (its superweapon conditions are asserted only in an unsharded run), won 1 of 8 | as SHB-38 |
 | AI-25 (Aegis and Vrax, unchanged) | 47580025189 | Raider 22, Balanced 24, Doomsday 17 of 32 (as Aegis 18 of 48, as Vrax 45 of 48) | 12, 13, 2 |
 | AI-32 (unchanged) | 47580006879 | without Menders 11 / 15 / 15, with them 9 / 15 / 15 of 16 | 1 / 8 / 5, 8 / 8 / 4 |
