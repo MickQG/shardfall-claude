@@ -61,8 +61,11 @@ export type Anim =
   /** Organic structures: breathe (scale) with time. */
   | { k: 'breathe'; amp: number; rate: number }
   /** Shown only while the unit carries shards. */
-  /** Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19). */
-  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number }
+  /**
+   * Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19); `fill`
+   * fills a vessel from the bottom up, only upward, as full as the load (the Tumbler, SHB-2).
+   */
+  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number; fill?: boolean }
   /** A tipping bed: raised about the hinge at `pivot` by up to `max` radians while unloading (R3D-19). */
   | { k: 'tip'; pivot: [number, number, number]; max: number }
   /** A sliding hatch on a tipping bed: it slides `travel` along `along` (a unit direction in the bed's frame) and is fully open once the bed's tip reaches `by` of its way (R3D-30). */
@@ -102,7 +105,7 @@ export interface RigNode {
 export type Locomotion = 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air' | 'static';
 
 /** How a weapon looks when it fires (chosen by the shooter's kind). */
-export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'crystalBlast';
+export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'shardlets' | 'crystalBlast';
 
 export interface RigDef {
   shapes: Record<string, () => Shape>;
@@ -114,6 +117,8 @@ export interface RigDef {
   radius: number;
   /** Model height for health bars, tiles (before `scale`). */
   height: number;
+  /** An aircraft that flies this much higher than the others, tiles (the Shardborn's, SHB-2): the match view and previews add it to their flying height. */
+  fly?: number;
   /** Tiles per full gait cycle (walkers). */
   stride?: number;
   /** Hull turn rate, radians per second. */
@@ -156,6 +161,9 @@ export const rigStyle = (def: RigDef): RigStyle => def.style ?? (def.organic ? '
 /** A table of rigs, each given the crystal style (SHB-4): the Shardborn's style comes with the faction, not with each model. */
 export const crystalRigs = (rigs: Readonly<Record<string, () => RigDef>>): Readonly<Record<string, () => RigDef>> =>
   Object.fromEntries(Object.entries(rigs).map(([kind, make]) => [kind, (): RigDef => ({ ...make(), style: 'crystal' })]));
+
+/** How much higher than the usual flying height an aircraft flies, tiles (SHB-2): 0 for all but those that set `fly`. */
+export const flyExtra = (def: RigDef): number => (def.move === 'air' ? (def.fly ?? 0) : 0);
 
 /** Whether a unit's whole body turns to face what it shoots (AIM-1): a lone walker does, but not one that aims with its torso (WLK-5). */
 export const bodyTurnsToAim = (def: RigDef): boolean => def.move === 'walker' && !def.torso;
@@ -549,8 +557,8 @@ export function poseRig(tree: RigTree, p: RigPose): void {
         const [px, py, pz] = an.pivot ?? [0, 0, 0];
         // A belly squeezes rhythmically while it empties.
         const squeeze = an.swell ? 1 - 0.12 * (p.tip ?? 0) * Math.max(0, Math.sin(p.time * 0.012)) : 1;
-        const sxz = (an.swell ? 0.55 + 0.45 * f : 0.7 + 0.3 * f) * squeeze;
-        const sy = an.swell ? sxz : 0.15 + 0.85 * f;
+        const sxz = an.fill ? 1 : (an.swell ? 0.55 + 0.45 * f : 0.7 + 0.3 * f) * squeeze;
+        const sy = an.swell ? sxz : an.fill ? cargoFill(f) : 0.15 + 0.85 * f;
         obj.scale.set(sxz, sy, sxz);
         // A tipped bed's load slides toward its low end (the rear, -X in the bed's frame) as it empties (R3D-30).
         const slide = an.slide ? -an.slide * (1 - f) * (p.tip ?? 0) : 0;
@@ -560,6 +568,9 @@ export function poseRig(tree: RigTree, p: RigPose): void {
     }
   }
 }
+
+/** How high a filling vessel's shards stand, as a fraction of full, for a load `f` 0..1 (SHB-2): a little layer once it holds anything. */
+export const cargoFill = (f: number): number => 0.05 + 0.95 * Math.max(0, Math.min(1, f));
 
 /** How long a claw blow takes, ms, and how far through it the contact is (R3D-37): the claws land 128 ms after the shot, as the lunge peaked. */
 export const STRIKE_MS = 320;

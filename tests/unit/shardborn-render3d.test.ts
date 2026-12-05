@@ -6,7 +6,7 @@ import type { SimEvent } from '../../src/sim';
 import { BUILDING_RIGS, DOCK_RIGS, dockFrame, dockIntake, dockYaw } from '../../src/render3d/buildings3d';
 import { CRYSTAL_DEBRIS, Debris } from '../../src/render3d/debris3d';
 import { FACTION_STYLE, kindFaction, kindStyle } from '../../src/render3d/factionStyle';
-import { CombatFx, LOOKS, PRISM_PINK, SHATTER_COLORS } from '../../src/render3d/fx3d';
+import { CASCADE_FALL_MS, CombatFx, FOCUS_AHEAD, focusJunction, LOOKS, PRISM_PINK, SHATTER_COLORS } from '../../src/render3d/fx3d';
 import { muzzleCount, rigStyle } from '../../src/render3d/rig';
 import { BOUNCE_MS, fallbackLook, HOLD_TAIL_MS, planShot, type ShotEvent } from '../../src/render3d/shotPlan';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
@@ -79,11 +79,18 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     const b = planShot(shot({ bounce: true }), 'prism', MS);
     expect(b).toMatchObject({ look: 'prism', bounce: true, feed: false, delayMs: BOUNCE_MS });
     // The Lens laser holds for the ticks the simulation says, and a little longer, so it never flickers between ticks.
-    const h = planShot(shot({ weapon: 'beam', hold: 10 }), 'lensBeam', MS);
+    const h = planShot(shot({ weapon: 'laser', hold: 10 }), 'lensBeam', MS);
     expect(h.look).toBe('lensBeam');
     expect(h.holdMs).toBe(10 * MS + HOLD_TAIL_MS);
     // Focus: the lead draws the joined, thicker beam; each feeder beams into the lead.
-    expect(planShot(shot({ weapon: 'beam', focus: 3, hold: 10 }), 'lensBeam', MS).look).toBe('focusBeam');
+    expect(planShot(shot({ weapon: 'laser', focus: 3, hold: 10 }), 'lensBeam', MS).look).toBe('focusBeam');
+    // The Lens Array's damage type is 'laser' (spec 035): out of sight it is still drawn as the Lens laser.
+    expect(planShot(shot({ weapon: 'laser', hold: 10 }), undefined, MS).look).toBe('lensBeam');
+    expect(fallbackLook('laser')).toBe('lensBeam');
+    // The Shardling's volley: three small dull chips from its prism tip, each shot when its own delay comes.
+    for (const v of [0, 1, 2]) expect(planShot(shot({ weapon: 'pierce', volley: v, delay: v * 3, flight: 3 }), 'shardlets', MS)).toMatchObject({ look: 'shardlets', muzzle: v, delayMs: v * 3 * MS });
+    expect(UNIT_RIGS.shb_shardling!().weapon).toBe('shardlets');
+    expect(muzzleCount(UNIT_RIGS.shb_shardling!())).toBe(1);
     expect(planShot(shot({ weapon: 'lensFeed', hold: 10 }), 'lensBeam', MS)).toMatchObject({ look: 'lensBeam', feed: true });
     expect(LOOKS.focusBeam.width).toBeGreaterThan(LOOKS.lensBeam.width);
     // Volleys: each shot leaves its own muzzle (the Monolith's crown shards in turn) when its own delay comes.
@@ -129,6 +136,27 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(fx.holding(lens, 'focusBeam')).toBe(false);
   });
 
+  it('SHB-19: Focus feeders beam into a junction just in front of the lead lens, where the joined beam starts', () => {
+    const lead = new THREE.Object3D();
+    lead.position.set(2, 1, 3);
+    lead.rotation.y = -Math.PI / 2; // its +X now points along +Z, toward its target
+    lead.updateMatrixWorld(true);
+    const j = focusJunction(lead, new THREE.Vector3());
+    expect(j.x).toBeCloseTo(2, 5);
+    expect(j.z).toBeCloseTo(3 + FOCUS_AHEAD, 5);
+    expect(FOCUS_AHEAD).toBeGreaterThan(0.3);
+    expect(LOOKS.focusBeam.ahead).toBe(FOCUS_AHEAD);
+    // The joined beam held by the lead follows the junction, not the lens face.
+    const fx = new CombatFx();
+    const target = new THREE.Vector3(2, 0.5, 10);
+    fx.shot('focusBeam', j, target, 0, 0, false, lead, 1000);
+    fx.update(16, 0.016);
+    expect(fx.holding(lead, 'focusBeam')).toBe(true);
+    const view = readFileSync('src/render3d/view3d.ts', 'utf8');
+    expect(view).toContain('focusJunction(leadLens, p.to);');
+    expect(readFileSync('src/render3d/preview3d.ts', 'utf8')).toContain('focusJunction(m, leadAt);');
+  });
+
   it('SHB-19: a Shardborn death bursts into crystal fragments in its colours and the team colour, with no smoke or fire', () => {
     const fx = new CombatFx();
     fx.shatter(new THREE.Vector3(5, 0.3, 5), 0.6, 0x3fa0ff, 0);
@@ -158,11 +186,24 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     fx.update(16, 0.016);
     expect(fx.fragmentColors.length).toBeGreaterThan(0);
     expect(fx.warnings).toHaveLength(1);
+    // A great crystal falls from the sky with a trail over the last moments before the strike, landing on the target.
+    expect(fx.meteors).toHaveLength(1);
+    const m = fx.meteors[0]!;
+    expect(m.end).toBe(3000);
+    expect(m.end - m.start).toBe(CASCADE_FALL_MS);
+    expect(m.from.y - m.to.y).toBeGreaterThan(6);
+    expect(m.to.distanceTo(to)).toBeLessThan(1e-6);
+    for (let t = 32; t < 2990; t += 16) fx.update(t, 0.016);
+    expect(fx.meteors).toHaveLength(1);
+    expect(fx.particleCounts.smoke).toBe(0);
     const strike = new CombatFx();
     strike.superweaponStrike(to, 1.5, 'crystal', 0);
+    // The strike ends the fall where it lands.
+    fx.superweaponStrike(to, 1.5, 'crystal', 3000);
+    expect(fx.meteors).toHaveLength(0);
     expect(strike.shake).toBeGreaterThan(0.2);
     for (let t = 16; t < 700; t += 16) strike.update(t, 0.016);
-    expect(strike.fragmentColors.length).toBeGreaterThan(20);
+    expect(strike.fragmentColors.length).toBeGreaterThan(40);
     expect(strike.particleCounts.smoke).toBe(0);
     expect(strike.puddles.some((p) => p.mesh.visible)).toBe(true);
     // Aegis and Vrax strikes still smoke.
@@ -201,6 +242,17 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(fx.particleCounts.glow).toBeGreaterThan(0);
     expect(fx.particleCounts.smoke).toBe(0);
     // Every Shardborn look stays within the brightest any shot may be (R3D-12).
-    for (const k of ['prism', 'lensBeam', 'focusBeam', 'shards', 'crystalBlast'] as const) expect(LOOKS[k].intensity, k).toBeLessThanOrEqual(2.6);
+    for (const k of ['prism', 'lensBeam', 'focusBeam', 'shards', 'shardlets', 'crystalBlast'] as const) expect(LOOKS[k].intensity, k).toBeLessThanOrEqual(2.6);
+    // The Lens laser is soft (owner, 2026-12-05): dimmer than the pink prism beams, and the joined Focus beam still under the cap.
+    expect(LOOKS.lensBeam.intensity).toBeLessThanOrEqual(1.2);
+    expect(LOOKS.focusBeam.intensity).toBeLessThanOrEqual(1.6);
+    // A Choir's area heal glints softly on each unit it heals, cheaply: a few particles and no smoke.
+    const heal = new CombatFx();
+    for (let i = 0; i < 8; i++) heal.regrow(new THREE.Vector3(i, 0.5, 0), 0.4, 0);
+    heal.update(16, 0.016);
+    expect(heal.particleCounts.glow).toBeGreaterThan(8);
+    expect(heal.particleCounts.glow).toBeLessThanOrEqual(8 * 4);
+    expect(heal.particleCounts.smoke).toBe(0);
+    expect(readFileSync('src/render3d/view3d.ts', 'utf8')).toContain('if (e.area) {');
   });
 });

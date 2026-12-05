@@ -18,7 +18,7 @@ import { CORE, DEEP, MID, PALE, TEAL, VIOLET } from './shardbornPalette';
  *   (`anim`) and with `kids`. `def(w, h, height, shapes, kids)` below makes the usual building rig: a static `body` shape
  *   plus any extra nodes (a turret, a turning prism, a spinning ring).
  * - Material: every table goes through `crystalRigs`, which gives each rig the crystal style (SHB-4): flat-shaded facets,
- *   glossy, slightly transparent, each facet glowing faintly in its own colour. Do not set `organic` or `style`. Prefer
+ *   satin (matte, not glossy), slightly transparent, each facet glowing faintly in its own colour. Do not set `organic` or `style`. Prefer
  *   few-sided pieces (`seg` 3 to 6, `rock` with `detail: 0`): they read as cut crystal. `crystal` below is the basic
  *   growth (a six-sided prism with a pointed tip), `ground` the rooted bed every building stands on.
  * - Colours: the palette below for the crystal, `'team'` (the owner's colour) on the brightest facets so each building

@@ -6,9 +6,10 @@ import { FP } from '../../src/sim';
 import { SCENE_CAST, sceneKinds } from '../../src/render/menuPlan';
 import { BUILDING_RIGS, DOCK_RIGS } from '../../src/render3d/buildings3d';
 import { kindStyle } from '../../src/render3d/factionStyle';
-import { muzzleCount, rigStyle, rigTree, type RigDef } from '../../src/render3d/rig';
+import { cargoFill, flyExtra, muzzleCount, poseRig, rigStyle, rigTree, type RigDef, type RigPose } from '../../src/render3d/rig';
+import { AIR_Y, airY } from '../../src/render3d/view3d';
 import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from '../../src/render3d/shardbornBuildings';
-import { SHB_UNIT_RIGS } from '../../src/render3d/shardbornUnits';
+import { SHB_FLY, SHB_UNIT_RIGS, TUMBLER_FLOAT } from '../../src/render3d/shardbornUnits';
 import { crystalChunk, CRYSTAL_KEY, CRYSTAL_OPACITY, crystalMaterial, modelMaterials } from '../../src/render3d/surface3d';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
 import { COUNTERPARTS, mockupModels } from '../../src/ui/shardbornMockup';
@@ -16,6 +17,7 @@ import { CombatFx, LOOKS } from '../../src/render3d/fx3d';
 import { focusLayout } from '../../src/render3d/preview3d';
 
 const UNITS = Object.keys(SHARDBORN_UNITS);
+const REST: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: false };
 const BUILDINGS = Object.keys(SHARDBORN_BUILDINGS);
 
 /** The model's drawn bounds at rest, tiles, after its scale: one figure, not a squad. */
@@ -102,10 +104,12 @@ describe('Shardborn models (spec 035)', () => {
 
   it('SHB-2: each unit moves its own way (floats, flies, rolls or walks on three legs); the Monolith stands taller than a Geode, the Heartstone biggest of all', () => {
     const rig = (k: string): RigDef => SHB_UNIT_RIGS[k]!();
-    expect(rig('shb_shardling').move).toBe('hover');
+    // The Shardling and the Tumbler float; the Tumbler no longer rolls (owner, 2026-12-05).
+    for (const k of ['shb_shardling', 'shb_tumbler']) expect(rig(k).move, k).toBe('hover');
+    expect(rigTree(rig('shb_tumbler')).anims.some((a) => a.anim.k === 'wheel')).toBe(false);
     // The Flicker and the Choir are aircraft (owner's calls after the mockups).
     for (const k of ['shb_flicker', 'shb_choir']) expect(rig(k).move, k).toBe('air');
-    for (const k of ['shb_tumbler', 'shb_geode']) expect(rigTree(rig(k)).anims.some((a) => a.anim.k === 'wheel'), `${k} rolls`).toBe(true);
+    expect(rigTree(rig('shb_geode')).anims.some((a) => a.anim.k === 'wheel'), 'the Geode rolls').toBe(true);
     for (const k of ['shb_lancer', 'shb_lens', 'shb_monolith', 'shb_heartstone']) {
       expect(rig(k).move, k).toBe('walker');
       // Every Shardborn walker stands on three planted legs, a third of a circle apart.
@@ -118,6 +122,90 @@ describe('Shardborn models (spec 035)', () => {
       expect(SHARDBORN_UNITS.shb_heartstone!.radius, k).toBeGreaterThanOrEqual(SHARDBORN_UNITS[k]!.radius);
     }
   }, 30_000);
+
+  it('SHB-2: the Tumbler stands upright and hovers, its gathered shards filling it from the bottom up with its load, and tips back to unload', () => {
+    const def = SHB_UNIT_RIGS.shb_tumbler!();
+    const size = bounds(def);
+    // Upright: taller than it is wide.
+    expect(size.y).toBeGreaterThan(Math.max(size.x, size.z) * 1.3);
+    // It floats: its lowest point is off the ground (measured at rest, cargo and all).
+    const tree = rigTree(def);
+    tree.root.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const d of tree.drawn) {
+      const b = def.shapes[d.geo]!().build(0x3fa0ff);
+      for (const g of [b.lit, b.glow]) {
+        if (!g) continue;
+        const w = g.clone().applyMatrix4(d.obj.matrixWorld);
+        w.computeBoundingBox();
+        low = Math.min(low, w.boundingBox!.min.y);
+      }
+    }
+    expect(low).toBeGreaterThan(0.1);
+    expect(TUMBLER_FLOAT).toBeGreaterThan(0.1);
+    // The cargo fills from the bottom, only upward: a fuller load stands taller, never wider, its floor fixed.
+    const cargo = tree.anims.find((a) => a.anim.k === 'cargo')!;
+    expect(cargo.anim).toMatchObject({ fill: true });
+    const at = (load: number): [number, number, number] => {
+      poseRig(tree, { ...REST, load });
+      return [cargo.obj.scale.x, cargo.obj.scale.y, cargo.obj.position.y + (cargo.anim.k === 'cargo' ? cargo.anim.pivot![1] : 0) * cargo.obj.scale.y];
+    };
+    const [x1, y1, floor1] = at(0.2);
+    const [x2, y2, floor2] = at(1);
+    expect(x1).toBe(1);
+    expect(x2).toBe(1);
+    expect(y2).toBeGreaterThan(y1 * 3);
+    expect(floor1).toBeCloseTo(floor2, 6);
+    expect(cargoFill(0)).toBeGreaterThan(0);
+    expect(cargoFill(1)).toBe(1);
+    // It unloads by tipping its whole vessel back.
+    expect(tree.anims.some((a) => a.anim.k === 'tip')).toBe(true);
+  });
+
+  it('SHB-2: the Shardling fires small, dull crystal chips; the Splinter wears the dark violet and teal, unlike the Shardling', () => {
+    expect(SHB_UNIT_RIGS.shb_shardling!().weapon).toBe('shardlets');
+    expect(LOOKS.shardlets.shard!).toBeLessThan(LOOKS.shards.shard!);
+    expect(LOOKS.shardlets.intensity).toBeLessThan(LOOKS.shards.intensity / 2);
+    expect(LOOKS.shardlets.flash).toBeLessThan(LOOKS.shards.flash);
+    // Colours: the share of each model's facets in the dark tones (excluding the team colour and glowing pieces).
+    const dark = (kind: string): number => {
+      const def = SHB_UNIT_RIGS[kind]!();
+      let darkN = 0;
+      let all = 0;
+      for (const make of Object.values(def.shapes)) {
+        const c = make().build(0x3fa0ff).lit?.attributes.color;
+        if (!c) continue;
+        for (let i = 0; i < c.count; i++) {
+          const l = Math.max(c.getX(i), c.getY(i), c.getZ(i));
+          all++;
+          if (l < 0.35) darkN++;
+        }
+      }
+      return darkN / all;
+    };
+    expect(dark('shb_lancer')).toBeGreaterThan(0.5);
+    expect(dark('shb_shardling')).toBeLessThan(0.2);
+  });
+
+  it('SHB-2: the Flicker and the Choir fly higher than other aircraft, in the match and the preview', () => {
+    for (const k of ['shb_flicker', 'shb_choir']) {
+      const def = SHB_UNIT_RIGS[k]!();
+      expect(flyExtra(def), k).toBe(SHB_FLY);
+      expect(airY(def), k).toBeGreaterThan(AIR_Y + 0.4);
+    }
+    // Any other aircraft flies at the usual height.
+    expect(airY({ ...SHB_UNIT_RIGS.shb_flicker!(), fly: undefined })).toBe(AIR_Y);
+    expect(airY(SHB_UNIT_RIGS.shb_geode!())).toBe(0);
+  });
+
+  it('SHB-2: the Monolith walks heavily and steadily: a long stride and barely a bob or sway', () => {
+    const mono = SHB_UNIT_RIGS.shb_monolith!();
+    const heart = SHB_UNIT_RIGS.shb_heartstone!();
+    expect(mono.stride!).toBeGreaterThanOrEqual(1.2);
+    expect(mono.walk!.bob).toBeLessThanOrEqual(0.005);
+    expect(mono.walk!.sway).toBeLessThanOrEqual(0.01);
+    expect(mono.walk!.blend).toBeLessThan(heart.walk!.blend);
+  });
 
   it('SHB-3: every Shardborn building has a model that builds and fills its footprint; the Root Spire has a dock with an intake', () => {
     for (const kind of BUILDINGS) {
@@ -170,6 +258,10 @@ describe('Shardborn models (spec 035)', () => {
     expect(m.opacity).toBe(CRYSTAL_OPACITY);
     expect(CRYSTAL_OPACITY).toBeGreaterThan(0.7);
     expect(CRYSTAL_OPACITY).toBeLessThan(1);
+    // Matte rather than glossy (owner, 2026-12-05), so the team colour reads: a satin roughness, no metal, dim reflections.
+    expect(m.roughness).toBeGreaterThanOrEqual(0.55);
+    expect(m.metalness).toBe(0);
+    expect(m.envMapIntensity).toBeLessThanOrEqual(0.5);
     expect(crystalChunk()).toContain('totalEmissiveRadiance += diffuseColor.rgb');
     const shader = { fragmentShader: '#include <emissivemap_fragment>', vertexShader: '', uniforms: {} };
     m.onBeforeCompile(shader as never, null as never);

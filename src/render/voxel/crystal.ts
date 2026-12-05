@@ -71,14 +71,15 @@ function shardling(): UnitModel {
 
 function splinter(): UnitModel {
   const m = unit(18, 10, 18);
-  diamond(m, 6, 5, 5, 3, 12, DUSK);
-  diamond(m, 6, 5, 7, 2, 8, VIO);
+  // Dark violet and teal, the Monolith's tones (SHB-2), unlike the light Shardling.
+  diamond(m, 6, 5, 5, 3, 12, DEEP);
+  diamond(m, 6, 5, 7, 2, 8, DUSK);
   cylinder(m, 6, 5, 10, 3.2, 1, TEAM);
   box(m, 9, 4, 11, 8, 2, 1, PALE); // long lance
   box(m, 9, 4, 12, 6, 2, 1, TEAL);
   box(m, 17, 5, 11, 1, 1, 1, PINK);
-  box(m, 1, 1, 9, 1, 1, 4, VIO);
-  box(m, 1, 8, 8, 1, 1, 3, VIO);
+  box(m, 1, 1, 9, 1, 1, 4, DEEP);
+  box(m, 1, 8, 8, 1, 1, 3, DEEP);
   spike(m, 6, 5, 2, 1.5, 3, DEEP);
   return { hull: m };
 }
@@ -110,16 +111,20 @@ function geode(): UnitModel {
   return { hull: m };
 }
 
-/** Tumbler: a smaller sphere with a cargo cradle open on top, so it reads as the harvester. */
+/** Tumbler: an upright crystal vessel hovering off the ground, its glowing load standing inside a cage of ribs. */
 function tumbler(): UnitModel {
-  const m = unit(14, 12, 12);
-  sphere(m, 7, 6, 5, 5, DUSK);
-  cylinder(m, 7, 6, 4, 5.2, 2, TEAM);
-  cylinder(m, 7, 6, 8, 4, 2, DEEP); // cradle rim
-  cylinder(m, 7, 6, 8, 2.8, 1, 0);
-  cylinder(m, 7, 6, 8, 2.5, 1, TEAL); // glowing load
-  box(m, 6, 5, 9, 2, 2, 2, PALE);
-  box(m, 11, 4, 3, 2, 4, 3, TEAL); // scoop
+  const m = unit(12, 12, 20);
+  const c = 6;
+  // An upright vessel hovering off the ground (SHB-2): a pointed bowl, a cage of ribs round its glowing load, a crown.
+  for (let k = 0; k < 4; k++) cylinder(m, c, c, 2 + k, 1 + k, 1, DUSK);
+  cylinder(m, c, c, 6, 4.6, 1, DEEP);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    line(m, [Math.round(c + Math.cos(a) * 4), Math.round(c + Math.sin(a) * 4), 6], [Math.round(c + Math.cos(a) * 4.4), Math.round(c + Math.sin(a) * 4.4), 15], i % 2 ? TEAM : DUSK);
+  }
+  cylinder(m, c, c, 7, 2.6, 7, TEAL); // the gathered load
+  cylinder(m, c, c, 15, 4.4, 1, DEEP); // collar
+  spike(m, c, c, 16, 2, 3, PALE);
   return { hull: m };
 }
 

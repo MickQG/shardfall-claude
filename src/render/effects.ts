@@ -14,12 +14,12 @@ interface Fx {
 
 const TICK_MS = 50;
 const toScreen = (x: number, y: number): { x: number; y: number } => tileToScreen(x / 256, y / 256);
-const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff, prism: 0xff7ad9, lensFeed: 0x5ff2e0 };
+const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, laser: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff, prism: 0xff7ad9, lensFeed: 0x5ff2e0 };
 /** The Shardborn's crystal look (SHB-20): fragments and flashes in pale, teal and violet crystal, shots in pink and teal. */
 export const CRYSTAL_TEAL = 0x5ff2e0;
 export const CRYSTAL_FRAGMENTS = [0xdff6ff, 0x5ff2e0, 0xb98cff];
 const isCrystal = (kind: string | undefined): boolean => (kind ?? '').startsWith('shb_');
-const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, lance: 0xff9ae6, beam: 0x5ff2e0, lensFeed: 0x5ff2e0 };
+const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, lance: 0xff9ae6, beam: 0x5ff2e0, laser: 0x5ff2e0, pierce: 0xa9c8c4, lensFeed: 0x5ff2e0 };
 /**
  * A rail shot in the classic view (WLK-10): the muzzle gathers a glow for RAIL_CHARGE_2D ms, then a dead-straight streak
  * fades over RAIL_FADE_2D ms with a spark burst at the target; blue-white for the Sentinel, green ichor with a bone spike

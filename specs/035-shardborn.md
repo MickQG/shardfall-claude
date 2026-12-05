@@ -68,7 +68,7 @@ Units:
 
 | Kind | Name | Role | HP | Speed | Cost | From | Weapon | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; rolls; heavy |
+| `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; hovers; heavy |
 | `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | a volley of 3 small crystal shards (pierce 5 each), range 4.5, cooldown 30 | light; hits air |
 | `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (lance 12 each), range 6, short cooldown (24) | needs Geode Forge |
 | `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | flies (air armour: only anti-air weapons can hit it); vision 11 |
@@ -96,19 +96,19 @@ Units:
 
 - **SHB-1**: The draft roster above exists as data in `src/data/shardborn.ts`: 9 unit kinds and 8 building kinds, ids prefixed `shb_`, with the names, roles, tiers, sizes and stats of the tables. It fills every slot the AI's kit needs: a headquarters, a power plant, a refinery, a barracks, a factory, a tier 3 lab, a defence and a superweapon among the buildings; a hauler, infantry, anti-armour, scout, tank, artillery, support, walker and hero among the units. In milestone 0 these kinds were not part of the game; milestone 1 makes them so (SHB-6).
 - **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design (revised by the owner on 2026-12-05 after seeing the first mockup):
-  - Shardling: a small floating cluster of three prisms around a glowing core, firing from its longest prism; a squad of three.
-  - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. It fires volleys of three crystal shards (real flying shards, not beams), each striking only its target, with no burst; a squad of three.
-  - Flicker: an air unit, an elegant, swept crystal flyer: slender crystal blades worked into one flowing, sculpted form around a bright core, firing from its front (not a kite, a glider or an airplane).
-  - Tumbler: a rough geode sphere that rolls, cracked open on one side to show the shards it has gathered.
+  - Shardling: a small floating cluster of three prisms around a glowing core, firing volleys of three small, dull crystal chips from its longest prism's tip, one after another (owner, 2026-12-05; not a beam); a squad of three.
+  - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. Its shell is dark violet and dark teal, the Monolith's darker tones, so it is told apart from the light teal Shardling at a glance (owner, 2026-12-05). It fires volleys of three crystal shards (real flying shards, not beams), each striking only its target, with no burst; a squad of three.
+  - Flicker: an air unit, an elegant, swept crystal flyer: slender crystal blades worked into one flowing, sculpted form around a bright core, firing from its front (not a kite, a glider or an airplane). Like the Choir it flies noticeably higher than other aircraft, in the match and the preview (owner, 2026-12-05).
+  - Tumbler: an upright crystal vessel that hovers a little off the ground over a soft glow (owner, 2026-12-05; it no longer rolls): a bowl pointed underneath holding a cage of tall crystal ribs under a turning crown. Through the gaps between the ribs the shards it gathers show, filling it from the bottom up, as full as its load. It backs onto the Root Spire's intake and tips back to pour them out.
   - Geode: a large rolling geode, its shell split by glowing cracks and pitted with small dents and cavities that show its pink crystal inside, with crystal spikes in its open face that fire. Nothing rings or bands the outside of the shell.
-  - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target. It plants its legs and holds a continuous laser on the target from the lens face; it does not walk while the beam is on. When lenses join their beams (Focus) the feeding lenses hold beams of light into the lead lens, which fires one thicker, brighter continuous beam.
+  - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target. It plants its legs and holds a continuous laser on the target from the lens face; it does not walk while the beam is on. The laser is soft, not glaring (owner, 2026-12-05). When lenses join their beams (Focus) the feeding lenses hold beams of light into a junction a little in front of the lead lens's face, toward the target, and the lead fires one thicker, brighter continuous beam from that junction, so no beam passes through the lead itself.
   - Choir: an air unit, a crystal flying saucer: a faceted crystal disc around a glowing core with a slowly turning rim, regrowing units from a soft glow beneath it (owner, 2026-12-05; not a floating chandelier).
-  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
+  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). It walks heavily and steadily: long, slow steps with planted feet and barely a bob or sway (owner, 2026-12-05). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
   - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards joined into one body (no loose or floating pieces) on three great crystal legs, its front a jagged crystal head or prow (not a heart shape). It fires three crystal blasts in a row: big flying crystals, like the Splinter's shards but much larger, each bursting over an area where it lands. It is the biggest Shardborn unit, as big as the other factions' heroes.
 
-  Shardborn beams are pink (the `prism` look): the Flicker's, Geode's, Monolith's and Refractor's. The Lens Array's laser has a look of its own. The Shardling's (since 2026-12-05, SHB-12), the Splinter's and the Heartstone's shots are flying crystals, drawn as plain faceted shards (not arrows). Every shot leaves from the tip it is fired from, with no gap.
+  Shardborn beams are pink (the `prism` look): the Flicker's, Geode's, Monolith's and Refractor's; the Shardling's are no longer beams. The Lens Array's laser has a look of its own. The Shardling's (since 2026-12-05, SHB-12), the Splinter's and the Heartstone's shots are flying crystals, drawn as plain faceted shards (not arrows); the Shardling's are small, dull chips with almost no glow (the `shardlets` look), smaller and duller than the Splinter's. Every shot leaves from the tip it is fired from, with no gap.
 
-  Every Shardborn unit that walks has three legs, set a third of a circle apart (owner's rule, 2026-12-05), so the faction reads as one family. Every unit looks like a credible war unit at the game's zoom (purposeful silhouette, consistent proportions, nothing toy-like), and no part of a model passes through another or into the ground as it moves, as AIM-2 requires of the other factions.  Each moves in its own way in the 3D preview (floats, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
+  Every Shardborn unit that walks has three legs, set a third of a circle apart (owner's rule, 2026-12-05), so the faction reads as one family. Every unit looks like a credible war unit at the game's zoom (purposeful silhouette, consistent proportions, nothing toy-like), and no part of a model passes through another or into the ground as it moves, as AIM-2 requires of the other factions.  Each moves in its own way in the 3D preview (floats, hovers, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
 - **SHB-3**: Every Shardborn building has a 3D model grown, not built, in the style of Identity:
   - Seed Core: a great crystal cluster around a glowing seed.
   - Prism Well: a great faceted shard floating over a glowing well, the centrepiece of the building, with smaller crystals ringing the well (owner, 2026-12-05). An original design, not a copy of any other game's power structure.
@@ -120,7 +120,7 @@ Units:
   - Cascade Engine: a tall crystal needle over a cracked base, charged with light.
 
   Each fills its footprint as the other factions' buildings do, and shows its team colour.
-- **SHB-4**: Shardborn models use a third material style, crystal, alongside metal (Aegis) and organic (Vrax): faceted flat shading, a faint inner glow, and slight transparency in the facets. It is chosen by faction, not by the `ali_` prefix, wherever the mockup draws a Shardborn model.
+- **SHB-4**: Shardborn models use a third material style, crystal, alongside metal (Aegis) and organic (Vrax): faceted flat shading, a faint inner glow, and slight transparency in the facets. It is matte rather than glossy, with little shine or reflection, so the team colour in the brightest facets reads easily at the game's zoom (owner, 2026-12-05). It is chosen by faction, not by the `ali_` prefix, wherever the mockup draws a Shardborn model.
 - **SHB-5**: The mockup page at `?mockup=shardborn` (three.js view only) shows the Shardborn models for the owner to judge:
   - a lineup of every unit and building in the owner's team colour, labelled with its name;
   - a detail view for each model, turning on a plinth and moving as in the unit sheet's preview (INF-6): it travels, stops, then works (fires, regrows or unloads);
@@ -191,10 +191,12 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - The network version becomes 15.
 - **SHB-19**: In the three.js view, a match draws every Shardborn unit and building with its SHB-2 or SHB-3 model, in the crystal style (SHB-4) and the team colour.
   - Prism beams are pink, and their bounces are drawn.
-  - The Lens Array's laser holds for as long as it fires. Focus feeders send their beams into the lead lens, and the lead's beam is thicker and brighter.
+  - The Lens Array's laser (weapon `laser`) holds for as long as it fires. Focus feeders send their beams into the junction in front of the lead lens, and the lead's beam, from that junction, is thicker and brighter.
+  - The Shardling's volley leaves its prism's tip as three small, dull chips, one per shot of the volley.
+  - A Choir's area heal shows as a soft crystal glint on each unit it heals, not a beam to each.
   - Volleys leave one shot at a time from their own tips, with no gap.
   - Shattered shards appear as shard tiles, as any field does.
-  - A Shardborn death bursts into crystal fragments. The Cascade Engine's strike is a burst of crystal.
+  - A Shardborn death bursts into crystal fragments. The Cascade Engine's strike is a burst of crystal, like a large meteorite striking down (owner, 2026-12-05): over the last moments of the strike's delay a great crystal mass falls from the sky onto the target with a glowing trail, then lands in a heavy flash, rolling shockwave rings, great chunks of crystal thrown out and a glow that lingers for seconds. No smoke or fire; within the R3D-12 brightness cap.
 - **SHB-20**: In the classic view (`?renderer=classic`), every Shardborn kind has a voxel model in crystal colours, and a match plays there without errors.
 - **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
   - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.

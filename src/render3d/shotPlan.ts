@@ -40,6 +40,7 @@ export function fallbackLook(weapon: string): WeaponLook {
       return 'howitzer';
     case 'prism':
       return 'prism';
+    case 'laser':
     case 'lensFeed':
       return 'lensBeam';
     default:
