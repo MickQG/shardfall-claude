@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEAL, VIOLET } from './shardbornPalette';
 
 /**
  * Procedural surface detail for the model materials (R3D-23): no textures, no extra draw calls. Units and buildings are
@@ -103,4 +104,52 @@ export function modelMaterials(detail = true): { metal: THREE.MeshStandardMateri
   setSurface(metal, 'metal', detail);
   setSurface(organic, 'organic', detail);
   return { metal, organic };
+}
+
+/** Program cache key of the crystal material (SHB-4), distinct from the metal and organic ones. */
+export const CRYSTAL_KEY = 'surface-crystal';
+/** How see-through a crystal facet is (SHB-4): slightly. */
+export const CRYSTAL_OPACITY = 0.84;
+
+const glsl = (hex: number): string => {
+  const c = new THREE.Color(hex);
+  return `vec3( ${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)} )`;
+};
+
+/**
+ * The crystal glow (SHB-4): each facet gives off its own colour, more where it turns away from the eye (its rim) and the
+ * brighter the colour is, so the pale crystal glows from inside and the team-coloured facets most. Pale, unsaturated
+ * facets also catch teal or violet light, the hue picked by which way the facet faces, so neighbouring facets differ and
+ * glint as the crystal turns; saturated (team-coloured) facets keep their own colour so ownership reads. Injected after
+ * the emissive map, where the shaded `normal` and `vViewPosition` are known.
+ */
+const CRYSTAL_GLOW = `#include <emissivemap_fragment>
+  {
+    vec3 cn = normalize( normal );
+    float rim = 1.0 - abs( dot( cn, normalize( vViewPosition ) ) );
+    float bright = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
+    float dim = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
+    float sat = ( bright - dim ) / max( bright, 0.001 );
+    float pale = 1.0 - smoothstep( 0.3, 0.6, sat );
+    float hue = 0.5 + 0.5 * sin( dot( cn, vec3( 6.1, 9.7, 4.3 ) ) );
+    vec3 facetLight = mix( ${glsl(TEAL)}, ${glsl(VIOLET)}, hue );
+    totalEmissiveRadiance += diffuseColor.rgb * ( 0.24 + 0.55 * rim * rim ) * ( 0.5 + 0.5 * bright ) + diffuseColor.rgb * ( 1.0 - pale ) * 0.22;
+    totalEmissiveRadiance += facetLight * pale * ( 0.1 + 0.5 * rim * rim ) * bright;
+  }`;
+
+/** The crystal shader edit as plain text, so tests can see it without a GL context (SHB-4). */
+export const crystalChunk = (): string => CRYSTAL_GLOW;
+
+/**
+ * The Shardborn's crystal material (SHB-4), the third style beside metal and organic: faceted (flat-shaded, one normal per
+ * facet), glossy, a faint inner glow in each facet's own colour, and slightly transparent. Model colours come from the
+ * vertex colours as for the other styles, so team paint shows in the brightest facets.
+ */
+export function crystalMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, flatShading: true, transparent: true, opacity: CRYSTAL_OPACITY });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', CRYSTAL_GLOW);
+  };
+  m.customProgramCacheKey = () => CRYSTAL_KEY;
+  return m;
 }
