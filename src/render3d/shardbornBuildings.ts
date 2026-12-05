@@ -526,7 +526,7 @@ function vault(): RigDef {
   ]);
 }
 
-/** Cascade Engine (superweapon): a tall crystal needle rising from a cracked, light-filled base, charged by turning rings. */
+/** Starfall Engine (superweapon): a tall crystal needle rising from a cracked, light-filled base, charged by turning rings. */
 function cascade(): RigDef {
   const c: V3 = [-0.25, 0, -0.25];
   return def(3, 3, 3.4, {

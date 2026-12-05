@@ -108,7 +108,7 @@ export const AIR_Y = 0.85;
 export const airY = (def: RigDef): number => (def.move === 'air' ? AIR_Y + flyExtra(def) : 0);
 /**
  * Whether the shard fields are due to be redrawn from the snapshot (R3D-19, SHB-19): every 4 ticks, however many ticks
- * pass between frames, so depleted tiles shrink and new ones (a Shatter patch, a Cascade strike) appear within a moment.
+ * pass between frames, so depleted tiles shrink and new ones (a Shatter patch, a Starfall strike) appear within a moment.
  */
 export const shardSyncDue = (tick: number, last: number): boolean => tick !== last && (tick < last || tick - last >= 4 || last < 0);
 

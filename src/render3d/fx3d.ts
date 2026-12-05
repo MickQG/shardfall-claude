@@ -57,7 +57,7 @@ const BIO_DEEP = 0x3f8a10;
 
 /**
  * Superweapon palettes (R3D-16): the Aegis orbital lance burns blue-white, the Vrax rift green and violet, the Shardborn
- * Cascade Engine teal and pink crystal (SHB-19).
+ * Starfall Engine teal and pink crystal (SHB-19).
  */
 const SW = {
   aegis: { core: 0xeef8ff, glow: 0x7fd0ff, deep: 0x2a5aff, fire: 0xffa040 },
@@ -75,7 +75,7 @@ export const SHATTER_COLORS = [0xd6eef6, 0x5ff2e0, 0xb98cff, 0xf0fdff] as const;
 /** Ms after a crystal superweapon strike that its later crystal bursts go off (SHB-19). */
 const CASCADE_BURSTS = [60, 140, 230, 330, 440, 560] as const;
 /**
- * The Cascade's falling crystal (SHB-19; owner, 2026-12-05: like a large meteorite striking down): how long it falls before
+ * The Starfall's falling crystal (SHB-19; owner, 2026-12-05: like a large meteorite striking down): how long it falls before
  * the strike lands, ms (the last part of the launch's delay), how far up and how far off to the side it starts, tiles.
  */
 export const CASCADE_FALL_MS = 1800;
@@ -83,7 +83,7 @@ const CASCADE_DROP = 8;
 const CASCADE_SLANT = 8;
 /** Below this height over the target the falling crystal sheds glowing motes; higher up (near the camera) its trail is drawn only as streaks, which keep their size. */
 const CASCADE_MOTES_BELOW = 5;
-/** The Cascade's shockwave rings: when each starts after impact, ms, and its size in blast radii. */
+/** The Starfall's shockwave rings: when each starts after impact, ms, and its size in blast radii. */
 const CASCADE_RINGS: readonly (readonly [number, number])[] = [[0, 1.8], [80, 2.8], [200, 3.9], [380, 5.2]];
 
 /** Shots fired by top-rank (elite) units glow in this colour instead of their weapon's own (BAL-7). */
@@ -194,7 +194,7 @@ export function shotDuration(look: WeaponLook, distance: number, flightMs: numbe
   return L.speed > 0 ? Math.max(30, (distance / L.speed) * 1000) : Math.max(80, flightMs);
 }
 
-/** The shards locked round a falling Cascade crystal: offset from its middle (tiles), length, and colour (0 teal, 1 violet, 2 pink). */
+/** The shards locked round a falling Starfall meteor: offset from its middle (tiles), length, and colour (0 teal, 1 violet, 2 pink). */
 const METEOR_SHARDS: readonly (readonly [number, number, number, number, 0 | 1 | 2])[] = [
   [0.1, 0.45, 0.1, 1.0, 0],
   [-0.2, -0.35, 0.3, 0.85, 1],
@@ -421,7 +421,7 @@ interface Fragment {
   spin: number;
 }
 const FRAGMENT_G = 9;
-/** The most crystal fragments in flight at once (SHB-19): room for a Cascade strike's chunks and bursts together. */
+/** The most crystal fragments in flight at once (SHB-19): room for a Starfall strike's chunks and bursts together. */
 const FRAGMENT_CAP = 150;
 /** How brightly a flying crystal glows: enough to bloom at its brightest facets while its body keeps its colour. */
 const CRYSTAL_SHOT_GLOW = 1.35;
@@ -497,7 +497,7 @@ export class CombatFx {
   puddles: Flash[] = [];
   /** Long-lived columns of light (superweapon beams). */
   private beams: { tail: Vec; head: Vec; born: number; life: number; width: number; color: number; intensity: number }[] = [];
-  /** Falling Cascade crystals (SHB-19): each falls from `from` to `to` between `start` and `end`. */
+  /** Falling Starfall meteors (SHB-19): each falls from `from` to `to` between `start` and `end`. */
   meteors: { from: Vec; to: Vec; start: number; end: number; size: number; lastMote: number }[] = [];
   /** Superweapon targets, marked from launch until the strike lands (R3D-16). */
   warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number }[] = [];
@@ -1320,7 +1320,7 @@ export class CombatFx {
     const P = swOf(style);
     // A launch site out of the viewer's sight (SW-2) shows nothing there: only the target is marked.
     if (from) this.launchFlare(from, top, P, now);
-    // The Cascade Engine's needle throws off a burst of crystal as it fires (SHB-19).
+    // The Starfall Engine's needle throws off a burst of crystal as it fires (SHB-19).
     if (from && style === 'crystal') this.shatter(from.clone().setY(from.y + top * 0.8), 1.2, P.fire, now);
     this.mark(to, radius, delayMs, P, now);
     // A great crystal falls from the sky onto the target over the last moments before the strike (SHB-19), coming in on a
@@ -1335,7 +1335,7 @@ export class CombatFx {
     }
   }
 
-  /** Draw the falling Cascade crystals (SHB-19): a great faceted mass with a long glowing trail, speeding up as it falls. */
+  /** Draw the falling Starfall meteors (SHB-19): a great faceted mass with a long glowing trail, speeding up as it falls. */
   private drawMeteors(now: number): void {
     const P = SW.shardborn;
     const r = this.rng;
@@ -1466,7 +1466,7 @@ export class CombatFx {
   }
 
   /**
-   * The Cascade Engine's strike (SHB-19): the great falling crystal lands like a meteorite, in crystal, not fire. A heavy
+   * The Starfall Engine's strike (SHB-19): the great falling crystal lands like a meteorite, in crystal, not fire. A heavy
    * white and teal impact flash, four shockwave rings rolling out wide, a wall of light along the ground, crystal bursts
    * across the whole blast, great chunks of crystal thrown high to tumble down round the crater, and a glow that lingers
    * for seconds, motes rising from it, where the shard patch forms. No smoke and no fires.
@@ -1587,7 +1587,7 @@ export class CombatFx {
     }
   }
 
-  /** New shards glinting where a Shardborn unit shattered or a Cascade landed (SHB-16, SHB-19): a few teal motes and a soft flash. */
+  /** New shards glinting where a Shardborn unit shattered or a Starfall landed (SHB-16, SHB-19): a few teal motes and a soft flash. */
   glint(at: Vec, now: number): void {
     const r = this.rng;
     this.glow.emit({ x: at.x, y: at.y + 0.1, z: at.z, life: 260, size0: 0.15, size1: 0.35, color0: 0xffffff, color1: SHATTER_COLORS[1], alpha: 0.9 }, now);

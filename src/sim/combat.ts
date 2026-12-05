@@ -660,7 +660,7 @@ export function tickCombat(s: State): void {
     if (p) p.stats.buildingsLost++;
     removeBuilding(s, b);
   }
-  // The Cascade Engine's strike leaves a shard patch on the ground it cleared (SHB-16).
+  // The Starfall Engine's strike leaves a shard patch on the ground it cleared (SHB-16).
   for (const k of landed) {
     const seeds = buildingDef(k.kind).superweapon?.seeds;
     if (seeds) seedPatch(s, k.x, k.y, seeds);

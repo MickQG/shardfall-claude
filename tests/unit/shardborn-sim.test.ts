@@ -53,12 +53,13 @@ const shots = (ev: SimEvent[]): Extract<SimEvent, { t: 'shot' }>[] => ev.filter(
 const tile = (g: Game, x: number, y: number): number => g.state.shards[y * W + x] as number;
 
 describe('Refraction (SHB-8)', () => {
-  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Flicker, Geode, Monolith and Refractor fire it', () => {
+  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Flicker, Geode and Refractor fire it; the Monolith fires rail, weak against infantry', () => {
     expect(DAMAGE_PCT.prism).toEqual({ light: 100, heavy: 70, air: 100, structure: 60 });
-    const prism = ['shb_flicker', 'shb_geode', 'shb_monolith'];
+    const prism = ['shb_flicker', 'shb_geode'];
+    expect(unitDef('shb_monolith').weapon?.type).toBe('rail');
     for (const k of prism) expect(unitDef(k).weapon?.type, k).toBe('prism');
     expect(buildingDef('shb_refractor').weapon?.type).toBe('prism');
-    // No other kind fires prism: the Shardling fires shards now (SHB-12).
+    // No other kind fires prism: the Shardling fires shards now (SHB-12), the Monolith rail.
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!prism.includes(k)) expect(d.weapon?.type, k).not.toBe('prism');
   });
 
@@ -787,7 +788,7 @@ describe('Air units keep apart (SHB-22)', () => {
   });
 });
 
-describe('The Cascade Engine (SHB-16)', () => {
+describe('The Starfall Engine (SHB-16)', () => {
   it('SHB-16: its strike adds 120 shards, which never regrow, to every open tile within 1.5 tiles of the impact', () => {
     expect(buildingDef('shb_cascade').superweapon!.seeds).toEqual(CASCADE_SEEDS);
     expect(CASCADE_SEEDS).toEqual({ radius: 1.5, amount: 120 });

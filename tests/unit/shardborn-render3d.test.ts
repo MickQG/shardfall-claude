@@ -179,7 +179,7 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(view).toContain("this.debris.spawn('crystalBuilding'");
   });
 
-  it('SHB-19: the Cascade Engine launches and strikes in a burst of crystal, not fire and smoke', () => {
+  it('SHB-19: the Starfall Engine launches and strikes in a burst of crystal, not fire and smoke', () => {
     const fx = new CombatFx();
     const to = new THREE.Vector3(14, 0, 9);
     fx.superweaponLaunch(new THREE.Vector3(2, 0, 2), 3, to, 1.5, 3000, 'crystal', 0);

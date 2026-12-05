@@ -323,7 +323,7 @@ function vault(): VoxelModel {
   return m;
 }
 
-/** Cascade Engine: a ring of arches around a tall column that holds a floating sphere. */
+/** Starfall Engine: a ring of arches around a tall column that holds a floating sphere. */
 function cascade(): VoxelModel {
   const m = bld(3, 3, 54);
   cylinder(m, 24, 24, 0, 22, 4, DEEP);

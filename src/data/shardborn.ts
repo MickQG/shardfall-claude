@@ -30,7 +30,7 @@ export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
 export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
 /** ...and on an attack-move it holds while a unit of its owner within this many tiles of it is fighting. */
 export const CHOIR_ESCORT = 3;
-/** The Cascade Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
+/** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
 /** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
@@ -49,7 +49,7 @@ export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>>
   },
   shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 6, tier: 3 },
   shb_cascade: {
-    faction: f, name: 'Cascade Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 6, needsPower: true, tier: 3,
+    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 6, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 230, damage: 850, radius: 4.5, seeds: CASCADE_SEEDS },
   },
 };
@@ -91,8 +91,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r,
-    // Three pink beams, one from each shard spike on its top (owner, 2026-12-05).
-    weapon: { damage: 34, range: 8, cooldown: 50, type: 'prism', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
+    // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
+    // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19).
+    weapon: { damage: 34, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r,

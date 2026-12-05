@@ -35,7 +35,7 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at about the income of one hauler on a near field (SHB-10).
   - The faction expands by building on fields. Tumblers (tier 2 haulers) bring in shards from fields out of a Root Spire's reach and unload at any Root Spire.
   - Counterplay: a Root Spire is a fixed target in the middle of a field; raiding it stops that field's income at once.
-- **Refraction**: Shardborn beams (the Flicker's, Geode's, Monolith's and Refractor's) are `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
+- **Refraction**: the Flicker's, Geode's and Refractor's beams are `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
 - **Continuous laser**: the Lens Array fires one continuous laser rather than separate shots.
   - It plants itself and holds the beam on its target for as long as the target stays alive and in range, dealing damage in short ticks.
   - It cannot move while it fires: a move order ends the beam first, then it walks.
@@ -62,7 +62,7 @@ Buildings:
 | `shb_forge` | Geode Forge | factory | 3×3 | 1050 | 875 | 700 | −23 | 2 | needs Root Spire and Facet Garden |
 | `shb_refractor` | Refractor | defence | 1×1 | 800 | 425 | 340 | −14 | 1 | prism, range 7; needs power |
 | `shb_vault` | Resonance Vault | lab | 2×2 | 680 | 1050 | 780 | −38 | 3 | |
-| `shb_cascade` | Cascade Engine | superweapon | 3×3 | 950 | 2900 | 1450 | −85 | 3 | a burst of crystal that leaves a shard patch where it lands |
+| `shb_cascade` | Starfall Engine | superweapon | 3×3 | 950 | 2900 | 1450 | −85 | 3 | a burst of crystal that leaves a shard patch where it lands |
 
 Units:
 
@@ -75,7 +75,7 @@ Units:
 | `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 52, range 4 | rolls; crusher |
 | `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser (laser 13 every 10 ticks), range 11, direct fire; cannot move while firing | needs Resonance Vault; Focus |
 | `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows every damaged unit of its owner within 3 tiles; +5% damage within 3 tiles; escorts an army from behind; widens Resonance |
-| `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink prism beams (34 each, one from each shard spike on its top), range 8 | needs Resonance Vault; crusher; fires on the move |
+| `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink beams (rail 34 each, one from each shard spike on its top: strong against armour, weak against infantry, as the other walkers' rail), range 8 | needs Resonance Vault; crusher; fires on the move |
 | `shb_heartstone` | Heartstone | hero | 6000 | 19 | 3000 | Geode Forge | 3 crystal blasts in a row (65 each, splash 1.2), then a cooldown (60); range 7, hits air | needs Resonance Vault; aura +10% |
 
 ## Faction plumbing (milestone 1)
@@ -117,7 +117,7 @@ Units:
   - Geode Forge: a big split geode with a glowing interior.
   - Refractor: a short pillar with a turning prism head that fires pink beams.
   - Resonance Vault: a glowing column wrapped by one floating, twisted crystal Möbius band that winds around it twice before joining itself, slowly turning (owner, 2026-12-05).
-  - Cascade Engine: a tall crystal needle over a cracked base, charged with light.
+  - Starfall Engine: a tall crystal needle over a cracked base, charged with light.
 
   Each fills its footprint as the other factions' buildings do, and shows its team colour.
 - **SHB-4**: Shardborn models use a third material style, crystal, alongside metal (Aegis) and organic (Vrax): faceted flat shading, a faint inner glow, and slight transparency in the facets. It is matte rather than glossy, with little shine or reflection, so the team colour in the brightest facets reads easily at the game's zoom (owner, 2026-12-05). It is chosen by faction, not by the `ali_` prefix, wherever the mockup draws a Shardborn model.
@@ -139,7 +139,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - Aegis and Vrax play exactly as before: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as on the commit before this milestone.
 - **SHB-7**: A Shardborn player starts with a Seed Core, a Prism Well, a Root Spire, a Tumbler and three Shardling squads. They stand where the other factions' headquarters, power plant, refinery, hauler and infantry stand.
 - **SHB-8**: Refraction. `prism` is a damage type that does 100% against light and air armour, 70% against heavy armour and 60% against structures. (The first draft, 100% against heavy armour, made Shardling squads the best anti-tank unit in the game; with Resonance and the bounce the Shardborn won 21 of 24 AI matches, 2026-12-05.)
-  - The Flicker, Geode, Monolith and Refractor fire prism beams. (The Shardling fired prism until 2026-12-05; the owner asked for shards instead, SHB-12.)
+  - The Flicker, Geode and Refractor fire prism beams. (The Shardling fired prism until 2026-12-05; the owner asked for shards instead, SHB-12. The Monolith fired prism until 2026-12-05; the owner asked for it to be weaker against infantry, so its beams deal `rail` damage like the other walkers' (WLK-3), still drawn pink, and do not bounce.)
   - When a prism hit lands on a unit, it bounces once to the nearest other enemy unit within 2.5 tiles of that unit's centre. The second unit must be one the weapon can hit and the shooter's owner can see. Ties go to the lower id.
   - The bounce deals half of what the weapon would deal that unit.
   - A hit on a building does not bounce, and a bounce never goes to a building.
@@ -178,7 +178,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - On an attack-move it travels with the order, but holds where it is while any other unit of its owner within 3 tiles of it is fighting (has a target), so it stays behind its army instead of leading it. Then it goes on to the point. It never goes after an enemy on its own.
   - An attack order on an enemy makes it follow that enemy at its own range (3 tiles) and never stop on top of it. It does not fire.
   - All of it is data, not a kind check: an area `repair`, a `boost` and an `escort` on the Choir's definition.
-- **SHB-16**: The Cascade Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
+- **SHB-16**: The Starfall Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
 - **SHB-17**: Menus.
   - The main menu shows three faction cards (Aegis Union, Vrax Hive, Shardborn) and an opponent pick of the three. The pick's default is a faction other than the player's.
   - The URL carries both factions (`?faction=crystal&enemy=human`). The loading screen and score screen know the Shardborn.
@@ -196,7 +196,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - A Choir's area heal shows as a soft crystal glint on each unit it heals, not a beam to each.
   - Volleys leave one shot at a time from their own tips, with no gap.
   - Shattered shards appear as shard tiles, as any field does.
-  - A Shardborn death bursts into crystal fragments. The Cascade Engine's strike is a burst of crystal, like a large meteorite striking down (owner, 2026-12-05): over the last moments of the strike's delay a great crystal mass falls from the sky onto the target with a glowing trail, then lands in a heavy flash, rolling shockwave rings, great chunks of crystal thrown out and a glow that lingers for seconds. No smoke or fire; within the R3D-12 brightness cap.
+  - A Shardborn death bursts into crystal fragments. The Starfall Engine's strike is a burst of crystal, like a large meteorite striking down (owner, 2026-12-05): over the last moments of the strike's delay a great crystal mass falls from the sky onto the target with a glowing trail, then lands in a heavy flash, rolling shockwave rings, great chunks of crystal thrown out and a glow that lingers for seconds. No smoke or fire; within the R3D-12 brightness cap.
 - **SHB-20**: In the classic view (`?renderer=classic`), every Shardborn kind has a voxel model in crystal colours, and a match plays there without errors.
 - **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
   - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.

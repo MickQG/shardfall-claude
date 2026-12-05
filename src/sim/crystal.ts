@@ -5,7 +5,7 @@ import type { Player, State, Unit } from './state';
 
 /**
  * The Shardborn's rules (spec 035, SHB-8 to SHB-16) that are not plain combat: Resonance links, Shatter, Rooted mining and
- * the Cascade Engine's shard patch, plus the constants of Refraction, the Lens Array's laser and Focus. Every rule keys
+ * the Starfall Engine's shard patch, plus the constants of Refraction, the Lens Array's laser and Focus. Every rule keys
  * off a data field (`resonant`, `choir`, `shatter`, `mines`, `seeds`, `channel`, prism damage), never a faction or kind
  * check, so Aegis and Vrax are untouched. Integer arithmetic and a fixed iteration order only.
  */
@@ -210,7 +210,7 @@ export function mineRoots(s: State): void {
 }
 
 /**
- * The Cascade Engine's shard patch (SHB-16): each tile whose centre lies within `seeds.radius` tiles of the impact (x, y),
+ * The Starfall Engine's shard patch (SHB-16): each tile whose centre lies within `seeds.radius` tiles of the impact (x, y),
  * fixed point, and where a ground unit could stand gains `seeds.amount` shards, which never regrow.
  */
 export function seedPatch(s: State, x: number, y: number, seeds: { radius: number; amount: number }): void {
