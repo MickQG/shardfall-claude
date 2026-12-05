@@ -52,8 +52,7 @@ export function mendTarget(s: State, u: Unit): Unit | undefined {
   let best: Unit | undefined;
   let bMax = 1;
   for (const v of s.units) {
-    // The Choir mends any unit of its own faction, squads and aircraft too (SHB-15); a Field Mender only vehicles.
-    if (v === u || v.owner !== u.owner || v.hp <= 0 || !(r.kin ? unitDef(v.kind).faction === unitDef(u.kind).faction : isVehicle(v.kind))) continue;
+    if (v === u || v.owner !== u.owner || v.hp <= 0 || !isVehicle(v.kind)) continue;
     const max = maxHpOf(v.kind, v.rank);
     if (v.hp >= max || edgeDist(u, v) > reach) continue;
     if (best) {
@@ -160,6 +159,27 @@ function climbIn(s: State, c: Unit, u: Unit): void {
 }
 
 /**
+ * An area mender (the Choir, SHB-15): once a second (REPAIR_EVERY), every damaged unit of its owner whose centre is within
+ * `range` tiles of its centre, every kind and itself included, regrows `rate` hit points, in unit-list order. Each one
+ * mended has a `mend` event marked `area`. It mends no one unit (`mend` stays -1).
+ */
+function regrowArea(s: State, u: Unit, rate: number, range: number): void {
+  u.mend = -1;
+  if (s.tick % REPAIR_EVERY !== 0 || u.hp <= 0) return;
+  const reach = Math.round(range * FP);
+  for (const v of s.units) {
+    if (v.owner !== u.owner || v.hp <= 0) continue;
+    const dx = v.x - u.x;
+    const dy = v.y - u.y;
+    if (Math.abs(dx) > reach || Math.abs(dy) > reach || dx * dx + dy * dy > reach * reach) continue;
+    const max = maxHpOf(v.kind, v.rank);
+    if (v.hp >= max) continue;
+    v.hp = Math.min(max, v.hp + rate);
+    s.events.push({ t: 'mend', x: v.x, y: v.y, owner: u.owner, id: u.id, to: v.id, area: true });
+  }
+}
+
+/**
  * One tick of carriers and menders, after combat: boarding squads walk to their carrier and the first to reach it climbs
  * in (SQD-3), passengers ride along (SQD-4), and menders pick what to mend and, once a second, mend it and themselves
  * (CMB-16, CMB-17).
@@ -202,6 +222,10 @@ export function tickCarriers(s: State): void {
   for (const u of s.units) {
     const r = unitDef(u.kind).repair;
     if (!r) continue;
+    if (r.area) {
+      regrowArea(s, u, r.rate, r.range);
+      continue;
+    }
     const cur = u.mend >= 0 ? find(u.mend) : undefined;
     const valid = cur && cur.hp > 0 && cur.owner === u.owner && cur.hp < maxHpOf(cur.kind, cur.rank) && edgeDist(u, cur) <= Math.round(r.range * FP);
     if (!valid || (s.tick + u.id) % MEND_PICK === 0) u.mend = mendTarget(s, u)?.id ?? -1;

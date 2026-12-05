@@ -24,6 +24,12 @@ export const ROOT_MINE_TAKE = 24;
 export const ROOT_MINE_REACH = 3;
 /** Resonance (SHB-9): how far a Choir widens the link, tiles. */
 export const CHOIR_LINK = 5;
+/** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
+export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
+/** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
+export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
+/** ...and on an attack-move it holds while a unit of its owner within this many tiles of it is fighting. */
+export const CHOIR_ESCORT = 3;
 /** The Cascade Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
@@ -52,7 +58,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_tumbler: { faction: f, name: 'Tumbler', speed: 32, hp: 380, radius: 96, vision: 6, cost: 400, buildTime: 450, builtAt: 'shb_forge', requires: ['shb_root'], armor: 'heavy', capacity: 200, role: 'harvester', ...r },
   shb_shardling: {
     faction: f, name: 'Shardling', speed: 27, hp: 90, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
-    weapon: { damage: 5, range: 4.5, cooldown: 10, type: 'prism', antiAir: true, antiGround: true },
+    // Fires a volley of three small crystal shards, not a beam (owner, 2026-12-05): the same damage a second against
+    // infantry as the old prism beam (5 every 10 ticks), through the volley rules (SHB-12).
+    weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: true, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
   },
   shb_lancer: {
     faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
@@ -71,14 +79,15 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
     // A continuous laser, direct fire, held on its target in damage ticks: 13 every 10 ticks, the same damage per second
     // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
-    // (Focus): a channelled laser (SHB-13, SHB-14).
-    weapon: { damage: 13, range: 11, cooldown: 10, type: 'beam', antiAir: false, antiGround: true, channel: true },
+    // (Focus): a channelled laser (SHB-13, SHB-14). Its `laser` damage burns armour and buildings, little use against
+    // infantry (owner, 2026-12-05).
+    weapon: { damage: 13, range: 11, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
-  // The Shardborn's Field Mender (CMB-15): no gun; regrows damaged Shardborn units, squads and aircraft too (SHB-15), and
-  // widens Resonance (SHB-9).
+  // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
+  // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).
   shb_choir: {
     faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'support', ...r, choir: CHOIR_LINK,
-    repair: { rate: 6, range: 3, self: 3, kin: true },
+    repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r,

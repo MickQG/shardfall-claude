@@ -80,7 +80,7 @@ export type SimEvent =
   | { t: 'launch'; x: number; y: number; tx: number; ty: number; owner: number; kind: string; delay: number; unseen?: boolean }
   | { t: 'strike'; x: number; y: number; owner: number; kind: string; r: number }
   /** A repair vehicle `id` mended unit `to`, standing at (x, y), this tick (CMB-16, AUD-17). */
-  | { t: 'mend'; x: number; y: number; owner: number; id: number; to: number }
+  | { t: 'mend'; x: number; y: number; owner: number; id: number; to: number; area?: boolean }
   /** Squad `rider` climbed into (`on`) or out of carrier `id` at (x, y) (SQD-3, SQD-6, AUD-17). */
   | { t: 'board'; x: number; y: number; owner: number; id: number; rider: number; on: boolean }
   /** Shatter (SHB-11): `amount` shards formed at (x, y) where a Shardborn unit of `owner` died. */

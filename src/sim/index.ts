@@ -8,13 +8,13 @@ import { isLowPower, regrow, tickHaulers, updatePower } from './economy';
 import { centerOf, FP, tileOf } from './fixed';
 import { recomputeVisible, SIGHT_LINGER, VISIBLE, type VisionSource } from './fog';
 import { Hasher } from './hash';
-import { clearOrder, groupRoute, orderMove, ringTiles, separate, servePathQueue, stepUnit } from './movement';
+import { clearOrder, groupRoute, orderMove, ringTiles, separate, separateAir, servePathQueue, stepUnit } from './movement';
 import { cancel, enqueue, place, sell, setRally, setRepair, tickProduction } from './production';
 import { createState, Hv, STATS_EVERY, type Building, type State } from './state';
 import type { BuildingSnap, Command, GameConfig, SimEvent, Snapshot, SuperweaponTimer } from './types';
 
 export type { BuildingSnap, BuildingSpawn, Command, GameConfig, MapDef, PlayerSetup, PlayerSnap, PlayerStats, QueueSnap, SimEvent, Snapshot, StrikeTimer, SuperweaponTimer, UnitSnap, UnitSpawn } from './types';
-export { auraBonus, damageAgainst } from './combat';
+export { auraBonus, boostBonus, damageAgainst } from './combat';
 export { FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, RESONANCE_BONUS, RESONANCE_BONUS_MAX, RESONANCE_LINK, RESONANCE_SHARE_MAX, RESONANCE_SHARE_PCT, UNPLANT_TICKS } from './crystal';
 export { isMender, isVehicle, mayCarry, REPAIR_EVERY } from './carrier';
 export { Rng } from './rng';
@@ -122,8 +122,9 @@ function applyCommand(s: State, cmd: Command): void {
     case 'attack': {
       const target = s.units.find((q) => q.id === cmd.target && q.owner !== cmd.player) ?? s.buildings.find((q) => q.id === cmd.target && q.owner !== cmd.player);
       if (!target) return;
-      // Carriers (the Field Mender) take attack orders too, fought through their passenger (SQD-8).
-      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).carries));
+      // Carriers (the Field Mender) take attack orders too, fought through their passenger (SQD-8); an escort (the Choir)
+      // follows the target at its own range (SHB-15).
+      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).carries || unitDef(u.kind).escort !== undefined));
       const group = groupRoute(s, attackers, chaseTile(s, target));
       for (const u of attackers) {
         u.auto = false;
@@ -278,6 +279,7 @@ export function tick(game: Game): void {
   }
   crush(s, moved);
   separate(s);
+  separateAir(s);
   regrow(s);
   updateFog(s);
   if (s.tick % STATS_EVERY === 0 && !s.over) sampleArmy(s);

@@ -7,7 +7,7 @@ export interface Sound {
   gain: number;
 }
 
-const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail', prism: 'laser', lensFeed: 'laser' };
+const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail', prism: 'laser', laser: 'laser', lensFeed: 'laser' };
 
 /** The sound an event should make for this viewer. Own fire is a little louder than distant enemy fire. */
 export function soundFor(e: SimEvent, viewer: number): Sound {

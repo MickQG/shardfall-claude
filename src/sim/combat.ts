@@ -118,12 +118,37 @@ export function auraBonus(s: State, owner: number, x: number, y: number, self: n
   return best;
 }
 
+/** The units with a damage boost alive this tick (the Choir, SHB-15), worked out once per state and tick. */
+const boostCache = new WeakMap<State, { tick: number; units: Unit[] }>();
+
 /**
- * `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9), plus its Resonance bonus when it is
- * linked (SHB-9).
+ * The damage bonus, percent, a unit of `owner` firing from (x, y) gets from a Choir's boost (SHB-15): the best boost of a
+ * living unit of its owner whose centre is within the boost's range of (x, y); several do not stack. 0 outside any.
+ */
+export function boostBonus(s: State, owner: number, x: number, y: number): number {
+  let c = boostCache.get(s);
+  if (!c || c.tick !== s.tick) {
+    c = { tick: s.tick, units: s.units.filter((u) => unitDef(u.kind).boost !== undefined) };
+    boostCache.set(s, c);
+  }
+  let best = 0;
+  for (const h of c.units) {
+    const a = unitDef(h.kind).boost;
+    if (!a || h.owner !== owner || h.hp <= 0 || a.pct <= best) continue;
+    const r = Math.round(a.range * FP);
+    const dx = h.x - x;
+    const dy = h.y - y;
+    if (Math.abs(dx) <= r && Math.abs(dy) <= r && dx * dx + dy * dy <= r * r) best = a.pct;
+  }
+  return best;
+}
+
+/**
+ * `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9), plus a Choir's boost there (SHB-15),
+ * plus its Resonance bonus when it is linked (SHB-9).
  */
 const boosted = (s: State, owner: number, x: number, y: number, self: number, damage: number, unit?: Unit): number => {
-  const pct = auraBonus(s, owner, x, y, self) + (unit ? resonanceBonus(s, unit) : 0);
+  const pct = auraBonus(s, owner, x, y, self) + boostBonus(s, owner, x, y) + (unit ? resonanceBonus(s, unit) : 0);
   return pct > 0 ? Math.floor((damage * (100 + pct)) / 100) : damage;
 };
 
@@ -382,6 +407,47 @@ function carrierReach(u: Unit): WeaponDef | undefined {
   return { damage: 0, range: d.repair?.range ?? 3, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
 }
 
+/**
+ * The reach an unarmed escort (the Choir, SHB-15) follows an attack order's target with: its repair range, able to follow
+ * any target. Undefined on any other order. It is never fired.
+ */
+function escortReach(u: Unit): WeaponDef | undefined {
+  const d = unitDef(u.kind);
+  if (d.escort === undefined || d.weapon || u.mode !== 'attack') return undefined;
+  return { damage: 0, range: d.repair?.range ?? d.escort, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
+}
+
+/** Whether a living unit of `u`'s owner other than `u`, its centre within `tiles` tiles of `u`'s, is fighting (has a target) (SHB-15). */
+function alliesFighting(s: State, u: Unit, tiles: number): boolean {
+  const r = tiles * FP;
+  for (const v of s.units) {
+    if (v === u || v.owner !== u.owner || v.hp <= 0 || v.target < 0) continue;
+    const dx = v.x - u.x;
+    const dy = v.y - u.y;
+    if (Math.abs(dx) <= r && Math.abs(dy) <= r && dx * dx + dy * dy <= r * r) return true;
+  }
+  return false;
+}
+
+/**
+ * An unarmed escort on an attack-move (the Choir, SHB-15): it travels with the order, but holds where it is while a unit of
+ * its owner within `escort` tiles of it is fighting, so it stays behind its army; then it goes on to the point.
+ */
+function escortMove(s: State, u: Unit, tiles: number): void {
+  u.target = -1;
+  if (alliesFighting(s, u, tiles)) {
+    if (u.path.length > 0 || u.waiting) clearOrder(u);
+    return;
+  }
+  if (u.path.length > 0 || u.waiting) return;
+  const goalX = u.amove % s.grid.width;
+  const goalY = Math.floor(u.amove / s.grid.width);
+  if (Math.abs(tileOf(u.x) - goalX) + Math.abs(tileOf(u.y) - goalY) <= 1) {
+    u.mode = 'idle';
+    u.amove = -1;
+  } else orderMove(s, u, u.amove);
+}
+
 function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array): void {
   const def = unitDef(u.kind);
   if (u.cooldown > 0) u.cooldown--;
@@ -395,7 +461,9 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   if (u.mode === 'move' && u.path.length === 0 && !u.waiting) u.mode = 'idle';
   const own = def.weapon;
   if (own && u.mode === 'move' && (def.crusher || def.firesMoving)) return fireOnTheMove(s, u, own, byId, occ);
-  const w = own ?? carrierReach(u);
+  // An unarmed escort travels with an attack-move from behind its army (SHB-15).
+  if (!own && def.escort !== undefined && u.mode === 'amove' && u.amove >= 0) return escortMove(s, u, def.escort);
+  const w = own ?? carrierReach(u) ?? escortReach(u);
   // An empty carrier on an attack-move just drives to the point (SQD-8).
   if (!w && u.mode === 'amove') u.mode = 'move';
   if (!w || u.mode === 'move') {

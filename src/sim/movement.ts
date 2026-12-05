@@ -331,6 +331,72 @@ export function separate(s: State): void {
   }
 }
 
+/**
+ * Air units keep apart (SHB-22): two air units whose centres are closer than the sum of their radii are pushed apart along
+ * the line between them, each by half the overlap, at most MAX_PUSH a tick, so a flying unit always keeps moving along its
+ * path. Coincident ones split along an axis set by the lower id. Pairs are taken in unit-list order and every push is
+ * summed before any is applied; the map's edge is the only limit, as aircraft fly over everything. Ground units are
+ * untouched (they have `separate`).
+ */
+export function separateAir(s: State): void {
+  const air = s.units.filter((u) => unitDef(u.kind).air && u.hp > 0);
+  if (air.length < 2) return;
+  const g = s.grid;
+  // Buckets as wide as the largest pair of radii, so neighbouring cells hold every pair that can touch.
+  let cell = FP;
+  for (const u of air) cell = Math.max(cell, 2 * unitDef(u.kind).radius);
+  const cols = Math.floor((g.width * FP) / cell) + 2;
+  const key = (cx: number, cy: number): number => cy * cols + cx;
+  const buckets = new Map<number, Unit[]>();
+  for (const u of air) {
+    const k = key(Math.floor(u.x / cell), Math.floor(u.y / cell));
+    const b = buckets.get(k);
+    if (b) b.push(u);
+    else buckets.set(k, [u]);
+  }
+  const push = new Map<number, [number, number]>();
+  const add = (u: Unit, x: number, y: number): void => {
+    const p = push.get(u.id) ?? [0, 0];
+    p[0] += x;
+    p[1] += y;
+    push.set(u.id, p);
+  };
+  for (const u of air) {
+    const cx = Math.floor(u.x / cell);
+    const cy = Math.floor(u.y / cell);
+    const ru = unitDef(u.kind).radius;
+    for (let ny = cy - 1; ny <= cy + 1; ny++)
+      for (let nx = cx - 1; nx <= cx + 1; nx++) {
+        if (nx < 0 || ny < 0) continue;
+        for (const o of buckets.get(key(nx, ny)) ?? []) {
+          if (o.id <= u.id) continue;
+          const dx = o.x - u.x;
+          const dy = o.y - u.y;
+          const min = ru + unitDef(o.kind).radius;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= min * min) continue;
+          const d = isqrt(d2);
+          const nxv = d === 0 ? (u.id & 1 ? 1 : -1) : dx;
+          const nyv = d === 0 ? ((u.id >> 1) & 1 ? 1 : -1) : dy;
+          const len = d === 0 ? 1 : d;
+          const overlap = min - d;
+          const px = Math.trunc((nxv * overlap) / (2 * len)) || Math.sign(nxv);
+          const py = Math.trunc((nyv * overlap) / (2 * len)) || Math.sign(nyv);
+          add(u, -px, -py);
+          add(o, px, py);
+        }
+      }
+  }
+  const maxX = g.width * FP - 1;
+  const maxY = g.height * FP - 1;
+  for (const u of air) {
+    const p = push.get(u.id);
+    if (!p) continue;
+    u.x = Math.max(0, Math.min(maxX, u.x + Math.max(-MAX_PUSH, Math.min(MAX_PUSH, p[0]))));
+    u.y = Math.max(0, Math.min(maxY, u.y + Math.max(-MAX_PUSH, Math.min(MAX_PUSH, p[1]))));
+  }
+}
+
 /** Move any ground unit standing on a blocked tile to the nearest free tile. */
 export function evictFromBlocked(s: State): void {
   for (const u of s.units) {

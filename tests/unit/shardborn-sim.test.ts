@@ -3,6 +3,8 @@ import { BUILDING_DEFS, buildingDef, DAMAGE_PCT, UNIT_DEFS, unitDef } from '../.
 import { skirmishConfig } from '../../src/data/maps';
 import { CASCADE_SEEDS, ROOT_MINE_TAKE, SHATTER_PCT } from '../../src/data/shardborn';
 import {
+  auraBonus,
+  boostBonus,
   createGame,
   damageAgainst,
   FOCUS_PCT,
@@ -51,12 +53,13 @@ const shots = (ev: SimEvent[]): Extract<SimEvent, { t: 'shot' }>[] => ev.filter(
 const tile = (g: Game, x: number, y: number): number => g.state.shards[y * W + x] as number;
 
 describe('Refraction (SHB-8)', () => {
-  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Shardling, Flicker, Geode, Monolith and Refractor fire it', () => {
+  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Flicker, Geode, Monolith and Refractor fire it', () => {
     expect(DAMAGE_PCT.prism).toEqual({ light: 100, heavy: 70, air: 100, structure: 60 });
-    for (const k of ['shb_shardling', 'shb_flicker', 'shb_geode', 'shb_monolith']) expect(unitDef(k).weapon?.type, k).toBe('prism');
+    const prism = ['shb_flicker', 'shb_geode', 'shb_monolith'];
+    for (const k of prism) expect(unitDef(k).weapon?.type, k).toBe('prism');
     expect(buildingDef('shb_refractor').weapon?.type).toBe('prism');
-    // No other kind fires prism.
-    for (const [k, d] of Object.entries(UNIT_DEFS)) if (!['shb_shardling', 'shb_flicker', 'shb_geode', 'shb_monolith'].includes(k)) expect(d.weapon?.type, k).not.toBe('prism');
+    // No other kind fires prism: the Shardling fires shards now (SHB-12).
+    for (const [k, d] of Object.entries(UNIT_DEFS)) if (!prism.includes(k)) expect(d.weapon?.type, k).not.toBe('prism');
   });
 
   it('SHB-8: a prism hit on a unit bounces once to the nearest other enemy unit within 2.5 tiles, for half damage, shown as a prism shot from the first to the second', () => {
@@ -421,6 +424,30 @@ describe('Volleys (SHB-12)', () => {
     expect(hits[2]! - hits[1]!).toBe(w.salvo!.gap);
   });
 
+  it('SHB-12: the Shardling fires a volley of three small pierce shards (5 each, every 30 ticks), the same damage a second against infantry as its old prism beam (5 every 10), and they do not bounce', () => {
+    const w = unitDef('shb_shardling').weapon!;
+    expect(w).toMatchObject({ damage: 5, cooldown: 30, type: 'pierce', flight: 3, antiAir: true, antiGround: true, salvo: { count: 3, gap: 3 } });
+    expect((w.damage * w.salvo!.count * 100) / w.cooldown).toBe((5 * 100) / 10);
+    const g = game([
+      { owner: 0, kind: 'shb_shardling', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 8, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 9, ty: 10 }, // within a prism bounce's reach: untouched
+    ]);
+    const [target, beside] = all(g, 'hum_rifleman', 1) as [Unit, Unit];
+    const sh = one(g, 'shb_shardling');
+    attack(g, [sh], target);
+    const ev = run(g, 60);
+    const vol = shots(ev).filter((e) => e.src === sh.id);
+    expect(vol.slice(0, 3).map((e) => [e.weapon, e.volley, e.delay, e.flight])).toEqual([
+      ['pierce', 0, 0, 3],
+      ['pierce', 1, 3, 3],
+      ['pierce', 2, 6, 3],
+    ]);
+    expect(shots(ev).some((e) => e.bounce)).toBe(false);
+    expect(beside.hp).toBe(unitDef('hum_rifleman').hp);
+    expect(target.hp).toBeLessThan(unitDef('hum_rifleman').hp);
+  });
+
   it('SHB-12: the Monolith fires three beams and the Heartstone three blasts, each at the weapon\'s damage', () => {
     for (const kind of ['shb_monolith', 'shb_heartstone']) {
       const g = game([
@@ -441,6 +468,13 @@ describe('Volleys (SHB-12)', () => {
 });
 
 describe('The Lens Array\'s laser (SHB-13)', () => {
+  it('SHB-13: the Lens Array fires laser, which does 40% to light armour, 110% to heavy, 130% to buildings and nothing to aircraft; no other kind fires it', () => {
+    expect(DAMAGE_PCT.laser).toEqual({ light: 40, heavy: 110, structure: 130, air: 0 });
+    expect(unitDef('shb_lens').weapon).toMatchObject({ type: 'laser', channel: true });
+    for (const [k, d] of Object.entries(UNIT_DEFS)) if (k !== 'shb_lens') expect(d.weapon?.type, k).not.toBe('laser');
+    for (const [k, d] of Object.entries(BUILDING_DEFS)) expect(d.weapon?.type, k).not.toBe('laser');
+  });
+
   it('SHB-13: a channelled laser fires only once it has stood still for 10 ticks, and each shot says how long the beam holds', () => {
     expect(unitDef('shb_lens').weapon!.channel).toBe(true);
     const g = game([
@@ -516,7 +550,7 @@ describe('Focus (SHB-14)', () => {
     let ev: SimEvent[] = [];
     for (let i = 0; i < 60 && target.hp === unitDef('hum_hauler').hp; i++) ev = run(g, 1);
     const s = shots(ev);
-    const lead = s.filter((e) => e.weapon === 'beam');
+    const lead = s.filter((e) => e.weapon === 'laser');
     expect(lead).toHaveLength(1);
     expect(lead[0]).toMatchObject({ src: lenses[0]!.id, focus: 3, hold: 10 });
     const feeds = s.filter((e) => e.weapon === 'lensFeed');
@@ -526,11 +560,12 @@ describe('Focus (SHB-14)', () => {
     const base = unitDef('shb_lens').weapon!.damage;
     const own = [1, 2, 1].map((n) => Math.floor((base * (100 + n * RESONANCE_BONUS)) / 100));
     const joined = Math.floor((own.reduce((a, b) => a + b, 0) * (100 + 2 * FOCUS_PCT)) / 100);
-    expect(unitDef('hum_hauler').hp - target.hp).toBe(joined);
+    // The laser does 110% to the hauler's heavy armour (SHB-13).
+    expect(unitDef('hum_hauler').hp - target.hp).toBe(damageAgainst({ damage: joined, type: 'laser' }, 'heavy'));
     // Their cooldowns restart with the lead's: the next beam is again one joined beam.
     for (const l of lenses) expect(l.cooldown).toBe(lenses[0]!.cooldown);
     const next = run(g, 12);
-    expect(shots(next).filter((e) => e.weapon === 'beam')).toHaveLength(1);
+    expect(shots(next).filter((e) => e.weapon === 'laser')).toHaveLength(1);
     expect(shots(next).filter((e) => e.weapon === 'lensFeed')).toHaveLength(2);
   });
 
@@ -549,42 +584,206 @@ describe('Focus (SHB-14)', () => {
     attack(g, lenses, target);
     const ev = run(g, 60);
     const s = shots(ev);
-    const leads = s.filter((e) => e.weapon === 'beam' && e.focus);
+    const leads = s.filter((e) => e.weapon === 'laser' && e.focus);
     expect(leads.length).toBeGreaterThan(0);
     for (const e of leads) expect(e).toMatchObject({ src: lenses[0]!.id, focus: 4 });
-    const alone = s.filter((e) => e.weapon === 'beam' && !e.focus).map((e) => e.src);
+    const alone = s.filter((e) => e.weapon === 'laser' && !e.focus).map((e) => e.src);
     expect(new Set(alone)).toEqual(new Set([lenses[4]!.id, lenses[5]!.id]));
     expect(new Set(s.filter((e) => e.weapon === 'lensFeed').map((e) => e.src))).toEqual(new Set([lenses[1]!.id, lenses[2]!.id, lenses[3]!.id]));
   });
 });
 
 describe('The Choir (SHB-15)', () => {
-  it('SHB-15: the Choir regrows its owner\'s damaged Shardborn units, squads and aircraft included, at the Field Mender\'s rate; it carries nothing', () => {
+  it('SHB-15: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 4 hit points; it carries nothing', () => {
     const d = unitDef('shb_choir');
-    expect(d.repair).toMatchObject({ ...unitDef('hum_mender').repair, kin: true });
+    expect(d.repair).toMatchObject({ rate: 4, range: 3, area: true });
     expect(d.carries).toBeUndefined();
     expect(d.air).toBe(true);
-    for (const kind of ['shb_shardling', 'shb_flicker', 'shb_geode']) {
-      const g = game([
-        { owner: 0, kind: 'shb_choir', tx: 10, ty: 10 },
-        { owner: 0, kind, tx: 11, ty: 10 },
-      ]);
-      const u = one(g, kind);
-      u.hp = 20;
-      run(g, 1);
-      const at = u.hp;
-      const ev = run(g, 200);
-      expect(u.hp - at, kind).toBe(10 * d.repair!.rate);
-      expect(ev.some((e) => e.t === 'mend' && e.to === u.id)).toBe(true);
-    }
-    // The Field Mender still mends only vehicles.
     const g = game([
+      { owner: 0, kind: 'shb_choir', tx: 10, ty: 10 },
+      { owner: 0, kind: 'shb_shardling', tx: 11, ty: 10 },
+      { owner: 0, kind: 'shb_flicker', tx: 10, ty: 12 },
+      { owner: 0, kind: 'shb_geode', tx: 8, ty: 10 },
+      { owner: 0, kind: 'shb_heartstone', tx: 12, ty: 11 },
+      { owner: 0, kind: 'shb_choir', tx: 9, ty: 8 }, // another Choir, 2.24 tiles off: both regrow each other
+      { owner: 0, kind: 'shb_geode', tx: 15, ty: 10 }, // 5 tiles away: out of reach
+      { owner: 1, kind: 'hum_hauler', tx: 11, ty: 11 }, // an enemy, unarmed: never mended
+    ]);
+    const [choir, other] = all(g, 'shb_choir') as [Unit, Unit];
+    // The second Choir is moved off so only one regrows the rest.
+    other.x = 30 * FP;
+    other.y = 30 * FP;
+    const near = [choir, one(g, 'shb_shardling'), one(g, 'shb_flicker'), all(g, 'shb_geode')[0]!, one(g, 'shb_heartstone')];
+    const far = all(g, 'shb_geode')[1]!;
+    const foe = one(g, 'hum_hauler', 1);
+    for (const u of [...near, far, foe]) u.hp = 30;
+    run(g, 1);
+    const at = near.map((u) => u.hp);
+    const ev = run(g, 200);
+    near.forEach((u, i) => expect(u.hp - at[i]!, u.kind).toBe(10 * d.repair!.rate));
+    expect(far.hp).toBe(30);
+    expect(ev.some((e) => e.t === 'mend' && e.to === foe.id)).toBe(false);
+    const mends = ev.filter((e): e is Extract<SimEvent, { t: 'mend' }> => e.t === 'mend' && e.id === choir.id);
+    expect(new Set(mends.map((e) => e.to))).toEqual(new Set(near.map((u) => u.id)));
+    expect(mends.every((e) => e.area)).toBe(true);
+    // No longer one at a time: each second mends every damaged unit in reach at once.
+    expect(mends.filter((e) => e.to === near[1]!.id)).toHaveLength(10);
+    // The Field Mender still mends only vehicles.
+    const h = game([
       { owner: 0, kind: 'hum_mender', tx: 10, ty: 10 },
       { owner: 0, kind: 'hum_rifleman', tx: 11, ty: 10 },
     ]);
-    one(g, 'hum_rifleman').hp = 20;
+    one(h, 'hum_rifleman').hp = 20;
+    run(h, 100);
+    expect(one(h, 'hum_rifleman').hp).toBe(20);
+  });
+
+  it('SHB-15: units of its owner within 3 tiles of a Choir deal 5% more damage, added to a hero aura and Resonance; several Choirs give one 5% at most', () => {
+    expect(unitDef('shb_choir').boost).toEqual({ range: 3, pct: 5 });
+    // A lone Aegis tank (no Resonance) with Choirs handed to player 0 for the test.
+    const hit = (choirs: [number, number][]): number => {
+      const g = game(
+        [
+          { owner: 0, kind: 'hum_tank', tx: 5, ty: 10 },
+          ...choirs.map(([tx, ty]): UnitSpawn => ({ owner: 0, kind: 'shb_choir', tx, ty })),
+          { owner: 1, kind: 'hum_hauler', tx: 8, ty: 10 },
+        ],
+        { players: [{ faction: 'human', credits: 0 }, { faction: 'human', credits: 0 }] },
+      );
+      const target = one(g, 'hum_hauler', 1);
+      attack(g, [one(g, 'hum_tank')], target);
+      for (let i = 0; i < 60 && target.hp === unitDef('hum_hauler').hp; i++) run(g, 1);
+      return unitDef('hum_hauler').hp - target.hp;
+    };
+    const w = unitDef('hum_tank').weapon!;
+    const raised = (pct: number): number => damageAgainst({ damage: Math.floor((w.damage * (100 + pct)) / 100), type: w.type }, 'heavy');
+    expect(hit([])).toBe(damageAgainst(w, 'heavy'));
+    expect(hit([[5, 8]])).toBe(raised(5));
+    expect(hit([[5, 8], [4, 11], [6, 12]])).toBe(raised(5));
+    expect(hit([[5, 16]])).toBe(damageAgainst(w, 'heavy')); // 6 tiles off: out of reach
+    // It adds to a hero's aura and to Resonance: a Shardborn formation beside a Heartstone and a Choir.
+    const g = game([
+      { owner: 0, kind: 'shb_geode', tx: 10, ty: 10 },
+      { owner: 0, kind: 'shb_geode', tx: 12, ty: 10 },
+      { owner: 0, kind: 'shb_heartstone', tx: 10, ty: 13 },
+      { owner: 0, kind: 'shb_choir', tx: 9, ty: 10 },
+    ]);
+    const geode = all(g, 'shb_geode')[0]!;
+    run(g, 1);
+    expect(boostBonus(g.state, 0, geode.x, geode.y)).toBe(5);
+    expect(boostBonus(g.state, 1, geode.x, geode.y)).toBe(0);
+    expect(auraBonus(g.state, 0, geode.x, geode.y, geode.id)).toBe(unitDef('shb_heartstone').aura!.pct);
+    expect(linkedAllies(g.state, geode).length).toBe(3);
+  });
+
+  it('SHB-15: a Choir on an attack-move travels with it, but holds while a unit of its owner within 3 tiles is fighting, then goes on', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_choir', tx: 5, ty: 10 },
+      { owner: 0, kind: 'shb_tumbler', tx: 30, ty: 30 },
+    ]);
+    const choir = one(g, 'shb_choir');
+    const ally = one(g, 'shb_tumbler');
+    expect(unitDef('shb_choir').escort).toBe(3);
+    submit(g, { type: 'attackmove', player: 0, units: [choir.id], x: 25 * FP + 128, y: 10 * FP + 128 });
+    run(g, 40);
+    const x0 = choir.x;
+    expect(x0).toBeGreaterThan(5 * FP + 128); // under way
+    // An ally beside it starts fighting: it holds.
+    ally.x = choir.x - 2 * FP;
+    ally.y = choir.y;
+    ally.target = 999999;
+    run(g, 1);
+    const held = choir.x;
+    run(g, 30);
+    expect(choir.x).toBe(held);
+    expect(choir.target).toBe(-1);
+    // A fighting ally farther than 3 tiles does not hold it.
+    ally.x = choir.x - 4 * FP;
+    run(g, 30);
+    expect(choir.x).toBeGreaterThan(held);
+    // The fight is over: it goes on to the point and stops there.
+    ally.target = -1;
+    run(g, 600);
+    expect(Math.floor(choir.x / FP)).toBeGreaterThanOrEqual(24);
+    expect(choir.mode).toBe('idle');
+  });
+
+  it('SHB-15: an attack order on an enemy makes a Choir follow it at its own range and never stop on it; idle, it never goes after an enemy', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_choir', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_hauler', tx: 11, ty: 10 }, // in its sight (7)
+    ]);
+    const choir = one(g, 'shb_choir');
+    const foe = one(g, 'hum_hauler', 1);
+    attack(g, [choir], foe);
+    run(g, 1);
+    expect(choir.mode).toBe('attack');
+    expect(choir.target).toBe(foe.id);
+    run(g, 200);
+    const range = unitDef('shb_choir').repair!.range * FP;
+    const gap = (): number => Math.hypot(choir.x - foe.x, choir.y - foe.y);
+    expect(gap()).toBeLessThanOrEqual(range + unitDef('hum_hauler').radius);
+    expect(gap()).toBeGreaterThan(range - FP);
+    // The enemy drives off: the Choir follows, still not on top of it.
+    submit(g, { type: 'move', player: 1, units: [foe.id], x: 11 * FP + 128, y: 25 * FP + 128 });
+    run(g, 400);
+    expect(gap()).toBeLessThanOrEqual(range + unitDef('hum_hauler').radius);
+    expect(gap()).toBeGreaterThan(range - FP);
+    expect(foe.hp).toBe(unitDef('hum_hauler').hp);
+    // Idle, it does not go after an enemy on its own.
+    const h = game([
+      { owner: 0, kind: 'shb_choir', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_hauler', tx: 9, ty: 10 },
+    ]);
+    const c2 = one(h, 'shb_choir');
+    const x = c2.x;
+    run(h, 100);
+    expect(c2.x).toBe(x);
+  });
+});
+
+describe('Air units keep apart (SHB-22)', () => {
+  it('SHB-22: two air units closer than the sum of their radii are pushed apart until they are not, the same way every run', () => {
+    const setup = (): Game =>
+      game([
+        { owner: 0, kind: 'shb_flicker', tx: 10, ty: 10 },
+        { owner: 0, kind: 'shb_flicker', tx: 10, ty: 10 },
+        { owner: 0, kind: 'shb_choir', tx: 10, ty: 10 },
+        { owner: 1, kind: 'shb_flicker', tx: 10, ty: 10 }, // an enemy aircraft keeps apart too
+      ]);
+    const g = setup();
+    const air = g.state.units.slice();
     run(g, 100);
-    expect(one(g, 'hum_rifleman').hp).toBe(20);
+    for (let i = 0; i < air.length; i++)
+      for (let j = i + 1; j < air.length; j++) {
+        const a = air[i]!;
+        const b = air[j]!;
+        expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id}-${b.id}`).toBeGreaterThanOrEqual(unitDef(a.kind).radius + unitDef(b.kind).radius - 2);
+      }
+    const h = setup();
+    run(h, 100);
+    expect(h.state.units.map((u) => [u.x, u.y])).toEqual(g.state.units.map((u) => [u.x, u.y]));
+  });
+
+  it('SHB-22: the push never stops an aircraft on its way, and ground units are not pushed by aircraft', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
+      { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
+      { owner: 0, kind: 'shb_tumbler', tx: 20, ty: 10 },
+    ]);
+    const [a, b] = all(g, 'shb_flicker') as [Unit, Unit];
+    const t = one(g, 'shb_tumbler');
+    const tx = t.x;
+    const ty = t.y;
+    submit(g, { type: 'move', player: 0, units: [a.id, b.id], x: 30 * FP + 128, y: 10 * FP + 128 });
+    run(g, 200);
+    for (const u of [a, b]) expect(Math.floor(u.x / FP)).toBeGreaterThanOrEqual(29);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2 * unitDef('shb_flicker').radius - 2);
+    expect([t.x, t.y]).toEqual([tx, ty]);
+  });
+
+  it('SHB-22: Aegis and Vrax have no aircraft, so the rule never touches them', () => {
+    for (const d of Object.values(UNIT_DEFS)) if (d.faction !== 'crystal') expect(d.air, d.name).toBeFalsy();
   });
 });
 

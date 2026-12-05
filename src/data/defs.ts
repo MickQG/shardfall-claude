@@ -10,7 +10,7 @@ export type Faction = 'human' | 'alien' | 'crystal';
 /** Every faction, in table order. */
 export const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
-export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail' | 'prism';
+export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail' | 'prism' | 'laser';
 
 export interface WeaponDef {
   damage: number;
@@ -88,10 +88,17 @@ export interface UnitDef {
   turnRate?: number;
   /**
    * A repair vehicle (CMB-16, CMB-17): hit points a second it restores to one damaged friendly vehicle within `range`
-   * tiles (`rate`), and to itself at all times (`self`). With `kin` it mends any damaged unit of its own faction instead,
-   * squads and aircraft included (the Choir, SHB-15).
+   * tiles (`rate`), and to itself at all times (`self`). With `area` it regrows every damaged unit of its owner whose
+   * centre is within `range` tiles of its own instead, every kind and itself included (the Choir, SHB-15).
    */
-  repair?: { rate: number; range: number; self: number; kin?: boolean };
+  repair?: { rate: number; range: number; self: number; area?: boolean };
+  /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Choir, SHB-15). */
+  boost?: { range: number; pct: number };
+  /**
+   * An unarmed escort (the Choir, SHB-15): on an attack-move it travels with the order but holds while any unit of its
+   * owner within this many tiles of it is fighting; it takes attack orders and follows the target at its repair range.
+   */
+  escort?: number;
   /** Links in Resonance with its owner's other resonant units (SHB-9). */
   resonant?: boolean;
   /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Choir). */
@@ -147,6 +154,8 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
   // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
   prism: { light: 100, heavy: 70, structure: 60, air: 100 },
+  // The Lens Array's laser (SHB-13): burns through armour and buildings, little use against infantry, cannot reach aircraft.
+  laser: { light: 40, heavy: 110, structure: 130, air: 0 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {

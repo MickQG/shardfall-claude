@@ -35,11 +35,12 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at about the income of one hauler on a near field (SHB-10).
   - The faction expands by building on fields. Tumblers (tier 2 haulers) bring in shards from fields out of a Root Spire's reach and unload at any Root Spire.
   - Counterplay: a Root Spire is a fixed target in the middle of a field; raiding it stops that field's income at once.
-- **Refraction**: Shardborn guns fire `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
+- **Refraction**: Shardborn beams (the Flicker's, Geode's, Monolith's and Refractor's) are `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
 - **Continuous laser**: the Lens Array fires one continuous laser rather than separate shots.
   - It plants itself and holds the beam on its target for as long as the target stays alive and in range, dealing damage in short ticks.
   - It cannot move while it fires: a move order ends the beam first, then it walks.
   - Its damage per second is unchanged: 13 damage every 10 ticks (26 a second, as the earlier 70 every 54 ticks).
+  - Its damage is `laser`: strong against armour and buildings, weak against infantry, no use against aircraft (owner, 2026-12-05).
 - **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one.
   - The feeding lenses hold continuous beams of light into the lead lens, and the lead lens fires one thicker, brighter continuous beam at the target.
   - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three.
@@ -48,7 +49,7 @@ These four rules are what make the Shardborn play differently. Their numbers are
 
 ## Roster (first draft)
 
-The same slots as Aegis and Vrax, so that every system and the AI's kit (`kitOf`) find each role. Stats are a first draft for milestones 1 and 3 to tune. *prism* is the new damage type of Refraction (milestone 1; until then the mockup shows prism weapons with the `beam` effect).
+The same slots as Aegis and Vrax, so that every system and the AI's kit (`kitOf`) find each role. Stats are a first draft for milestones 1 and 3 to tune. *prism* is the new damage type of Refraction and *laser* the Lens Array's (milestone 1; until then the mockup shows prism weapons with the `beam` effect).
 
 Buildings:
 
@@ -68,12 +69,12 @@ Units:
 | Kind | Name | Role | HP | Speed | Cost | From | Weapon | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; rolls; heavy |
-| `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | prism 5, range 4.5 | light |
+| `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | a volley of 3 small crystal shards (pierce 5 each), range 4.5, cooldown 30 | light; hits air |
 | `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (lance 12 each), range 6, short cooldown (24) | needs Geode Forge |
 | `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | flies (air armour: only anti-air weapons can hit it); vision 11 |
 | `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 52, range 4 | rolls; crusher |
-| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser 13 every 10 ticks, range 11, direct fire; cannot move while firing | needs Resonance Vault; Focus |
-| `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows Shardborn units (like the Field Mender, CMB-16); widens Resonance |
+| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser (laser 13 every 10 ticks), range 11, direct fire; cannot move while firing | needs Resonance Vault; Focus |
+| `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows every damaged unit of its owner within 3 tiles; +5% damage within 3 tiles; escorts an army from behind; widens Resonance |
 | `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink prism beams (34 each, one from each shard spike on its top), range 8 | needs Resonance Vault; crusher; fires on the move |
 | `shb_heartstone` | Heartstone | hero | 6000 | 19 | 3000 | Geode Forge | 3 crystal blasts in a row (65 each, splash 1.2), then a cooldown (60); range 7, hits air | needs Resonance Vault; aura +10% |
 
@@ -105,7 +106,7 @@ Units:
   - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
   - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards joined into one body (no loose or floating pieces) on three great crystal legs, its front a jagged crystal head or prow (not a heart shape). It fires three crystal blasts in a row: big flying crystals, like the Splinter's shards but much larger, each bursting over an area where it lands. It is the biggest Shardborn unit, as big as the other factions' heroes.
 
-  Shardborn beams are pink (the `prism` look): the Shardling's, Flicker's, Geode's, Monolith's and Refractor's. The Lens Array's laser has a look of its own. The Splinter's and the Heartstone's shots are flying crystals, drawn as plain faceted shards (not arrows). Every shot leaves from the tip it is fired from, with no gap.
+  Shardborn beams are pink (the `prism` look): the Flicker's, Geode's, Monolith's and Refractor's. The Lens Array's laser has a look of its own. The Shardling's (since 2026-12-05, SHB-12), the Splinter's and the Heartstone's shots are flying crystals, drawn as plain faceted shards (not arrows). Every shot leaves from the tip it is fired from, with no gap.
 
   Every Shardborn unit that walks has three legs, set a third of a circle apart (owner's rule, 2026-12-05), so the faction reads as one family. Every unit looks like a credible war unit at the game's zoom (purposeful silhouette, consistent proportions, nothing toy-like), and no part of a model passes through another or into the ground as it moves, as AIM-2 requires of the other factions.  Each moves in its own way in the 3D preview (floats, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
 - **SHB-3**: Every Shardborn building has a 3D model grown, not built, in the style of Identity:
@@ -138,7 +139,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - Aegis and Vrax play exactly as before: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as on the commit before this milestone.
 - **SHB-7**: A Shardborn player starts with a Seed Core, a Prism Well, a Root Spire, a Tumbler and three Shardling squads. They stand where the other factions' headquarters, power plant, refinery, hauler and infantry stand.
 - **SHB-8**: Refraction. `prism` is a damage type that does 100% against light and air armour, 70% against heavy armour and 60% against structures. (The first draft, 100% against heavy armour, made Shardling squads the best anti-tank unit in the game; with Resonance and the bounce the Shardborn won 21 of 24 AI matches, 2026-12-05.)
-  - The Shardling, Flicker, Geode, Monolith and Refractor fire prism beams.
+  - The Flicker, Geode, Monolith and Refractor fire prism beams. (The Shardling fired prism until 2026-12-05; the owner asked for shards instead, SHB-12.)
   - When a prism hit lands on a unit, it bounces once to the nearest other enemy unit within 2.5 tiles of that unit's centre. The second unit must be one the weapon can hit and the shooter's owner can see. Ties go to the lower id.
   - The bounce deals half of what the weapon would deal that unit.
   - A hit on a building does not bounce, and a bounce never goes to a building.
@@ -160,9 +161,10 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - They never regrow: the tile's seed amount is unchanged.
   - A `shatter` event marks where they formed.
 - **SHB-12**: Volleys. A unit's main weapon with a salvo fires `count` shots at its target `gap` ticks apart in each cooldown. Each shot hits, or lands, on its own tick, as the Paladin's pods do (HERO-7).
-  - Volleys: the Splinter fires three shards, the Monolith three beams, and the Heartstone three blasts. Each shot deals the weapon's damage.
+  - Volleys: the Shardling fires three small shards (pierce 5 each, a 30-tick cooldown: the same damage a second against infantry as its earlier prism beam of 5 every 10 ticks), the Splinter three shards, the Monolith three beams, and the Heartstone three blasts. Each shot deals the weapon's damage.
   - Each `shot` event carries the index of its shot in the volley, so the Monolith's beams leave from its three crown shards in turn.
 - **SHB-13**: The Lens Array's laser.
+  - `laser` is a damage type that does 40% against light armour, 110% against heavy armour, 130% against structures and nothing against air. The Lens Array fires it, and nothing else does (owner, 2026-12-05: the lens was too strong against infantry).
   - Its weapon is a *channelled* laser. It fires only after it has stood still for 10 ticks (planting). Once planted it does not move to chase a target still in its range.
   - After a move order, a lens that fired within its last cooldown stays where it is for 10 ticks (unplanting) before it walks.
   - Each firing's `shot` event says how long the beam holds, so the beam is drawn as one continuous laser while it keeps firing.
@@ -170,7 +172,12 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - The lowest-id lens leads. It fires the group's beam, which deals the sum of each lens's own damage (rank, aura and Resonance included) raised by 25% for each lens that joins.
   - The other lenses feed it: they do not fire at the target, and their cooldowns restart with the lead's.
   - The lead's `shot` event says how many lenses it joins. Each feeder has a `shot` event, weapon `lensFeed`, from the feeder to the lead.
-- **SHB-15**: The Choir regrows Shardborn units. It repairs its owner's damaged Shardborn units, squads and aircraft included, unlike the Field Mender, which repairs only vehicles. Otherwise it follows the Field Mender's rules (CMB-16 and CMB-17). It carries nothing.
+- **SHB-15**: The Choir heals an area, lifts its army's damage and escorts it from behind (owner, 2026-12-05). It carries nothing.
+  - Every second, each damaged unit of its owner whose centre is within 3 tiles of the Choir's regrows 4 hit points: every kind, infantry squads, vehicles, aircraft, heroes, other Choirs and the Choir itself. It does not mend one unit at a time, as the Field Mender does. A `mend` event, marked `area`, goes with each unit regrown. Two Choirs regrow a unit near both twice.
+  - Units of its owner within 3 tiles of a Choir deal 5% more damage. This adds to a hero's aura (HERO-9) and to Resonance (SHB-9), as they add to each other. Several Choirs do not stack: a unit gets one 5% at most.
+  - On an attack-move it travels with the order, but holds where it is while any other unit of its owner within 3 tiles of it is fighting (has a target), so it stays behind its army instead of leading it. Then it goes on to the point. It never goes after an enemy on its own.
+  - An attack order on an enemy makes it follow that enemy at its own range (3 tiles) and never stop on top of it. It does not fire.
+  - All of it is data, not a kind check: an area `repair`, a `boost` and an `escort` on the Choir's definition.
 - **SHB-16**: The Cascade Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
 - **SHB-17**: Menus.
   - The main menu shows three faction cards (Aegis Union, Vrax Hive, Shardborn) and an opponent pick of the three. The pick's default is a faction other than the player's.
@@ -191,6 +198,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
 - **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
   - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.
   - In them the Shardborn AI earns income and trains units of tier 2 and tier 3.
+- **SHB-22**: Air units keep apart (owner, 2026-12-05). Two air units, of any owners, whose centres are closer than the sum of their radii are pushed apart along the line between them, each by half the overlap, at most 1/24 of a tile a tick, so a flying unit keeps moving along its path. Coincident ones split along an axis set by the lower id. Pairs are taken in a fixed order and every push is summed before any is applied; only the map's edge limits them. Ground units are not pushed by aircraft. Aegis and Vrax have no aircraft, so this changes nothing for them.
 
 **Measured in milestone 1** (Balance workflow, `shardborn` match test, seeds 1-2, every map, both sides, Hard against Hard), 2026-12-05:
 
