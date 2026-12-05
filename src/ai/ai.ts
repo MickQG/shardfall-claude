@@ -1,6 +1,6 @@
 import { BUILDING_DEFS, buildingDef, canCrush, choosePad, UNIT_DEFS, unitDef, type Faction, type UnitDef } from '../data/defs';
-import { BUILD_RANGE, canPlace, EXPLORED, FP, QUEUE_MAX, Rng, VISIBLE, type BuildingSnap, type Command, type MapDef, type Snapshot, type UnitSnap } from '../sim';
-import { CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
+import { BUILD_RANGE, canPlace, EXPLORED, FOCUS_RANGE, FP, QUEUE_MAX, Rng, VISIBLE, type BuildingSnap, type Command, type MapDef, type Snapshot, type UnitSnap } from '../sim';
+import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
 import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
@@ -70,6 +70,25 @@ export const GROWTH_BANK = 1500;
 export const GROWTH_MAX = 5;
 export const TURRETS_FROM = 6;
 export const LAB_FROM = 5;
+/**
+ * Rooted expansion (SHB-23): an AI whose refinery mines (SHB-10) wants another one while a field it may build at has at
+ * least ROOT_INFILL tiles holding shards out of every one of its mining buildings' reach, once its first factory stands.
+ * Placing one, each such tile its reach would cover is worth ROOT_COVER (placement score points, lower is better).
+ */
+export const ROOT_INFILL = 6;
+export const ROOT_COVER = 12;
+/** ... on a field whose centre is within this many tiles of its headquarters' (a refinery's usual reach); farther fields are AI-44's crawl. */
+export const ROOT_NEAR = 24;
+/**
+ * The hero of a resonant army (SHB-25): once its lab stands and it has no hero, an AI whose units link (SHB-9) saves the
+ * hero's price from HERO_SAVE_FROM on, as it saves for its lab, and takes it when it can pay it.
+ */
+export const HERO_SAVE_FROM = 20 * 60 * 7;
+/**
+ * Lens batteries (SHB-26): a wave's channelled lasers move together to one point this many tiles behind the rest of it,
+ * and a lens firing from where it stands is not moved on until its target is gone, unless it retreats.
+ */
+export const LENS_BACK = 3;
 /** Unit queues stay shallow (AI-22): this many deep in a building, QUEUE_DEEP above QUEUE_DEEP_BANK credits banked. */
 export const QUEUE_SHALLOW = 3;
 export const QUEUE_DEEP = 5;
@@ -965,6 +984,15 @@ export class AI {
   private readonly jitter: { wave: number; ratio: number; stage: number };
   /** Its rules (AiRules): DEFAULT_RULES with the options' changes. */
   readonly rules: Readonly<AiRules>;
+  /**
+   * Its faction's own mechanics, read from the data (spec 035, milestone 2), never from the kinds: its refinery mines
+   * (SHB-10, rooted expansion SHB-23), and its armed units link in Resonance (SHB-9: the hero rule of SHB-25). Both false
+   * for the Aegis and Vrax, whose play these leave as it was (SHB-6).
+   */
+  readonly rooted: boolean;
+  readonly resonant: boolean;
+  /** This decision's rooted expansion site (SHB-23), worked out once. */
+  private rootPlan: { tick: number; tiles: number[] | null } | null = null;
   /** The tick each of its squads was last told to scatter from a crusher (AI-24). */
   private scattered = new Map<number, number>();
   /** Its groups retreating (AI-37), the enemy units that kited lately (AI-39), and this decision's concave orders (AI-42). */
@@ -1002,6 +1030,8 @@ export class AI {
     readonly options: Readonly<AiOptions> = {},
   ) {
     this.kit = kitOf(faction);
+    this.rooted = !!buildingDef(this.kit.refinery).mines;
+    this.resonant = Object.values(UNIT_DEFS).some((d) => d.faction === faction && d.resonant === true && d.weapon !== undefined);
     this.menders = new MenderPlan(player, menderOf(faction));
     const r = new Rng(seed * 7919 + player * 104729 + 13);
     const f = (): number => r.int(1000) / 1000;
@@ -1090,7 +1120,44 @@ export class AI {
       .sort((a, b) => b.off - a.off)
       .slice(0, this.formShare())
       .map((f) => f.cmd);
-    return [...first, ...form, ...out.slice(0, Math.max(0, this.diff.maxCommands - crush.length - first.length - form.length)), ...crush];
+    return this.holdLenses(c, [...first, ...form, ...out.slice(0, Math.max(0, this.diff.maxCommands - crush.length - first.length - form.length)), ...crush]);
+  }
+
+  /**
+   * Lens batteries (SHB-26): its channelled lasers planted and firing are left to finish their targets, so no move order
+   * reaches them except in a retreat (AI-37); and the planted lenses near each other are given one target, so Focus
+   * (SHB-14) joins their beams. Changes nothing for an army without channelled lasers.
+   */
+  private holdLenses(c: Ctx, cmds: Command[]): Command[] {
+    const lenses = c.own.filter((u) => unitDef(u.kind).weapon?.channel);
+    if (lenses.length === 0) return cmds;
+    const running = new Set(this.retreats.flatMap((r) => [...r.members]));
+    const firing = new Set(lenses.filter((u) => u.planted && u.target >= 0 && !running.has(u.id)).map((u) => u.id));
+    const out: Command[] = [];
+    for (const cmd of cmds) {
+      if ((cmd.type === 'move' || cmd.type === 'attackmove') && cmd.units.some((id) => firing.has(id))) {
+        const units = cmd.units.filter((id) => !firing.has(id));
+        if (units.length > 0) out.push({ ...cmd, units });
+      } else out.push(cmd);
+    }
+    // One target for each battery (SHB-26): planted lenses within FOCUS_RANGE of the lowest-id one firing take its target
+    // when it is in their range.
+    const planted = lenses.filter((u) => u.planted && u.target >= 0 && !running.has(u.id)).sort((a, b) => a.id - b.id);
+    const done = new Set<number>();
+    for (const lead of planted) {
+      if (done.has(lead.id)) continue;
+      const foe = c.foes.find((f) => f.id === lead.target);
+      const b = foe ? undefined : c.enemyBuildings.find((x) => x.id === lead.target);
+      if (!foe && !b) continue;
+      const tx = foe ? foe.x : ((b as BuildingSnap).tx + buildingDef((b as BuildingSnap).kind).w / 2) * FP;
+      const ty = foe ? foe.y : ((b as BuildingSnap).ty + buildingDef((b as BuildingSnap).kind).h / 2) * FP;
+      const join = planted.filter((u) => !done.has(u.id) && u.id !== lead.id && Math.hypot(u.x - lead.x, u.y - lead.y) <= FOCUS_RANGE * FP && Math.hypot(u.x - tx, u.y - ty) <= (unitDef(u.kind).weapon?.range ?? 0) * FP);
+      done.add(lead.id);
+      for (const u of join) done.add(u.id);
+      const retarget = join.filter((u) => u.target !== lead.target).map((u) => u.id);
+      if (retarget.length > 0) out.push({ type: 'attack', player: this.player, units: retarget, target: lead.target });
+    }
+    return out;
   }
 
   /** Concave orders one decision may give (AI-42): a third of its orders; none with a budget of two, which cannot afford one. */
@@ -1834,6 +1901,9 @@ export class AI {
     // Another barracks or factory whenever every one is busy and the bank is full, whichever it has fewer of (AI-22).
     const grow = this.growth(c);
     if (grow) return powered(grow);
+    // Rooted expansion (SHB-23): another mining refinery over a field near the base while one has enough shards out of
+    // their reach.
+    if (this.rooted && this.rules.expand && this.rootSite(c)) return powered(k.refinery);
     // A refinery at the field it crawls to once that is in reach (AI-44); with the rule off, a third refinery (AI-18).
     if (this.rules.expand ? this.expansion(c).reachable : refineries < 3 && haulers >= 4 && c.credits > 1100) return powered(k.refinery);
     // Turrets wait for six production buildings or an attack on the base (AI-22); after an attack they come ahead of the lab.
@@ -1950,7 +2020,13 @@ export class AI {
     // A refinery for a crawl goes beside the field it crawls to (AI-44).
     const crawl = d.refinery && this.rules.expand && !this.doctrine.place ? this.expansion(c) : null;
     const unserved = crawl?.target && crawl.reachable ? crawl.target : d.refinery ? this.fields.find((f) => f.tiles.some((t) => (snap.shards[t] as number) > 0) && !c.buildings.some((b) => buildingDef(b.kind).refinery && dist(b.tx + 1.5, b.ty + 1, f.cx, f.cy) <= 9)) : undefined;
-    if (unserved) for (const t of unserved.tiles) if ((snap.shards[t] as number) > 0) fields.push([(t % W) + 0.5, Math.floor(t / W) + 0.5]);
+    // A building that mines goes over the shards out of its kind's reach (SHB-23): the crawl's or unserved field's, else
+    // the infill site's.
+    const mines = d.mines && this.rules.expand && !this.doctrine.place ? d.mines : undefined;
+    const uncovered = (ts: readonly number[]): number[] => ts.filter((t) => (snap.shards[t] as number) > 0 && !this.rootCovered(c, t));
+    const cover = mines ? (unserved ? uncovered(unserved.tiles) : (this.rootSite(c) ?? [])) : [];
+    if (cover.length > 0) for (const t of cover) fields.push([(t % W) + 0.5, Math.floor(t / W) + 0.5]);
+    else if (unserved) for (const t of unserved.tiles) if ((snap.shards[t] as number) > 0) fields.push([(t % W) + 0.5, Math.floor(t / W) + 0.5]);
     if (d.refinery && fields.length === 0)
       for (let k = 0; k < n; k += 3) {
         const i = flip ? n - 1 - k : k;
@@ -1963,7 +2039,7 @@ export class AI {
     };
     // The steamroll opponent may build far from its HQ, and crawl toward a field (HAR-5); the AI's own rules otherwise.
     const aim = this.doctrine.place ? this.doctrine.place(kind) : this.crawlPlace(c, kind);
-    const reach = aim ? aim.reach : d.refinery ? 24 : d.weapon ? 13 : 16;
+    const reach = aim ? aim.reach : mines && cover.length > 0 ? Infinity : d.refinery ? 24 : d.weapon ? 13 : 16;
     let best: { tx: number; ty: number } | null = null;
     let bs = Infinity;
     const minX = Math.min(...c.buildings.map((b) => b.tx)) - BUILD_RANGE - d.w;
@@ -1991,8 +2067,15 @@ export class AI {
         const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < snap.mapHeight && !occ.has(y * W + x) && !this.map.blocked?.[y * W + x];
         const pad = d.refinery ? choosePad(kind, tx, ty, W, snap.mapHeight, free, nearField) : undefined;
         if (pad) for (const i of apron(pad)) if ((occ.has(i) || this.map.blocked?.[i]) && !(i % W >= tx && i % W < tx + d.w && Math.floor(i / W) >= ty && Math.floor(i / W) < ty + d.h)) score += 40;
-        // Never build on crystal.
-        for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score += 80;
+        // Never build on crystal; a building that mines goes over it, where its reach covers the most shards (SHB-23).
+        if (mines) {
+          const r = mines.reach;
+          for (const t of cover) {
+            const x = t % W;
+            const y = Math.floor(t / W);
+            if (x >= tx - r && x < tx + d.w + r && y >= ty - r && y < ty + d.h + r) score -= ROOT_COVER;
+          }
+        } else for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score += 80;
         const cx = tx + d.w / 2;
         const cy = ty + d.h / 2;
         const toward = ((cx - hc.x) * dir.x + (cy - hc.y) * dir.y) / dl;
@@ -2057,8 +2140,10 @@ export class AI {
     // the whole price of its lab; others hold back at most 750. Only those two savings stop an idle barracks or factory:
     // any other reserve applies to further orders in a building that is already busy, so it never starves production (AI-22).
     const doom = this.plan === 'doomsday';
-    const saving = c.hq.queue.length === 0 && ((doom && next === this.kit.superweapon) || next === this.kit.lab);
-    const hold = next && c.hq.queue.length === 0 ? Math.min(buildingDef(next).cost, doom && next === this.kit.superweapon ? Infinity : doom || next === this.kit.lab ? 1100 : 750) : 0;
+    // A resonant army's hero (SHB-25): once its lab stands it saves the hero's whole price, as for the lab.
+    const heroDue = this.heroDue(c, queued);
+    const saving = heroDue !== null || (c.hq.queue.length === 0 && ((doom && next === this.kit.superweapon) || next === this.kit.lab));
+    const hold = Math.max(heroDue !== null ? unitDef(heroDue).cost : 0, next && c.hq.queue.length === 0 ? Math.min(buildingDef(next).cost, doom && next === this.kit.superweapon ? Infinity : doom || next === this.kit.lab ? 1100 : 750) : 0);
     // The steamroll opponent keeps the queues and reserve it was calibrated with (HAR-5).
     const steamroll = this.doctrine.pick !== undefined;
     // Artillery in production now (AI-22): at most ARTILLERY_IN_PRODUCTION (rules.artilleryCap) at once.
@@ -2137,7 +2222,8 @@ export class AI {
           !(unitDef(k).walker && !this.rules.walkers),
       );
       // Its hero takes the field whenever it is available and affordable with credits to spare (HERO-1).
-      const hero = allowed.find((k) => unitDef(k).hero && c.credits >= unitDef(k).cost + 400);
+      // A hero it saves for (SHB-25) needs no credits to spare.
+      const hero = allowed.find((k) => unitDef(k).hero && c.credits >= unitDef(k).cost + (k === heroDue ? 0 : 400));
       // Doomsday keeps enough rifle infantry for the enemy's infantry before anything else from the barracks (AI-15).
       const rifle = counts.inf < rifles ? allowed.find((k) => roleOf(unitDef(k)) === 'inf' && !unitDef(k).hero) : undefined;
       // Artillery floor against enemy infantry (AI-19), when it is available here.
@@ -2215,6 +2301,17 @@ export class AI {
     }
   }
 
+  /**
+   * The hero a resonant AI saves for (SHB-25), or null: from HERO_SAVE_FROM on, while its lab (the hero's requirement)
+   * stands and it has no hero alive or queued. Other AIs take their hero when they can spare it (HERO-1).
+   */
+  private heroDue(c: Ctx, queued: ReadonlyMap<string, number>): string | null {
+    if (!this.resonant || c.tick < HERO_SAVE_FROM || this.doctrine.pick) return null;
+    const kind = Object.keys(UNIT_DEFS).find((k) => unitDef(k).hero && unitDef(k).faction === this.faction);
+    if (!kind || !this.doctrine.trains(kind) || queued.has(kind) || c.own.some((u) => u.kind === kind)) return null;
+    return unitDef(kind).requires.every((r) => c.buildings.some((b) => b.kind === r)) && c.buildings.some((b) => b.kind === unitDef(kind).builtAt) ? kind : null;
+  }
+
   /** How many more Field Menders it wants (AI-29): one per three of its tanks, alive and queued, less those it has or has queued. */
   private menderWant(c: Ctx, queued: ReadonlyMap<string, number>): number {
     const kind = this.menders.kind;
@@ -2283,6 +2380,42 @@ export class AI {
   get crawl(): { cx: number; cy: number; reachable: boolean } | null {
     const e = this.expandPlan;
     return e?.target ? { cx: e.target.cx, cy: e.target.cy, reachable: e.reachable } : null;
+  }
+
+  /** Whether shard tile `t` is in the reach of one of its mining buildings (SHB-10), as its owner knows them. */
+  private rootCovered(c: Ctx, t: number): boolean {
+    const W = c.snap.mapWidth;
+    const x = t % W;
+    const y = Math.floor(t / W);
+    return c.buildings.some((b) => {
+      const m = buildingDef(b.kind).mines;
+      return m !== undefined && buildingGap(b, x, y) <= m.reach;
+    });
+  }
+
+  /**
+   * Rooted expansion (SHB-23): the shard tiles out of every one of its mining buildings' reach on the field that has the
+   * most of them, at least ROOT_INFILL, among the fields within ROOT_NEAR of its headquarters that it can build at now (a tile of it within BUILD_RANGE - 1 of one of
+   * its buildings) and that no enemy holds (as AI-44 judges a crawl's field safe); null when there is none or before its
+   * first factory.
+   */
+  private rootSite(c: Ctx): number[] | null {
+    if (this.rootPlan?.tick === c.tick) return this.rootPlan.tiles;
+    let best: number[] | null = null;
+    if (this.rooted && c.buildings.some((b) => b.kind === this.kit.factory)) {
+      const { snap } = c;
+      const W = snap.mapWidth;
+      const fog = snap.fog as Uint8Array;
+      for (const f of this.fields) {
+        const open = f.tiles.filter((t) => ((fog[t] as number) & EXPLORED) !== 0 && (snap.shards[t] as number) > 0 && !this.rootCovered(c, t));
+        if (open.length < ROOT_INFILL || open.length <= (best?.length ?? 0) || dist(f.cx, f.cy, this.centre.x, this.centre.y) > ROOT_NEAR) continue;
+        if (!open.some((t) => c.buildings.some((b) => buildingGap(b, t % W, Math.floor(t / W)) <= BUILD_RANGE - 1))) continue;
+        if (this.enemyPowerNear(c, Math.floor(f.cx), Math.floor(f.cy), CRAWL_SAFE_R) > CRAWL_SAFE) continue;
+        best = open;
+      }
+    }
+    this.rootPlan = { tick: c.tick, tiles: best };
+    return best;
   }
 
   /**
@@ -3133,14 +3266,26 @@ export class AI {
     const struck = committed && this.lastStrike >= 0 && c.tick - this.lastStrike < STRIKE_COMMIT;
     const k = strung ? 0 : struck || d <= WAVE_HOP + 2 ? 1 : WAVE_HOP / d;
     // Chasers go after the harassers, at most HARASS_LEASH tiles from its centre; the rest keep on (AI-40).
-    const moving = chase ? body.filter((u) => !chase.units.has(u.id)) : body;
+    const advancing = chase ? body.filter((u) => !chase.units.has(u.id)) : body;
+    // Its channelled lasers move as one battery (SHB-26), a few tiles behind the rest, all to one point so Focus joins them.
+    const battery = advancing.filter((u) => unitDef(u.kind).weapon?.channel);
+    const moving = battery.length > 0 ? advancing.filter((u) => !battery.includes(u)) : advancing;
     if (chase) order('attackmove', body.filter((u) => chase.units.has(u.id)), chase.to.x, chase.to.y);
     // A known enemy force near it: it advances on it in a concave, the front row stopping short of its middle (AI-42).
     // A committed Doomsday wave forms no concave: it drives into the struck target (AI-15), and any concave it held is let go.
     if (committed) this.formations = this.formations.filter((f) => !f.ids.some((id) => g.members.has(id)));
     const foe = ordinary && !strung && !committed ? this.enemyFocus(c, cx, cy) : null;
     const fd = foe ? dist(cx, cy, foe.x, foe.y) : 0;
-    if (!foe || !this.formUp(c, moving, toward({ x: cx, y: cy }, foe, Math.min(WAVE_HOP, Math.max(0, fd - CONCAVE_STANDOFF))), foe, 'attackmove', WAVE_STEP)) order('attackmove', moving, cx + (aim.tx - cx) * k, cy + (aim.ty - cy) * k);
+    const anchor = foe ? toward({ x: cx, y: cy }, foe, Math.min(WAVE_HOP, Math.max(0, fd - CONCAVE_STANDOFF))) : null;
+    const hop = { x: cx + (aim.tx - cx) * k, y: cy + (aim.ty - cy) * k };
+    if (!foe || !anchor || !this.formUp(c, moving, anchor, foe, 'attackmove', WAVE_STEP)) order('attackmove', moving, hop.x, hop.y);
+    if (battery.length > 0) {
+      const front = foe && anchor ? anchor : hop;
+      const ahead = foe ?? { x: aim.tx, y: aim.ty };
+      const d = dist(front.x, front.y, ahead.x, ahead.y);
+      const back = d > 0.5 ? { x: front.x - ((ahead.x - front.x) * LENS_BACK) / d, y: front.y - ((ahead.y - front.y) * LENS_BACK) / d } : front;
+      order('attackmove', battery, back.x, back.y);
+    }
     // Reinforcements still on their way go by the approach point (AI-26).
     if (g.via && g.trail.size > 0) order('attackmove', members.filter((u) => g.trail.has(u.id) && u.dest === null), g.via.tx, g.via.ty);
     if (pool === null) return null;
