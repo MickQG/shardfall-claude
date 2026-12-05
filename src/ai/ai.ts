@@ -2894,8 +2894,8 @@ export class AI {
 
     if (threatened || c.tick < this.waveCooldown) return;
     // In its opening a resonant army sets out only with heavy armour at its front (SHB-27): its light units alone,
-    // which fight worst at equal cost, hold at home.
-    if (this.resonant && ordinary && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
+    // which fight worst at equal cost, hold at home. Raider's raids are light units by design (AI-14).
+    if (this.resonant && ordinary && this.plan !== 'raider' && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
     // Doomsday builds up its army at home to defend until its superweapon stands, unless that army grows very big (AI-15).
     if (this.plan === 'doomsday' && ordinary && !c.buildings.some((b) => buildingDef(b.kind).superweapon) && this.armyPower(free) < DOOM_HOLD_MAX) return;
     const p = inSquad.size > 0 ? this.armyPower(free) + riding : own;
