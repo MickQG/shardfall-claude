@@ -10,7 +10,7 @@ export type Faction = 'human' | 'alien' | 'crystal';
 /** Every faction, in table order. */
 export const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
-export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail';
+export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail' | 'prism';
 
 export interface WeaponDef {
   damage: number;
@@ -29,8 +29,16 @@ export interface WeaponDef {
   indirect?: boolean;
   /** Tiles within which it cannot fire (CMB-19): artillery cannot hit what is right beside it. */
   minRange?: number;
-  /** A salvo (HERO-7): `count` missiles per shot, one launched every `gap` ticks, each landing on its own. */
+  /**
+   * A salvo (HERO-7): `count` missiles per shot, one launched every `gap` ticks, each landing on its own. On a main weapon
+   * it is a volley (SHB-12): `count` shots at the target, `gap` ticks apart, each dealing the weapon's damage.
+   */
   salvo?: { count: number; gap: number };
+  /**
+   * A channelled laser (SHB-13): it fires only once its unit has stood still for PLANT_TICKS, holds its beam while it
+   * keeps firing, and joins nearby channelled lasers on the same target (Focus, SHB-14).
+   */
+  channel?: boolean;
   /** Half-width of the firing cone in facing steps for a slow turner (default FIRE_ARC); the Paladin pods fire in a wide cone (HERO-8). */
   arc?: number;
 }
@@ -80,9 +88,16 @@ export interface UnitDef {
   turnRate?: number;
   /**
    * A repair vehicle (CMB-16, CMB-17): hit points a second it restores to one damaged friendly vehicle within `range`
-   * tiles (`rate`), and to itself at all times (`self`).
+   * tiles (`rate`), and to itself at all times (`self`). With `kin` it mends any damaged unit of its own faction instead,
+   * squads and aircraft included (the Choir, SHB-15).
    */
-  repair?: { rate: number; range: number; self: number };
+  repair?: { rate: number; range: number; self: number; kin?: boolean };
+  /** Links in Resonance with its owner's other resonant units (SHB-9). */
+  resonant?: boolean;
+  /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Choir). */
+  choir?: number;
+  /** Shatter (SHB-11): on death, this percent of its cost forms as shards on its tile. */
+  shatter?: number;
   /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
   carries?: readonly string[];
   /** Role hint used by the AI for composition. */
@@ -109,7 +124,12 @@ export interface BuildingDef {
   /** Defences go offline when power is low. */
   needsPower?: boolean;
   /** Superweapon: charge time in ticks. */
-  superweapon?: { charge: number; damage: number; radius: number };
+  superweapon?: { charge: number; damage: number; radius: number; seeds?: { radius: number; amount: number } };
+  /**
+   * Mines by itself (SHB-10): every `every` ticks it takes up to `take` shards from one tile under its footprint or within
+   * `reach` tiles of it (Chebyshev), and pays its owner for them.
+   */
+  mines?: { every: number; take: number; reach: number };
   tier: 1 | 2 | 3;
 }
 
@@ -125,6 +145,8 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   lance: { light: 50, heavy: 160, structure: 60, air: 0 },
   // The walkers' rail (WLK-3): strong against armour, middling against infantry, cannot reach aircraft.
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
+  // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
+  prism: { light: 100, heavy: 100, structure: 80, air: 100 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {

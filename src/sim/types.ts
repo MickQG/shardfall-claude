@@ -102,6 +102,8 @@ export interface UnitSnap {
   dest: [number, number] | null;
   /** Shards carried (haulers). */
   load: number;
+  /** A Lens Array planted and able to fire its laser (SHB-13); absent otherwise. */
+  planted?: true;
   /** Facing in steps of 256 a circle, for units that turn slowly (HERO-5): 0 along +x, increasing toward +y. */
   facing?: number;
   /** Haulers unloading at a refinery: its building id (ECO-7, R3D-22); absent otherwise. */

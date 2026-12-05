@@ -6,7 +6,8 @@ import { isLowPower } from './economy';
 import { faces } from './facing';
 import { removeBuilding } from './production';
 import { loseCargo } from './carrier';
-import type { Building, GroupRoute, State, Unit } from './state';
+import type { Building, GroupRoute, State, Strike, Unit } from './state';
+import { centreDist, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
 import { ELITE_REPAIR, gainXp, MAX_RANK, maxHpOf, missileDamage, unitDamage } from './units';
 
 type Entity = Unit | Building;
@@ -69,7 +70,19 @@ export function visibleTo(s: State, owner: number, e: Entity): boolean {
  * Deal `amount` damage to `e`. `attackerId` is who an idle victim may turn on; `credit` is the unit (if any) that earns the
  * damage as veterancy experience, ranking up with its maximum hit points scaled by the same share.
  */
-function hurt(s: State, e: Entity, amount: number, attackerId: number, credit?: Entity): void {
+function hurt(s: State, e: Entity, amount: number, attackerId: number, credit?: Entity, from = -1): void {
+  if (amount <= 0) return;
+  // Resonance (SHB-9): a linked unit hurt by an enemy passes part of it to its allies, who do not pass it on again.
+  if (from >= 0 && from !== e.owner && !isBuilding(e) && unitDef(e.kind).resonant) {
+    const { keep, parts } = shareOut(s, e, amount);
+    for (const [ally, part] of parts) take(s, ally, part, -1, credit);
+    amount = keep;
+  }
+  take(s, e, amount, attackerId, credit);
+}
+
+/** Damage that lands on `e` itself, never shared on (SHB-9). */
+function take(s: State, e: Entity, amount: number, attackerId: number, credit?: Entity): void {
   if (amount <= 0) return;
   const dealt = Math.min(amount, Math.max(0, e.hp));
   e.hp -= amount;
@@ -105,24 +118,115 @@ export function auraBonus(s: State, owner: number, x: number, y: number, self: n
   return best;
 }
 
-/** `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9). */
-const boosted = (s: State, owner: number, x: number, y: number, self: number, damage: number): number => {
-  const pct = auraBonus(s, owner, x, y, self);
+/**
+ * `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9), plus its Resonance bonus when it is
+ * linked (SHB-9).
+ */
+const boosted = (s: State, owner: number, x: number, y: number, self: number, damage: number, unit?: Unit): number => {
+  const pct = auraBonus(s, owner, x, y, self) + (unit ? resonanceBonus(s, unit) : 0);
   return pct > 0 ? Math.floor((damage * (100 + pct)) / 100) : damage;
 };
+
+/** A unit's own damage per shot now: squad, rank, aura and Resonance included (SHB-9, SHB-14). */
+const ownDamage = (s: State, u: Unit): number => boosted(s, u.owner, u.x, u.y, u.id, unitDamage(u.kind, u.hp, u.rank), u);
+
+/**
+ * Refraction (SHB-8): a prism hit on unit `first` bounces once to the nearest other enemy unit within PRISM_BOUNCE_RANGE of
+ * its centre that the weapon can hit and `owner` can see (ties to the lower id), for PRISM_BOUNCE_PCT of what the weapon
+ * would deal it. Buildings neither bounce nor are bounced to.
+ */
+function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround'>, credit?: Entity): void {
+  let best: Unit | undefined;
+  let bd = Infinity;
+  for (const v of s.units) {
+    if (v === first || v.owner === owner || v.hp <= 0 || !canHit(w as WeaponDef, v)) continue;
+    const dx = v.x - first.x;
+    const dy = v.y - first.y;
+    if (Math.abs(dx) > PRISM_BOUNCE_RANGE || Math.abs(dy) > PRISM_BOUNCE_RANGE) continue;
+    const d = dx * dx + dy * dy;
+    if (d > PRISM_BOUNCE_RANGE * PRISM_BOUNCE_RANGE || d > bd || (d === bd && best && v.id > best.id) || !visibleTo(s, owner, v)) continue;
+    best = v;
+    bd = d;
+  }
+  if (!best) return;
+  const air = armorOf(best) === 'air';
+  s.events.push({ t: 'shot', x: first.x, y: first.y, tx: best.x, ty: best.y, weapon: 'prism', owner, air, flight: 0, src, bounce: true });
+  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner);
+}
+
+/** Extra fields of a shot event (SHB-13, SHB-14). */
+type ShotExtra = { hold?: number; focus?: number };
 
 /**
  * Fire `w` at `t`. A unit shooter fires its squad- and rank-adjusted damage, raised by a hero's aura it stands in
  * (HERO-9), and is credited with what it deals.
  */
-function fire(s: State, shooter: { x: number; y: number; owner: number; id: number }, w: WeaponDef, t: Entity, unit?: Unit): void {
+function fire(s: State, shooter: { x: number; y: number; owner: number; id: number }, w: WeaponDef, t: Entity, unit?: Unit, dmg?: number, extra?: ShotExtra): void {
   const tp = pos(t);
-  const damage = unit ? boosted(s, shooter.owner, shooter.x, shooter.y, unit.id, unitDamage(unit.kind, unit.hp, unit.rank)) : w.damage;
-  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air: armorOf(t) === 'air', flight: w.flight ?? 0, src: shooter.id, ...(unit && unit.rank >= MAX_RANK ? { elite: true } : {}) });
+  const damage = dmg ?? (unit ? ownDamage(s, unit) : w.damage);
+  const air = armorOf(t) === 'air';
+  const elite = unit && unit.rank >= MAX_RANK ? { elite: true } : {};
+  const prism = w.type === 'prism' ? { hits: { antiAir: w.antiAir, antiGround: w.antiGround } } : {};
+  // A volley (SHB-12): `count` shots `gap` ticks apart, each hitting or landing on its own tick.
+  if (w.salvo) {
+    const { count, gap } = w.salvo;
+    for (let i = 0; i < count; i++) {
+      const delay = i * gap;
+      s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
+      if (delay === 0 && (w.flight ?? 0) === 0) strike(s, t, shooter, w, damage, unit);
+      else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism });
+    }
+    return;
+  }
+  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra });
   if ((w.flight ?? 0) > 0) {
-    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air: armorOf(t) === 'air', shooter: unit ? unit.id : -1 });
+    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism });
   } else {
-    hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit);
+    strike(s, t, shooter, w, damage, unit);
+  }
+}
+
+/** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
+function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
+  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner);
+  if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit);
+}
+
+/**
+ * The Lens Array's laser (SHB-13) and Focus (SHB-14), for a planted lens `u` ready to fire at `t`. Its group is the planted
+ * lenses of its owner firing at `t` in range of it, within FOCUS_RANGE tiles of the lowest-id one of them, at most
+ * FOCUS_MAX by id. Alone it fires its own beam. In a group the lowest-id lens leads: it fires the group's beam, the sum of
+ * each lens's own damage raised by FOCUS_PCT for each lens that joins it, and the others feed it (a `lensFeed` beam each)
+ * and restart their cooldowns with it. A feeder ready before its lead waits for it.
+ */
+function channelFire(s: State, u: Unit, w: WeaponDef, t: Entity): void {
+  if (u.plant < PLANT_TICKS) return; // still planting
+  const range = rangeFp(w);
+  const planted = s.units.filter((o) => o.owner === u.owner && o.hp > 0 && o.target === t.id && o.mode !== 'move' && o.plant >= PLANT_TICKS && unitDef(o.kind).weapon?.channel && distTo(o.x, o.y, t) <= range);
+  let group: Unit[] = [u];
+  if (planted.length > 1) {
+    const lead = planted.reduce((a, b) => (b.id < a.id ? b : a));
+    const near = planted.filter((o) => centreDist(o, lead) <= FOCUS_RANGE * FP).sort((a, b) => a.id - b.id).slice(0, FOCUS_MAX);
+    if (near.includes(u)) group = near;
+  }
+  const hold = { hold: w.cooldown };
+  if (group.length === 1) {
+    fire(s, u, w, t, u, undefined, hold);
+    u.cooldown = w.cooldown;
+    u.fired = s.tick;
+    return;
+  }
+  if (group[0] !== u) return; // a feeder: the lead fires the joined beam
+  let sum = 0;
+  for (const g of group) sum += ownDamage(s, g);
+  const damage = Math.floor((sum * (100 + FOCUS_PCT * (group.length - 1))) / 100);
+  fire(s, u, w, t, u, damage, { ...hold, focus: group.length });
+  const at = s.units.indexOf(u);
+  for (const g of group) {
+    if (g !== u) s.events.push({ t: 'shot', x: g.x, y: g.y, tx: u.x, ty: u.y, weapon: 'lensFeed', owner: g.owner, air: false, flight: 0, src: g.id, hold: w.cooldown });
+    // A feeder yet to take its turn this tick counts its cooldown down once more, so it ends the tick level with the lead.
+    g.cooldown = w.cooldown + (s.units.indexOf(g) > at ? 1 : 0);
+    g.fired = s.tick;
   }
 }
 
@@ -145,7 +249,7 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
+function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean } }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
   const credit = p.shooter >= 0 ? (byId.get(p.shooter) ?? riders.get(p.shooter)) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
   if (p.splash > 0) {
@@ -156,15 +260,18 @@ function land(s: State, p: { x: number; y: number; targetId: number; owner: numb
       const d = distTo(p.x, p.y, e);
       if (d > R) continue;
       const fall = 100 - Math.floor((50 * d) / R);
-      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e)) * fall) / 100)), -1, credit);
+      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e)) * fall) / 100)), -1, credit, p.owner);
     }
     // The blast spares aircraft, but a shot aimed at one still hits it (HERO-4: hero shots burst and stay anti-air).
     const aimed = byId.get(p.targetId);
-    if (aimed && armorOf(aimed) === 'air') hurt(s, aimed, damageAgainst(w, 'air'), -1, credit);
+    if (aimed && armorOf(aimed) === 'air') hurt(s, aimed, damageAgainst(w, 'air'), -1, credit, p.owner);
     return;
   }
   const t = byId.get(p.targetId);
-  if (t) hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit);
+  if (!t) return;
+  hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner);
+  // A prism shot landing on a unit bounces (SHB-8).
+  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits }, credit);
 }
 
 /** Which building stands on each tile this tick (its id), or -1: what blocks a line of fire (CMB-14). */
@@ -351,8 +458,11 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     }
     // A slow turner fires only once it faces its target (HERO-5). A carrier never fires itself (SQD-8).
     if (own && u.cooldown === 0 && faces(u, t)) {
-      fire(s, { x: u.x, y: u.y, owner: u.owner, id: u.id }, w, t, u);
-      u.cooldown = w.cooldown;
+      if (own.channel) channelFire(s, u, own, t);
+      else {
+        fire(s, { x: u.x, y: u.y, owner: u.owner, id: u.id }, w, t, u);
+        u.cooldown = w.cooldown;
+      }
     }
   } else if (u.mode === 'idle' && d > rangeFp(w) + 6 * FP) {
     u.target = -1;
@@ -447,15 +557,17 @@ export function tickCombat(s: State): void {
     s.projectiles = s.projectiles.filter((p) => p.hit > s.tick);
     for (const p of due) land(s, p, byId, riders);
   }
+  const landed: Strike[] = [];
   if (s.strikes.length > 0) {
     const due = s.strikes.filter((k) => k.hit <= s.tick);
+    landed.push(...due);
     s.strikes = s.strikes.filter((k) => k.hit > s.tick);
     for (const k of due) {
       s.events.push({ t: 'strike', x: k.x, y: k.y, owner: k.owner, kind: k.kind, r: k.radius / FP });
       for (const e of byId.values()) {
         const d = distTo(k.x, k.y, e);
         if (d > k.radius) continue;
-        hurt(s, e, Math.max(1, Math.floor((k.damage * (100 - Math.floor((70 * d) / k.radius))) / 100)), -1);
+        hurt(s, e, Math.max(1, Math.floor((k.damage * (100 - Math.floor((70 * d) / k.radius))) / 100)), -1, undefined, k.owner);
       }
     }
   }
@@ -469,6 +581,7 @@ export function tickCombat(s: State): void {
       if (p) p.stats.unitsLost++;
       // Its passenger dies with it (SQD-5).
       loseCargo(s, u);
+      shatter(s, u);
     }
     s.units = s.units.filter((u) => u.hp > 0);
   }
@@ -478,6 +591,11 @@ export function tickCombat(s: State): void {
     const p = s.players[b.owner];
     if (p) p.stats.buildingsLost++;
     removeBuilding(s, b);
+  }
+  // The Cascade Engine's strike leaves a shard patch on the ground it cleared (SHB-16).
+  for (const k of landed) {
+    const seeds = buildingDef(k.kind).superweapon?.seeds;
+    if (seeds) seedPatch(s, k.x, k.y, seeds);
   }
 
   // Regeneration.

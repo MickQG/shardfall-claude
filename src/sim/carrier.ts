@@ -52,7 +52,8 @@ export function mendTarget(s: State, u: Unit): Unit | undefined {
   let best: Unit | undefined;
   let bMax = 1;
   for (const v of s.units) {
-    if (v === u || v.owner !== u.owner || v.hp <= 0 || !isVehicle(v.kind)) continue;
+    // The Choir mends any unit of its own faction, squads and aircraft too (SHB-15); a Field Mender only vehicles.
+    if (v === u || v.owner !== u.owner || v.hp <= 0 || !(r.kin ? unitDef(v.kind).faction === unitDef(u.kind).faction : isVehicle(v.kind))) continue;
     const max = maxHpOf(v.kind, v.rank);
     if (v.hp >= max || edgeDist(u, v) > reach) continue;
     if (best) {
