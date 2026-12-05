@@ -32,7 +32,7 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - Each linked ally adds 5% to a unit's damage, up to 20%.
   - Counterplay: splash damage (artillery, heroes) and crushers hit a tight formation hard, and a unit picked off alone gets no help.
 - **Rooted economy**: the Root Spire is the Shardborn refinery, and it mines by itself.
-  - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at roughly the income of three haulers on a near field (to be measured in milestone 1).
+  - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at about the income of one hauler on a near field (SHB-10).
   - The faction expands by building on fields. Tumblers (tier 2 haulers) bring in shards from fields out of a Root Spire's reach and unload at any Root Spire.
   - Counterplay: a Root Spire is a fixed target in the middle of a field; raiding it stops that field's income at once.
 - **Refraction**: Shardborn guns fire `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
@@ -151,7 +151,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
 - **SHB-10**: Rooted mining. Every 10 ticks, each Root Spire takes shards from one tile in its reach: the tiles under its footprint or within 3 tiles of it (Chebyshev).
   - It takes from the first tile, in a fixed scan order that player 1 runs from the far end (MAP-4), that still has shards.
   - It pays its owner at the owner's income bonus, as a delivery does (AI-28), and the shards count as gathered.
-  - The amount per take is set so that a Root Spire beside a field earns between 2.5 and 3.5 times what one Shard Hauler earns working the same field from a refinery in the same place. This is measured over 3 minutes on Crossroads.
+  - The amount per take is set so that a Root Spire beside a field earns between 0.8 and 1.3 times what one Shard Hauler earns working the same field from a refinery in the same place. This is measured over 3 minutes on Crossroads. (The first draft, about three haulers' worth, doubled the Shardborn's early income in AI matches and won 21 of 24 games, 2026-12-05.) The AI's ideal Tumbler count per field is one fewer than its Shard Hauler count, since the Root Spire does a hauler's work.
   - Tumblers deliver to any Root Spire under the refinery rules (ECO-7 to ECO-9).
   - Mining is data, not a kind check: a building with a `mines` entry mines.
 - **SHB-11**: Shatter. When a Shardborn unit dies, crushed or not, 40% of its cost (rounded down) in shards forms on the tile it died on, or under an aircraft.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Difficulty } from '../../src/ai/ai';
-import { UNIT_DEFS, type Faction } from '../../src/data/defs';
+import { roleOf } from '../../src/ai/ai';
+import { UNIT_DEFS, type Faction, type UnitDef } from '../../src/data/defs';
 import { aiRules } from './aiRules';
 import { playMatches } from './pool';
 
@@ -17,10 +18,14 @@ const seeds = (): number[] => {
   return Array.from({ length: (b ?? a) - a + 1 }, (_, i) => a + i);
 };
 
-/** Shardborn combat units by tier: tier 3 needs the Resonance Vault; tier 2 is the rest of the Geode Forge's (not the hauler). */
-const shb = Object.entries(UNIT_DEFS).filter(([, d]) => d.faction === 'crystal' && d.capacity === undefined);
-const TIER3 = new Set(shb.filter(([, d]) => d.requires.includes('shb_vault')).map(([k]) => k));
-const TIER2 = new Set(shb.filter(([k, d]) => d.builtAt === 'shb_forge' && !TIER3.has(k)).map(([k]) => k));
+/**
+ * The AI's production tally counts units by role (`roleOf`, heroes apart), so tiers are told by role: tier 3 roles are
+ * those of the units that need the Resonance Vault; tier 2 those of the rest of the Geode Forge's (not the hauler).
+ */
+const role = (d: UnitDef): string => (d.hero ? 'hero' : roleOf(d));
+const shb = Object.values(UNIT_DEFS).filter((d) => d.faction === 'crystal' && d.capacity === undefined);
+const TIER3 = new Set(shb.filter((d) => d.requires.includes('shb_vault')).map(role));
+const TIER2 = new Set(shb.filter((d) => d.builtAt === 'shb_forge' && !d.requires.includes('shb_vault')).map(role).filter((r) => !TIER3.has(r)));
 const NAME: Record<Faction, string> = { human: 'Aegis', alien: 'Vrax', crystal: 'Shardborn' };
 
 describe('the AI plays the Shardborn', () => {

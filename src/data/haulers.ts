@@ -20,15 +20,18 @@ export interface IdealTable {
 const SIZES = [13, 21, 44, 80] as const;
 const DISTANCES = [2, 4, 6, 8, 10, 12] as const;
 
-/** The Tumbler's table (SHB-6). */
+/**
+ * The Tumbler's table (SHB-6, SHB-10): the Shard Hauler's counts less one, because the Root Spire mines the field near it
+ * about as fast as one more hauler would. Not measured on its own bench yet (milestone 3).
+ */
 const TUMBLER: IdealTable = {
   sizes: SIZES,
   distances: DISTANCES,
   counts: [
-    [6, 8, 10, 12, 14, 16], // 13 tiles
-    [5, 7, 9, 10, 12, 14], // 21 tiles
-    [5, 7, 9, 11, 12, 14], // 44 tiles
-    [6, 9, 11, 12, 14, 16], // 80 tiles
+    [5, 7, 9, 11, 13, 15], // 13 tiles
+    [4, 6, 8, 9, 11, 13], // 21 tiles
+    [4, 6, 8, 10, 11, 13], // 44 tiles
+    [5, 8, 10, 11, 13, 15], // 80 tiles
   ],
 };
 

@@ -19,7 +19,7 @@ export const SHATTER_PCT = 40;
 /** Rooted mining (SHB-10): a Root Spire takes shards every this many ticks... */
 export const ROOT_MINE_EVERY = 10;
 /** ...this many at a time (measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10)... */
-export const ROOT_MINE_TAKE = 80;
+export const ROOT_MINE_TAKE = 24;
 /** ...from one tile under it or within this many tiles of its footprint (Chebyshev). */
 export const ROOT_MINE_REACH = 3;
 /** Resonance (SHB-9): how far a Choir widens the link, tiles. */
