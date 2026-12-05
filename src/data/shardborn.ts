@@ -73,7 +73,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_geode: {
     faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
-    weapon: { damage: 36, range: 4, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
+    weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
