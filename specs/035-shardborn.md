@@ -212,5 +212,6 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
 | 3 | prism 70% against armour, 60% against buildings | won 9, lost 2, 1 undecided | won 9, lost 1, 2 undecided |
 | 4 | Resonance 20% shared, +3% per ally up to 12% | won 6, lost 4, 2 undecided | won 6, lost 5, 1 undecided |
 | 5 | owner's review: Shardling shard volleys (pierce), Choir area heal and +5% boost, Lens laser weak against infantry, aircraft keep apart | won 5, lost 6, 1 undecided | won 7, lost 4, 1 undecided |
+| 6 | Monolith fires rail (weak against infantry) | won 4, lost 6, 2 undecided | won 7, lost 4, 1 undecided |
 
-After run 4 the Shardborn won 57% of decided games (12 of 21), and after run 5 55% (12 of 22), inside the milestone 3 marks (at most 75% of a pairing, 60% over all), on a small series. Milestone 3 measures it on a larger one. In every game the Shardborn AI earned income by minute 3 and trained tier 2 and tier 3 units.
+After run 4 the Shardborn won 57% of decided games (12 of 21), after run 5 55% (12 of 22), and after run 6 52% (11 of 21), inside the milestone 3 marks (at most 75% of a pairing, 60% over all), on a small series. Milestone 3 measures it on a larger one. In every game the Shardborn AI earned income by minute 3 and trained tier 2 and tier 3 units.
