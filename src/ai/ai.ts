@@ -2,7 +2,7 @@ import { BUILDING_DEFS, buildingDef, canCrush, choosePad, UNIT_DEFS, unitDef, ty
 import { BUILD_RANGE, canPlace, EXPLORED, FOCUS_RANGE, FP, QUEUE_MAX, Rng, VISIBLE, type BuildingSnap, type Command, type MapDef, type Snapshot, type UnitSnap } from '../sim';
 import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
 import { kitOf, type Kit } from './kit';
-import { CONCAVE_R, ballStragglers, concaveSlots, middleOf, slotMoves, type FormUnit } from './formation';
+import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
 import { isTank, MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted } from './menders';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
@@ -77,8 +77,12 @@ export const LAB_FROM = 5;
  */
 export const ROOT_INFILL = 6;
 export const ROOT_COVER = 12;
+/** ... and each tile holding shards under its footprint is worth ROOT_OVER more. */
+export const ROOT_OVER = 2;
 /** ... on a field whose centre is within this many tiles of its headquarters' (a refinery's usual reach); farther fields are AI-44's crawl. */
 export const ROOT_NEAR = 24;
+/** ... while it has fewer than this many refineries. */
+export const ROOT_MAX = 8;
 /**
  * The hero of a resonant army (SHB-25): once its lab stands and it has no hero, an AI whose units link (SHB-9) saves the
  * hero's price from HERO_SAVE_FROM on, as it saves for its lab, and takes it when it can pay it.
@@ -89,6 +93,8 @@ export const HERO_SAVE_FROM = 20 * 60 * 7;
  * and a lens firing from where it stands is not moved on until its target is gone, unless it retreats.
  */
 export const LENS_BACK = 3;
+/** Until this tick a resonant AI's first waves wait for heavy armour (SHB-27). */
+export const OPENING_HOLD_UNTIL = 20 * 60 * 6;
 /** Unit queues stay shallow (AI-22): this many deep in a building, QUEUE_DEEP above QUEUE_DEEP_BANK credits banked. */
 export const QUEUE_SHALLOW = 3;
 export const QUEUE_DEEP = 5;
@@ -1901,9 +1907,6 @@ export class AI {
     // Another barracks or factory whenever every one is busy and the bank is full, whichever it has fewer of (AI-22).
     const grow = this.growth(c);
     if (grow) return powered(grow);
-    // Rooted expansion (SHB-23): another mining refinery over a field near the base while one has enough shards out of
-    // their reach.
-    if (this.rooted && this.rules.expand && this.rootSite(c)) return powered(k.refinery);
     // A refinery at the field it crawls to once that is in reach (AI-44); with the rule off, a third refinery (AI-18).
     if (this.rules.expand ? this.expansion(c).reachable : refineries < 3 && haulers >= 4 && c.credits > 1100) return powered(k.refinery);
     // Turrets wait for six production buildings or an attack on the base (AI-22); after an attack they come ahead of the lab.
@@ -1912,6 +1915,9 @@ export class AI {
     // The lab comes once it has five production buildings and the growth rule has nothing to build (AI-22); it saves for
     // it (see production).
     if (teching && n(k.lab) === 0 && production >= LAB_FROM) return powered(k.lab);
+    // Rooted expansion (SHB-23): another mining refinery over a field near the base while one has enough shards out of
+    // their reach, up to ROOT_MAX of them; after the lab, ahead of turrets and the superweapon.
+    if (this.rooted && this.rules.expand && refineries < ROOT_MAX && this.rootSite(c)) return powered(k.refinery);
     if (turrets && n(k.turret) < turretsWanted) return k.turret;
     // Doomsday's superweapon is optional: only when it can spare the money and its army is strong (AI-15).
     if (teching && n(k.superweapon) === 0 && n(k.lab) > 0 && (!tech || this.canAffordDoom(c))) {
@@ -1951,7 +1957,8 @@ export class AI {
     if (plants.length === 0 || plants.some((b) => b.queue.length === 0)) return null;
     // Doomsday by default grows by factories first, up to the most, and only then by barracks: its army stays tanks,
     // artillery and its hero while it still turns a big income into army (AI-15).
-    if (this.plan === 'doomsday' && nf < GROWTH_MAX) return k.factory;
+    // A resonant army is its factories' heavy armour (SHB-29): a resonant Balanced AI grows by factories first too.
+    if ((this.plan === 'doomsday' || (this.resonant && this.plan === 'balanced')) && nf < GROWTH_MAX) return k.factory;
     if (nf <= nb && nf < GROWTH_MAX) return k.factory;
     if (nb < GROWTH_MAX) return k.barracks;
     if (nf < GROWTH_MAX) return k.factory;
@@ -2075,6 +2082,8 @@ export class AI {
             const y = Math.floor(t / W);
             if (x >= tx - r && x < tx + d.w + r && y >= ty - r && y < ty + d.h + r) score -= ROOT_COVER;
           }
+          // Over the field rather than beside it, where its reach covers as much (SHB-23).
+          for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score -= ROOT_OVER;
         } else for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score += 80;
         const cx = tx + d.w / 2;
         const cy = ty + d.h / 2;
@@ -2178,7 +2187,9 @@ export class AI {
     const armoured = this.rules.skimmers && heavyShare > this.rules.skimAt;
     // Walkers once the lab stands (WLK-7): about `share` of the army's value (alive and queued, by cost), a higher share
     // against an armour-heavy enemy (as SKM-6 measures it). Off with rules.walkers.
-    const share = walkerShare(this.plan, heavyShare > MOSTLY_HEAVY);
+    // A resonant Balanced army keeps Doomsday's walker share (SHB-29): its walkers fight best for their cost, and its
+    // cheap infantry worst.
+    const share = walkerShare(this.resonant && this.plan === 'balanced' ? 'doomsday' : this.plan, heavyShare > MOSTLY_HEAVY);
     if (c.buildings.some((x) => x.kind === this.kit.lab)) {
       this.stats.walkerPasses.lab++;
       if (heavyShare > MOSTLY_HEAVY) this.stats.walkerPasses.armoured++;
@@ -2882,6 +2893,9 @@ export class AI {
     }
 
     if (threatened || c.tick < this.waveCooldown) return;
+    // In its opening a resonant army sets out only with heavy armour at its front (SHB-27): its light units alone,
+    // which fight worst at equal cost, hold at home.
+    if (this.resonant && ordinary && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
     // Doomsday builds up its army at home to defend until its superweapon stands, unless that army grows very big (AI-15).
     if (this.plan === 'doomsday' && ordinary && !c.buildings.some((b) => buildingDef(b.kind).superweapon) && this.armyPower(free) < DOOM_HOLD_MAX) return;
     const p = inSquad.size > 0 ? this.armyPower(free) + riding : own;
