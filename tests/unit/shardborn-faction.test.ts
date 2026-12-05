@@ -11,12 +11,14 @@ import { createGame, snapshot } from '../../src/sim';
 
 /**
  * The final state hash of a fixed-seed Aegis-against-Vrax AI match, recorded on the commit before milestone 1 of the
- * Shardborn (9526300). Adding a third faction must not change how the other two play (SHB-6).
+ * Shardborn (9526300; 2601968103). Adding a third faction must not change how the other two play (SHB-6); only an
+ * owner-requested change to Aegis or Vrax may, and the hash is re-recorded with it: the Bulwark Tank's range 6 to 5
+ * (owner, 2026-12-06).
  */
-const AEGIS_VRAX_HASH = 2601968103;
+const AEGIS_VRAX_HASH = 1684311258;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
-  it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined', () => {
+  it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
     const r = playMatch({ seed: 3, factions: ['human', 'alien'], difficulties: [DIFFICULTIES.hard, DIFFICULTIES.hard], maxTicks: 9000 });
     expect(r.ticks).toBe(9000);
     expect(r.hash).toBe(AEGIS_VRAX_HASH);

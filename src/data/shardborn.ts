@@ -60,20 +60,20 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     faction: f, name: 'Shardling', speed: 27, hp: 90, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
     // Fires a volley of three small crystal shards, not a beam (owner, 2026-12-05): the same damage a second against
     // infantry as the old prism beam (5 every 10 ticks), through the volley rules (SHB-12).
-    weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: true, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
+    weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: false, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
   },
   shb_lancer: {
     faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
     // Fires a volley of three crystal shards, not a beam (owner, 2026-12-05).
-    weapon: { damage: 12, range: 6, cooldown: 24, type: 'lance', antiAir: false, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
+    weapon: { damage: 12, range: 6, cooldown: 24, type: 'rocket', antiAir: true, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
   },
   shb_flicker: {
     faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'scout', ...r,
-    weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: false, antiGround: true },
+    weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: true, antiGround: true },
   },
   shb_geode: {
     faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
-    weapon: { damage: 52, range: 4, cooldown: 22, type: 'prism', antiAir: false, antiGround: true },
+    weapon: { damage: 36, range: 4, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
@@ -81,7 +81,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
     // (Focus): a channelled laser (SHB-13, SHB-14). Its `laser` damage burns armour and buildings, little use against
     // infantry (owner, 2026-12-05).
-    weapon: { damage: 13, range: 11, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
+    weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
   // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
   // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).

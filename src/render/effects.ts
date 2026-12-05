@@ -19,7 +19,7 @@ const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb34
 export const CRYSTAL_TEAL = 0x5ff2e0;
 export const CRYSTAL_FRAGMENTS = [0xdff6ff, 0x5ff2e0, 0xb98cff];
 const isCrystal = (kind: string | undefined): boolean => (kind ?? '').startsWith('shb_');
-const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, rail: 0xff7ad9, lance: 0xff9ae6, beam: 0x5ff2e0, laser: 0x5ff2e0, pierce: 0xa9c8c4, lensFeed: 0x5ff2e0 };
+const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, rail: 0xff7ad9, lance: 0xff9ae6, rocket: 0xff9ae6, beam: 0x5ff2e0, laser: 0x5ff2e0, pierce: 0xa9c8c4, lensFeed: 0x5ff2e0 };
 /**
  * A rail shot in the classic view (WLK-10): the muzzle gathers a glow for RAIL_CHARGE_2D ms, then a dead-straight streak
  * fades over RAIL_FADE_2D ms with a spark burst at the target; blue-white for the Sentinel, green ichor with a bone spike
@@ -56,7 +56,7 @@ export class Effects {
       case 'shot':
       {
         const kind = kindOf?.(e.src);
-        // The Monolith's beams deal rail damage but keep their pink beam look (SHB-19): the look goes by kind.
+        // The Monolith's and Geode's beams deal rail damage but keep their pink beam look (SHB-19): the look goes by kind.
         if (e.weapon === 'rail' && !isCrystal(kind)) return this.rail(e, now, (kind ?? '').startsWith('ali_'));
         return this.shot(e, now, isCrystal(kind));
       }

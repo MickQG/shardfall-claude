@@ -53,29 +53,30 @@ const shots = (ev: SimEvent[]): Extract<SimEvent, { t: 'shot' }>[] => ev.filter(
 const tile = (g: Game, x: number, y: number): number => g.state.shards[y * W + x] as number;
 
 describe('Refraction (SHB-8)', () => {
-  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Flicker, Geode and Refractor fire it; the Monolith fires rail, weak against infantry', () => {
+  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Flicker and Refractor fire it; the Geode and Monolith fire rail, weak against infantry', () => {
     expect(DAMAGE_PCT.prism).toEqual({ light: 100, heavy: 70, air: 100, structure: 60 });
-    const prism = ['shb_flicker', 'shb_geode'];
-    expect(unitDef('shb_monolith').weapon?.type).toBe('rail');
+    const prism = ['shb_flicker'];
+    for (const k of ['shb_geode', 'shb_monolith']) expect(unitDef(k).weapon?.type, k).toBe('rail');
     for (const k of prism) expect(unitDef(k).weapon?.type, k).toBe('prism');
     expect(buildingDef('shb_refractor').weapon?.type).toBe('prism');
-    // No other kind fires prism: the Shardling fires shards now (SHB-12), the Monolith rail.
+    // No other kind fires prism: the Shardling fires shards now (SHB-12), the Geode and Monolith rail (owner, 2026-12-05 and 2026-12-06).
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!prism.includes(k)) expect(d.weapon?.type, k).not.toBe('prism');
   });
 
   it('SHB-8: a prism hit on a unit bounces once to the nearest other enemy unit within 2.5 tiles, for half damage, shown as a prism shot from the first to the second', () => {
     const g = game([
-      { owner: 0, kind: 'shb_geode', tx: 5, ty: 10 },
+      { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 8, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 10, ty: 10 }, // 2 tiles from the first: the bounce
       { owner: 1, kind: 'hum_hauler', tx: 8, ty: 13 }, // 3 tiles away: out of reach
     ]);
     const [first, second, far] = all(g, 'hum_hauler', 1) as [Unit, Unit, Unit];
-    attack(g, [one(g, 'shb_geode')], first);
+    attack(g, [one(g, 'shb_flicker')], first);
     let ev: SimEvent[] = [];
     for (let i = 0; i < 40 && first.hp === unitDef('hum_hauler').hp; i++) ev = run(g, 1);
-    const w = unitDef('shb_geode').weapon!;
+    const w = unitDef('shb_flicker').weapon!;
     const full = damageAgainst(w, 'heavy');
+    expect(full).toBeGreaterThan(0);
     expect(unitDef('hum_hauler').hp - first.hp).toBe(full);
     expect(unitDef('hum_hauler').hp - second.hp).toBe(Math.floor((full * PRISM_BOUNCE_PCT) / 100));
     expect(far.hp).toBe(unitDef('hum_hauler').hp);
@@ -85,37 +86,56 @@ describe('Refraction (SHB-8)', () => {
   });
 
   it('SHB-8: the bounce ties to the lower id, skips what the weapon cannot hit, and never touches buildings', () => {
-    const g = game(
-      [
-        { owner: 0, kind: 'shb_geode', tx: 5, ty: 10 },
-        { owner: 1, kind: 'hum_hauler', tx: 8, ty: 10 },
-        { owner: 1, kind: 'shb_choir', tx: 9, ty: 10 }, // nearest, but in the air: the Geode cannot hit it
-        { owner: 1, kind: 'hum_hauler', tx: 8, ty: 12 }, // 2 tiles, lower id of the pair
-        { owner: 1, kind: 'hum_hauler', tx: 8, ty: 8 }, // 2 tiles, higher id
-      ],
-      { buildings: [{ owner: 1, kind: 'hum_barracks', tx: 9, ty: 11 }] },
-    );
-    const [first, low, high] = all(g, 'hum_hauler', 1) as [Unit, Unit, Unit];
-    const choir = one(g, 'shb_choir', 1);
-    const bar = g.state.buildings[0]!;
-    attack(g, [one(g, 'shb_geode')], first);
-    let ev: SimEvent[] = [];
-    for (let i = 0; i < 40 && first.hp === unitDef('hum_hauler').hp; i++) ev = run(g, 1);
-    expect(low.hp).toBeLessThan(unitDef('hum_hauler').hp);
-    expect(high.hp).toBe(unitDef('hum_hauler').hp);
-    expect(choir.hp).toBe(unitDef('shb_choir').hp);
-    expect(bar.hp).toBe(buildingDef('hum_barracks').hp);
-    expect(shots(ev).filter((e) => e.bounce)).toHaveLength(1);
+    const setup = (): { g: Game; first: Unit; low: Unit; high: Unit; choir: Unit } => {
+      const g = game(
+        [
+          { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
+          { owner: 1, kind: 'hum_hauler', tx: 8, ty: 10 },
+          { owner: 1, kind: 'shb_choir', tx: 9, ty: 10 }, // nearest, but in the air
+          { owner: 1, kind: 'hum_hauler', tx: 8, ty: 12 }, // 2 tiles, lower id of the pair
+          { owner: 1, kind: 'hum_hauler', tx: 8, ty: 8 }, // 2 tiles, higher id
+        ],
+        { buildings: [{ owner: 1, kind: 'hum_barracks', tx: 9, ty: 11 }] },
+      );
+      const [first, low, high] = all(g, 'hum_hauler', 1) as [Unit, Unit, Unit];
+      return { g, first, low, high, choir: one(g, 'shb_choir', 1) };
+    };
+    const fire = ({ g, first }: { g: Game; first: Unit }): SimEvent[] => {
+      attack(g, [one(g, 'shb_flicker')], first);
+      let ev: SimEvent[] = [];
+      for (let i = 0; i < 40 && first.hp === unitDef('hum_hauler').hp; i++) ev = run(g, 1);
+      return ev;
+    };
+    // The Flicker hits air (owner, 2026-12-06), so the nearest enemy, the Choir in the air, takes the bounce.
+    const a = setup();
+    expect(shots(fire(a)).filter((e) => e.bounce)).toHaveLength(1);
+    expect(a.choir.hp).toBeLessThan(unitDef('shb_choir').hp);
+    expect(a.low.hp).toBe(unitDef('hum_hauler').hp);
+    // A prism weapon that cannot hit air skips the Choir: the bounce goes to the lower id of the two at 2 tiles. Neither
+    // Shardborn prism weapon is ground-only any more, so the Flicker's is made so for this check.
+    const w = UNIT_DEFS.shb_flicker!.weapon!;
+    w.antiAir = false;
+    try {
+      const b = setup();
+      const ev = fire(b);
+      expect(b.low.hp).toBeLessThan(unitDef('hum_hauler').hp);
+      expect(b.high.hp).toBe(unitDef('hum_hauler').hp);
+      expect(b.choir.hp).toBe(unitDef('shb_choir').hp);
+      expect(b.g.state.buildings[0]!.hp).toBe(buildingDef('hum_barracks').hp);
+      expect(shots(ev).filter((e) => e.bounce)).toHaveLength(1);
+    } finally {
+      w.antiAir = true;
+    }
 
     // A prism hit on a building does not bounce, though an enemy unit stands beside it.
     const h = game(
       [
-        { owner: 0, kind: 'shb_geode', tx: 5, ty: 10 },
+        { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
         { owner: 1, kind: 'hum_hauler', tx: 10, ty: 11 },
       ],
       { buildings: [{ owner: 1, kind: 'hum_barracks', tx: 8, ty: 10 }] },
     );
-    attack(h, [one(h, 'shb_geode')], h.state.buildings[0]!);
+    attack(h, [one(h, 'shb_flicker')], h.state.buildings[0]!);
     const hev = run(h, 60);
     expect(shots(hev).some((e) => e.owner === 0)).toBe(true);
     expect(shots(hev).some((e) => e.bounce)).toBe(false);
@@ -238,8 +258,8 @@ describe('Resonance (SHB-9)', () => {
       return unitDef('hum_hauler').hp - target.hp;
     };
     const base = unitDef('shb_geode').weapon!.damage;
-    // The raised damage, then the prism-against-heavy-armour scale of the hauler it hits (SHB-8).
-    const onHeavy = (d: number): number => Math.floor((d * DAMAGE_PCT.prism.heavy) / 100);
+    // The raised damage, then the Geode's rail-against-heavy-armour scale of the hauler it hits.
+    const onHeavy = (d: number): number => Math.floor((d * DAMAGE_PCT[unitDef('shb_geode').weapon!.type].heavy) / 100);
     expect(dealt(0)).toBe(onHeavy(base));
     expect(dealt(2)).toBe(onHeavy(Math.floor((base * (100 + 2 * RESONANCE_BONUS)) / 100)));
     expect(dealt(5)).toBe(onHeavy(Math.floor((base * (100 + RESONANCE_BONUS_MAX)) / 100)));
@@ -425,9 +445,9 @@ describe('Volleys (SHB-12)', () => {
     expect(hits[2]! - hits[1]!).toBe(w.salvo!.gap);
   });
 
-  it('SHB-12: the Shardling fires a volley of three small pierce shards (5 each, every 30 ticks), the same damage a second against infantry as its old prism beam (5 every 10), and they do not bounce', () => {
+  it('SHB-12: the Shardling fires a volley of three small pierce shards (5 each, every 30 ticks) at ground targets only, the same damage a second against infantry as its old prism beam (5 every 10), and they do not bounce', () => {
     const w = unitDef('shb_shardling').weapon!;
-    expect(w).toMatchObject({ damage: 5, cooldown: 30, type: 'pierce', flight: 3, antiAir: true, antiGround: true, salvo: { count: 3, gap: 3 } });
+    expect(w).toMatchObject({ damage: 5, cooldown: 30, type: 'pierce', flight: 3, antiAir: false, antiGround: true, salvo: { count: 3, gap: 3 } });
     expect((w.damage * w.salvo!.count * 100) / w.cooldown).toBe((5 * 100) / 10);
     const g = game([
       { owner: 0, kind: 'shb_shardling', tx: 5, ty: 10 },
