@@ -28,8 +28,8 @@ Terms used below (see GLOSSARY.md): Shardborn, Resonance, Rooted, Refraction, Fo
 These four rules are what make the Shardborn play differently. Their numbers are a first draft, measured and tuned in milestones 1 and 3.
 
 - **Resonance**: a Shardborn unit within 3 tiles of other Shardborn units is *linked* to them (a Choir widens the link to 5 tiles around itself).
-  - When a linked unit is hit, 30% of the damage is spread evenly over up to four of its nearest linked allies instead of landing on it. A formation shares its wounds; a lone unit takes them all.
-  - Each linked ally adds 5% to a unit's damage, up to 20%.
+  - When a linked unit is hit, 20% of the damage is spread evenly over up to four of its nearest linked allies instead of landing on it. A formation shares its wounds; a lone unit takes them all.
+  - Each linked ally adds 3% to a unit's damage, up to 12%.
   - Counterplay: splash damage (artillery, heroes) and crushers hit a tight formation hard, and a unit picked off alone gets no help.
 - **Rooted economy**: the Root Spire is the Shardborn refinery, and it mines by itself.
   - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at about the income of one hauler on a near field (SHB-10).
@@ -144,10 +144,10 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - A hit on a building does not bounce, and a bounce never goes to a building.
   - A bounce is shown by a `shot` event, weapon `prism`, from the first unit to the second.
 - **SHB-9**: Resonance. Two living Shardborn units of the same owner are *linked* when their centres are within 3 tiles of each other, or when both are within 5 tiles of the same Choir of that owner, the Choir included. Aircraft link too.
-  - When a linked unit takes damage from an enemy, 30% of it, rounded down, goes instead to up to four of its linked allies, nearest first, split evenly. Ties go to the lower id, and the remainder of the split goes to the nearest.
+  - When a linked unit takes damage from an enemy, 20% of it, rounded down, goes instead to up to four of its linked allies, nearest first, split evenly. Ties go to the lower id, and the remainder of the split goes to the nearest.
   - Shared damage is not shared again.
   - Weapons, splash and superweapon strikes count as damage from an enemy. Crushing does not.
-  - A unit deals 5% more damage for each linked ally, up to 20%. This adds to a hero's aura (HERO-9).
+  - A unit deals 3% more damage for each linked ally, up to 12%. This adds to a hero's aura (HERO-9). (First draft: 30% shared and 5% per ally up to 20%; with it the Shardborn still won 18 of 24 AI matches after the economy and prism were tuned, 2026-12-05.)
 - **SHB-10**: Rooted mining. Every 10 ticks, each Root Spire takes shards from one tile in its reach: the tiles under its footprint or within 3 tiles of it (Chebyshev).
   - It takes from the first tile, in a fixed scan order that player 1 runs from the far end (MAP-4), that still has shards.
   - It pays its owner at the owner's income bonus, as a delivery does (AI-28), and the shards count as gathered.

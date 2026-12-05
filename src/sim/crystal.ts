@@ -18,12 +18,12 @@ export const PRISM_BOUNCE_PCT = 50;
 /** Resonance (SHB-9): units whose centres are within this many tiles are linked. */
 export const RESONANCE_LINK = 3;
 /** Resonance (SHB-9): percent of the damage a linked unit takes from an enemy that goes to its allies instead... */
-export const RESONANCE_SHARE_PCT = 30;
+export const RESONANCE_SHARE_PCT = 20;
 /** ...spread over at most this many of them, nearest first. */
 export const RESONANCE_SHARE_MAX = 4;
 /** Resonance (SHB-9): percent more damage per linked ally, up to RESONANCE_BONUS_MAX. */
-export const RESONANCE_BONUS = 5;
-export const RESONANCE_BONUS_MAX = 20;
+export const RESONANCE_BONUS = 3;
+export const RESONANCE_BONUS_MAX = 12;
 
 /** The Lens Array's laser (SHB-13): ticks it must stand still before it fires (planting), and stays put after a move order (unplanting). */
 export const PLANT_TICKS = 10;

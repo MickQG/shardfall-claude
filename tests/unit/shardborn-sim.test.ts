@@ -10,6 +10,7 @@ import {
   PLANT_TICKS,
   PRISM_BOUNCE_PCT,
   RESONANCE_BONUS,
+  RESONANCE_BONUS_MAX,
   RESONANCE_SHARE_PCT,
   snapshot,
   submit,
@@ -131,7 +132,7 @@ describe('Resonance (SHB-9)', () => {
       ...extra,
     ]);
 
-  it('SHB-9: units within 3 tiles are linked; 30% of enemy damage to one goes to up to four linked allies, nearest first, evenly, the remainder to the nearest; it is not shared again', () => {
+  it('SHB-9: units within 3 tiles are linked; 20% of enemy damage to one goes to up to four linked allies, nearest first, evenly, the remainder to the nearest; it is not shared again', () => {
     const g = formation();
     const [a, b, d, c, e] = all(g, 'shb_tumbler') as [Unit, Unit, Unit, Unit, Unit];
     expect(linkedAllies(g.state, a).map((u) => u.id)).toEqual([b.id, d.id, c.id]);
@@ -214,7 +215,7 @@ describe('Resonance (SHB-9)', () => {
     expect(one(c, 'shb_tumbler').hp).toBe(hp);
   });
 
-  it('SHB-9: a unit deals 5% more damage per linked ally, up to 20%, added to a hero aura', () => {
+  it('SHB-9: a unit deals 3% more damage per linked ally, up to 12%, added to a hero aura', () => {
     const dealt = (allies: number, hero = false): number => {
       const units: UnitSpawn[] = [
         { owner: 0, kind: 'shb_geode', tx: 10, ty: 10 },
@@ -237,7 +238,7 @@ describe('Resonance (SHB-9)', () => {
     const onHeavy = (d: number): number => Math.floor((d * DAMAGE_PCT.prism.heavy) / 100);
     expect(dealt(0)).toBe(onHeavy(base));
     expect(dealt(2)).toBe(onHeavy(Math.floor((base * (100 + 2 * RESONANCE_BONUS)) / 100)));
-    expect(dealt(5)).toBe(onHeavy(Math.floor((base * 120) / 100)));
+    expect(dealt(5)).toBe(onHeavy(Math.floor((base * (100 + RESONANCE_BONUS_MAX)) / 100)));
     expect(dealt(2, true)).toBe(onHeavy(Math.floor((base * (100 + 10 + 2 * RESONANCE_BONUS)) / 100)));
   });
 });
@@ -523,7 +524,7 @@ describe('Focus (SHB-14)', () => {
     for (const f of feeds) expect([f.tx, f.ty]).toEqual([lenses[0]!.x, lenses[0]!.y]);
     // Each lens's own damage with its Resonance: the outer two have one linked ally, the middle one two.
     const base = unitDef('shb_lens').weapon!.damage;
-    const own = [Math.floor((base * 105) / 100), Math.floor((base * 110) / 100), Math.floor((base * 105) / 100)];
+    const own = [1, 2, 1].map((n) => Math.floor((base * (100 + n * RESONANCE_BONUS)) / 100));
     const joined = Math.floor((own.reduce((a, b) => a + b, 0) * (100 + 2 * FOCUS_PCT)) / 100);
     expect(unitDef('hum_hauler').hp - target.hp).toBe(joined);
     // Their cooldowns restart with the lead's: the next beam is again one joined beam.
