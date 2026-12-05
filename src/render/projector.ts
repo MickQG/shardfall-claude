@@ -11,6 +11,12 @@ export interface Projector {
   toScreen(tx: number, ty: number, liftPx?: number): Pt;
   /** Fractional ground tile under screen pixel (sx, sy). */
   toGround(sx: number, sy: number): Pt;
+  /**
+   * Whether the point is on or near the screen (CTL-23). False behind a perspective camera, where `toScreen` mirrors the
+   * point back onto the screen, and far off screen near the camera plane, where projected sizes blow up. Absent means
+   * every point counts (the flat iso view, whose projection has neither problem).
+   */
+  inView?(tx: number, ty: number, liftPx?: number): boolean;
 }
 
 /** The classic isometric projection for the current camera. */

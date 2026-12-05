@@ -31,8 +31,13 @@ export function pickReach(kind: string): number {
 /** How tall a unit's body is drawn, isometric pixels at zoom 1 (aircraft fly above the ground). */
 export const bodyLift = (kind: string): number => (unitDef(kind).air ? 52 : 18);
 
+/**
+ * The units a click or box can land on, projected to the screen. A unit the projector says is out of view is left out
+ * (CTL-23): in the 3D view one behind the camera would be mirrored onto the screen, and one just in front of it but far
+ * below the screen would get a pick reach bigger than the screen, so either would steal clicks meant for other things.
+ */
 export function toScreenUnits(units: readonly RenderUnit[], proj: Projector): ScreenUnit[] {
-  return units.map((u) => {
+  return units.filter((u) => !proj.inView || proj.inView(u.tx, u.ty)).map((u) => {
     // Aim at the unit body (slightly above its ground point).
     const s = proj.toScreen(u.tx, u.ty, 6);
     const g = proj.toScreen(u.tx, u.ty);

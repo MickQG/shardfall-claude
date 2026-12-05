@@ -11,7 +11,8 @@ import type { RenderUnit } from '../render/interp';
 import type { Projector } from '../render/projector';
 import { crystalLevel, propAt, rockVariant } from '../render/voxel/props';
 import { BUILDING_RIGS, crystalShape, DOCK_RIGS, dockFrame, dockModelYaw, dockYaw, grassShape, propShape, reedShape } from './buildings3d';
-import { cameraPose, FOV, PX_PER_UNIT } from './camera3d';
+import { cameraPose, FAR, FOV, NEAR } from './camera3d';
+import { poseProjector } from './projector3d';
 import { chargeDelay, CombatFx, focusJunction, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
 import { Instancer, SHADOW_LAYER } from './instancer';
@@ -295,7 +296,7 @@ const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0
 export class View3D {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 400);
+  private camera = new THREE.PerspectiveCamera(FOV, 1, NEAR, FAR);
   private lights = matchLights();
   private sun = this.lights.sun;
   private hemi = this.lights.hemi;
@@ -349,9 +350,6 @@ export class View3D {
   private lowRes = false;
   private prepMs = 0;
   private proj: { key: string; p: Projector } | null = null;
-  private ray = new THREE.Raycaster();
-  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private hit = new THREE.Vector3();
   private frustum = new THREE.Frustum();
   private projView = new THREE.Matrix4();
   private sphere = new THREE.Sphere();
@@ -1261,25 +1259,8 @@ export class View3D {
     const vp = this.viewport;
     const key = `${cam.x}|${cam.y}|${cam.zoom}|${cam.rise ?? ''}|${vp.width}|${vp.height}`;
     if (this.proj?.key === key) return this.proj.p;
-    // A separate camera at the asked-for pose, so projecting never moves the one being rendered.
-    const cameraRef = this.camera.clone();
-    const pose = cameraPose(cam);
-    cameraRef.aspect = vp.width / Math.max(1, vp.height);
-    cameraRef.updateProjectionMatrix();
-    cameraRef.position.set(...pose.position);
-    cameraRef.lookAt(...pose.target);
-    cameraRef.updateMatrixWorld();
-    const { ray, ground: plane, hit } = this;
-    const p: Projector = {
-      toScreen: (tx, ty, liftPx = 0) => {
-        const v = new THREE.Vector3(tx, liftPx / PX_PER_UNIT, ty).project(cameraRef);
-        return { x: ((v.x + 1) / 2) * vp.width, y: ((1 - v.y) / 2) * vp.height };
-      },
-      toGround: (sx, sy) => {
-        ray.setFromCamera(new THREE.Vector2((sx / vp.width) * 2 - 1, 1 - (sy / vp.height) * 2), cameraRef);
-        return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.z } : { x: 0, y: 0 };
-      },
-    };
+    // Its own camera at the asked-for pose, so projecting never moves the one being rendered; it knows which points are in view (CTL-23).
+    const p = poseProjector(cam, vp);
     this.proj = { key, p };
     return p;
   }
