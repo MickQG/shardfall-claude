@@ -1,9 +1,14 @@
+import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS } from './shardborn';
+
 /**
- * Static definitions for both factions. All lengths in tiles unless noted; times in ticks (20 per second);
+ * Static definitions for the three factions (the Shardborn's kinds come from ./shardborn, SHB-6). All lengths in tiles unless noted; times in ticks (20 per second);
  * speeds in fixed-point units per tick (256 = 1 tile). Balance lives here and is tuned through the AI harness.
  */
 
-export type Faction = 'human' | 'alien';
+/** The factions (SHB-6): Aegis Union, Vrax Hive and the Shardborn. The one Faction type of the game. */
+export type Faction = 'human' | 'alien' | 'crystal';
+/** Every faction, in table order. */
+export const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
 export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail';
 
@@ -155,6 +160,9 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
     faction: 'alien', name: 'Rift Maw', w: 3, h: 3, hp: 900, cost: 2800, buildTime: 1400, requires: ['ali_evolver'], power: -80, vision: 6, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 220, damage: 800, radius: 5 },
   },
+
+  // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----
+  ...SHARDBORN_BUILDINGS,
 };
 
 /** Ticks an artillery shell is in the air (CMB-18): it lands where its target stood when it was fired, so a target on the move can get clear. */
@@ -247,6 +255,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 6000, radius: 150, vision: 10, cost: 3000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
     weapon: { damage: 120, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
   },
+
+  // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----
+  ...SHARDBORN_UNITS,
 };
 
 export const unitDef = (kind: string): UnitDef => {
@@ -283,8 +294,21 @@ export const trainableAt = (buildingKind: string): string[] => Object.keys(UNIT_
 /** Structure kinds a faction can build with its headquarters. */
 export const structuresOf = (faction: Faction): string[] => Object.keys(BUILDING_DEFS).filter((k) => (BUILDING_DEFS[k] as BuildingDef).faction === faction && !(BUILDING_DEFS[k] as BuildingDef).hq);
 
-export const hqOf = (faction: Faction): string => (faction === 'human' ? 'hum_hq' : 'ali_hq');
-export const refineryOf = (faction: Faction): string => (faction === 'human' ? 'hum_refinery' : 'ali_extractor');
+const firstBuilding = (faction: Faction, f: (d: BuildingDef) => boolean | undefined): string => {
+  const k = Object.keys(BUILDING_DEFS).find((k) => (BUILDING_DEFS[k] as BuildingDef).faction === faction && f(BUILDING_DEFS[k] as BuildingDef));
+  if (k === undefined) throw new Error(`no such building for ${faction}`);
+  return k;
+};
+/** A faction's headquarters kind (SHB-6), from the table. */
+export const hqOf = (faction: Faction): string => firstBuilding(faction, (d) => d.hq);
+/** A faction's refinery kind (SHB-6), from the table: its first building that takes deliveries. */
+export const refineryOf = (faction: Faction): string => firstBuilding(faction, (d) => d.refinery);
+/** A faction's hauler kind (SHB-6), from the table: its first unit that carries shards. */
+export const haulerOf = (faction: Faction): string => {
+  const k = Object.keys(UNIT_DEFS).find((k) => (UNIT_DEFS[k] as UnitDef).faction === faction && (UNIT_DEFS[k] as UnitDef).capacity !== undefined);
+  if (k === undefined) throw new Error(`no hauler for ${faction}`);
+  return k;
+};
 
 /**
  * The tiles where a refinery standing at (tx, ty) may have its dock pad (ECO-7): every tile just outside its footprint

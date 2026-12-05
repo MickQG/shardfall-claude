@@ -1,9 +1,11 @@
+import type { Faction } from '../data/defs';
+
 /**
  * The two faction skins (UI-16, MENU-12), the font stacks (MENU-9) and the wordmark (MENU-8). The menu, HUD, sidebar,
  * loading screen and score screen read only these tokens: `data-faction="human|alien"` on a root element with the
  * `skin` class chooses the skin. Everything is CSS custom properties and inline SVG; no font or image file exists.
  */
-export type SkinId = 'human' | 'alien';
+export type SkinId = Faction;
 
 /** Headings and labels: a condensed face already on the device (MENU-9). */
 export const FONT_HEAD = "'Bahnschrift', 'DIN Condensed', 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif";
@@ -62,7 +64,9 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--hazard': 'linear-gradient(90deg, var(--accent-2), transparent 85%)',
     '--hazard-h': '2px',
   },
+  crystal: {}, // SHB-17 placeholder, filled below
 };
+SKINS.crystal = { ...SKINS.human }; // SHB-17 placeholder
 
 /** Pairs of text colour and the colour behind it that the skins must keep readable (UI-21). */
 export const CONTRAST_PAIRS: readonly { fg: string; bg: string; large?: boolean }[] = [

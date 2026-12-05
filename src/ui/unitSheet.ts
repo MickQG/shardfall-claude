@@ -1,3 +1,4 @@
+import type { Faction } from '../data/defs';
 import type { UnitPreview } from '../render3d/preview3d';
 import { statFill, statMax, unitCards, type UnitCard, type UnitStats } from './unitInfo';
 
@@ -7,9 +8,7 @@ import { statFill, statMax, unitCards, type UnitCard, type UnitStats } from './u
  * and bars for its numbers. The three.js preview loads only when the sheet first opens.
  */
 
-type Faction = 'human' | 'alien';
-
-export const FACTION_INFO = { human: { name: 'Aegis Union', color: '#6fd3ff', owner: 0 }, alien: { name: 'Vrax Hive', color: '#b6ff5c', owner: 1 } } as const;
+export const FACTION_INFO = { human: { name: 'Aegis Union', color: '#6fd3ff', owner: 0 }, alien: { name: 'Vrax Hive', color: '#b6ff5c', owner: 1 }, crystal: { name: 'Shardborn', color: '#6fd3ff', owner: 0 } /* SHB-17 placeholder */ } as const;
 
 const CSS = `
 #unit-info { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(3,6,10,.82); backdrop-filter: blur(3px); padding: 20px 16px; box-sizing: border-box; color: #dfe8e2; font: 14px/1.45 system-ui, 'Segoe UI', sans-serif; }

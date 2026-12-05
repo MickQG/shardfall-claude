@@ -5,8 +5,8 @@
  * three minutes after a 30 second warm-up, shards per tile large enough that depletion never limits it.
  */
 
-/** Hauler kinds in the table: the Shard Hauler (humans) and the Gorger (aliens). */
-export type HaulerKind = 'hum_hauler' | 'ali_gorger';
+/** Hauler kinds in the table: the Shard Hauler (humans), the Gorger (aliens) and the Tumbler (Shardborn, SHB-6). */
+export type HaulerKind = 'hum_hauler' | 'ali_gorger' | 'shb_tumbler';
 
 export interface IdealTable {
   /** Field sizes measured, in tiles. */
@@ -19,6 +19,18 @@ export interface IdealTable {
 
 const SIZES = [13, 21, 44, 80] as const;
 const DISTANCES = [2, 4, 6, 8, 10, 12] as const;
+
+/** The Tumbler's table (SHB-6). */
+const TUMBLER: IdealTable = {
+  sizes: SIZES,
+  distances: DISTANCES,
+  counts: [
+    [6, 8, 10, 12, 14, 16], // 13 tiles
+    [5, 7, 9, 10, 12, 14], // 21 tiles
+    [5, 7, 9, 11, 12, 14], // 44 tiles
+    [6, 9, 11, 12, 14, 16], // 80 tiles
+  ],
+};
 
 export const IDEAL_HAULERS: Record<HaulerKind, IdealTable> = {
   hum_hauler: {
@@ -41,6 +53,7 @@ export const IDEAL_HAULERS: Record<HaulerKind, IdealTable> = {
       [7, 8, 9, 11, 12, 14], // 80 tiles
     ],
   },
+  shb_tumbler: TUMBLER,
 };
 
 /** The measured points around `v` in `xs` (ascending): its lower and upper neighbours, clamped to the ends. */
@@ -58,6 +71,9 @@ function bracket(xs: readonly number[], v: number): [number, number] {
  * measured points it interpolates linearly and rounds down, so the AI never overfills a field; outside them it takes
  * the nearest measured edge. At least 1.
  */
+/** Whether a kind has an ideal-hauler table (every faction's hauler does, SHB-6). */
+export const isHaulerKind = (kind: string): kind is HaulerKind => kind in IDEAL_HAULERS;
+
 export function idealHaulers(kind: HaulerKind, fieldTiles: number, padDistance: number): number {
   const t = IDEAL_HAULERS[kind];
   const [i0, i1] = bracket(t.sizes, fieldTiles);

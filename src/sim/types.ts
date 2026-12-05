@@ -63,8 +63,13 @@ export type Command =
 
 /** One-tick effects for the renderer and audio. Positions are fixed-point world units. */
 export type SimEvent =
-  /** A shot; `elite` when a top-rank unit fired it (BAL-7). */
-  | { t: 'shot'; x: number; y: number; tx: number; ty: number; weapon: string; owner: number; air: boolean; flight: number; src: number; elite?: boolean; delay?: number }
+  /**
+   * A shot; `elite` when a top-rank unit fired it (BAL-7). Shardborn extras (spec 035): `volley` is the shot's index in
+   * its volley (SHB-12); `hold` the ticks a channelled laser's beam holds (SHB-13); `focus` how many lenses a Focus beam
+   * joins (SHB-14); `bounce` marks a prism bounce from the first unit hit to the second (SHB-8). Weapon `prism` is a
+   * prism beam (SHB-8), `lensFeed` a feeding lens's beam into the lead lens (SHB-14).
+   */
+  | { t: 'shot'; x: number; y: number; tx: number; ty: number; weapon: string; owner: number; air: boolean; flight: number; src: number; elite?: boolean; delay?: number; volley?: number; hold?: number; focus?: number; bounce?: true }
   | { t: 'boom'; x: number; y: number; r: number }
   /** A death; `crushed` when a heavy vehicle ran the squad over (BAL-1). */
   | { t: 'die'; x: number; y: number; big: boolean; owner: number; id: number; kind: string; crushed?: boolean }
@@ -77,7 +82,9 @@ export type SimEvent =
   /** A repair vehicle `id` mended unit `to`, standing at (x, y), this tick (CMB-16, AUD-17). */
   | { t: 'mend'; x: number; y: number; owner: number; id: number; to: number }
   /** Squad `rider` climbed into (`on`) or out of carrier `id` at (x, y) (SQD-3, SQD-6, AUD-17). */
-  | { t: 'board'; x: number; y: number; owner: number; id: number; rider: number; on: boolean };
+  | { t: 'board'; x: number; y: number; owner: number; id: number; rider: number; on: boolean }
+  /** Shatter (SHB-11): `amount` shards formed at (x, y) where a Shardborn unit of `owner` died. */
+  | { t: 'shatter'; x: number; y: number; owner: number; amount: number };
 
 export interface UnitSnap {
   /** Veterancy rank 0..3 (VET-3). */

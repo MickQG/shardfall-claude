@@ -7,7 +7,7 @@ export interface Sound {
   gain: number;
 }
 
-const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail' };
+const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail', prism: 'laser', lensFeed: 'laser' };
 
 /** The sound an event should make for this viewer. Own fire is a little louder than distant enemy fire. */
 export function soundFor(e: SimEvent, viewer: number): Sound {
@@ -29,6 +29,9 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
       return { name: 'weld', gain: e.owner === viewer ? 0.45 : 0.3 };
     case 'board':
       return { name: 'clunk', gain: 0.6 };
+    // Shatter (SHB-11): a faint pop under the death's own sound until milestone 2 brings the crystal palette.
+    case 'shatter':
+      return { name: 'pop', gain: 0.25 };
   }
 }
 
@@ -69,6 +72,7 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
       return { ...base, at, size: 1, faction: e.kind ? factionOfKind(e.kind) : who.factionOf(e.owner) };
     case 'mend':
     case 'board':
+    case 'shatter':
       return { ...base, at, size: 1, faction: who.factionOf(e.owner) };
   }
 }

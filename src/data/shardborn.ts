@@ -1,18 +1,16 @@
 import type { BuildingDef, UnitDef } from './defs';
 
 /**
- * The Shardborn, a third faction (spec 035): the draft roster as data (SHB-1). Milestone 0 only: these kinds are NOT in
- * UNIT_DEFS or BUILDING_DEFS, and nothing in the simulation, the AI or the menus reads them. The 3D mockup
- * (`?mockup=shardborn`, SHB-5) and its tests are the only readers until milestone 1 makes the faction playable.
- *
- * Prism weapons (Refraction) arrive with the `prism` damage type in milestone 1; until then they are drawn as `beam`.
+ * The Shardborn, a third faction (spec 035): the roster as data (SHB-1). Since milestone 1 these kinds are part of
+ * UNIT_DEFS and BUILDING_DEFS, after the Aegis and Vrax kinds (SHB-6); the mockup (`?mockup=shardborn`, SHB-5) still
+ * reads them from here.
  */
 
-/** The faction id the Shardborn will have once `Faction` gains it (milestone 1). */
+/** The Shardborn's faction id (SHB-6). */
 export const SHARDBORN = 'crystal' as const;
 
-export type ShardbornUnitDef = Omit<UnitDef, 'faction'> & { faction: typeof SHARDBORN };
-export type ShardbornBuildingDef = Omit<BuildingDef, 'faction'> & { faction: typeof SHARDBORN };
+export type ShardbornUnitDef = UnitDef & { faction: typeof SHARDBORN };
+export type ShardbornBuildingDef = BuildingDef & { faction: typeof SHARDBORN };
 
 const f = SHARDBORN;
 

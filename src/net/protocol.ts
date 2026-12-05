@@ -1,3 +1,4 @@
+import type { Faction } from '../data/defs';
 import { ONLINE_SPEED, tickMsAt } from '../host/speed';
 import type { Command } from '../sim';
 
@@ -31,7 +32,7 @@ export const MAX_CMDS_PER_TURN = 32;
 export const MAX_IDS = 200;
 export const MAX_MESSAGE_CHARS = 24_000;
 
-export type Faction = 'human' | 'alien';
+export type { Faction };
 export type MapName = 'crossroads' | 'riverbed' | 'highlands' | 'generated';
 const MAPS: readonly MapName[] = ['crossroads', 'riverbed', 'highlands', 'generated'];
 /** Map seeds run from 0 to 999999 (MAP-7). */

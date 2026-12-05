@@ -39,7 +39,7 @@ describe('crushing', () => {
 
   it('BAL-1, WLK-4: tanks, Brutes, both heroes and both walkers crush; harvesters, artillery, scouts and infantry do not', () => {
     const crushers = Object.keys(UNIT_DEFS).filter((k) => unitDef(k).crusher);
-    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'ali_thresher', 'hum_paladin', 'hum_sentinel', 'hum_tank']);
+    expect(crushers.sort()).toEqual(['ali_brute', 'ali_strider', 'ali_thresher', 'hum_paladin', 'hum_sentinel', 'hum_tank', 'shb_geode', 'shb_heartstone', 'shb_monolith']);
     const crushes = (kind: string, victim: string): boolean => {
       const g = game([
         { owner: 0, kind, tx: 5, ty: 10 },

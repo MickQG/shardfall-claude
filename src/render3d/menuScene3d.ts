@@ -58,7 +58,7 @@ const PITCH = SCENE_PITCH;
 const SUN_AT: readonly [number, number, number] = [-10, 8, 7];
 /** Distance haze and the horizon of the dusk sky, per faction: halfway between the dusk tint and the match's horizon haze (R3D-25, `HAZE_COLOR`), so the menu and a match share one sky. */
 const midHex = (a: number, b: number): number => new THREE.Color(a).lerp(new THREE.Color(b), 0.5).getHex();
-export const HAZE: Record<SceneFaction, number> = { human: midHex(0x28304a, HAZE_COLOR), alien: midHex(0x3a3042, HAZE_COLOR) };
+export const HAZE: Record<SceneFaction, number> = { human: midHex(0x28304a, HAZE_COLOR), alien: midHex(0x3a3042, HAZE_COLOR), crystal: midHex(0x28304a, HAZE_COLOR) /* SHB-17 placeholder */ };
 /** The sky above the horizon: the haze colour darkened toward the top. */
 export const SKY_TOP_SHADE = 0.8;
 /** The farthest the camera stands from the HQ (a wide screen backs it off), tiles. Fog starts behind the stage and has swallowed the ground well before its edge. */
@@ -66,7 +66,7 @@ export const CAMERA_MAX_DIST = 30;
 export const FOG_NEAR = 34;
 export const FOG_FAR = 80;
 export const GROUND_RADIUS = 160;
-const GROUND: Record<SceneFaction, readonly [number, number, number]> = { human: [92, 90, 72], alien: [84, 70, 72] };
+const GROUND: Record<SceneFaction, readonly [number, number, number]> = { human: [92, 90, 72], alien: [84, 70, 72], crystal: [92, 90, 72] /* SHB-17 placeholder */ };
 /** Where a working harvester throws and drops: model-forward offsets (tiles ahead, up) of its cutter or maw, its hopper, and its tail. */
 export const WORK_SPOTS = { metal: { cut: [1.2, 0.1], hop: [-0.1, 0.7], tail: [-0.7, 0.35] }, organic: { cut: [0.75, 0.06], hop: [0.55, 0.32], tail: [-0.8, 0.3] } } as const;
 

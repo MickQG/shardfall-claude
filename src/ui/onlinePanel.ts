@@ -30,7 +30,7 @@ export const ONLINE_CSS = `
 @media (max-width: 860px) { #menu .mp-cards { grid-template-columns: 1fr; } }
 `;
 
-const NAMES = { human: 'Aegis Union', alien: 'Vrax Hive' } as const;
+const NAMES = { human: 'Aegis Union', alien: 'Vrax Hive', crystal: 'Shardborn' } as const;
 const MAP_NAMES = { crossroads: 'Crossroads', riverbed: 'Riverbed', highlands: 'Highlands', generated: 'Generated' } as const;
 
 export interface OnlinePanelDeps {

@@ -340,8 +340,8 @@ const sidebar = new Sidebar({
   refused: (reason) => refuse(reason),
 }, myFaction);
 
-const FACTION_NAME = { human: 'Aegis Union', alien: 'Vrax Hive' } as const;
-const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c' } as const;
+const FACTION_NAME = { human: 'Aegis Union', alien: 'Vrax Hive', crystal: 'Shardborn' } as const;
+const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c', crystal: '#6fd3ff' /* SHB-17 placeholder */ } as const;
 
 /** Score table and army graph for the result screen (SCR-3). */
 function scoreView(snap: Snapshot): ScoreView {

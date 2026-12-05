@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFS, UNIT_DEFS } from '../../src/data/defs';
@@ -12,11 +10,9 @@ import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from '../../src/ren
 import { SHB_UNIT_RIGS } from '../../src/render3d/shardbornUnits';
 import { crystalChunk, CRYSTAL_KEY, CRYSTAL_OPACITY, crystalMaterial, modelMaterials } from '../../src/render3d/surface3d';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
-import { trainKinds } from '../../src/ui/production';
 import { COUNTERPARTS, mockupModels } from '../../src/ui/shardbornMockup';
 import { CombatFx, LOOKS } from '../../src/render3d/fx3d';
 import { focusLayout } from '../../src/render3d/preview3d';
-import { unitCards } from '../../src/ui/unitInfo';
 
 const UNITS = Object.keys(SHARDBORN_UNITS);
 const BUILDINGS = Object.keys(SHARDBORN_BUILDINGS);
@@ -31,14 +27,6 @@ function bounds(def: RigDef): THREE.Vector3 {
   tree.root.scale.setScalar(def.scale ?? 1);
   tree.root.updateMatrixWorld(true);
   return new THREE.Box3().setFromObject(tree.root).getSize(new THREE.Vector3());
-}
-
-/** Every source file under `dir`. */
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((f) => {
-    const p = join(dir, f);
-    return statSync(p).isDirectory() ? sources(p) : p.endsWith('.ts') ? [p] : [];
-  });
 }
 
 describe('Shardborn roster (spec 035)', () => {
@@ -76,24 +64,16 @@ describe('Shardborn roster (spec 035)', () => {
     }
   });
 
-  it('SHB-1: until milestone 1 the Shardborn are not in the game: not in UNIT_DEFS or BUILDING_DEFS, menus, sheets, the sim or the AI', () => {
-    for (const k of [...Object.keys(UNIT_DEFS), ...Object.keys(BUILDING_DEFS)]) expect(k).not.toMatch(/^shb_/);
-    for (const f of ['human', 'alien'] as const) {
-      for (const k of trainKinds(f)) expect(k).not.toMatch(/^shb_/);
-      for (const c of unitCards(f)) expect(c.kind).not.toMatch(/^shb_/);
-      for (const k of sceneKinds(f)) expect(k).not.toMatch(/^shb_/);
-    }
-    expect(Object.keys(SCENE_CAST)).toEqual(['human', 'alien']);
-    // Nothing in the simulation or the AI reads the roster or the faction id.
-    for (const file of [...sources('src/sim'), ...sources('src/ai')]) {
-      const text = readFileSync(file, 'utf8');
-      expect(text, file).not.toMatch(/shardborn|shb_|'crystal'/i);
-    }
-    // Only the mockup reads the rigs; the game's tables do not hold them.
-    for (const k of [...UNITS, ...BUILDINGS]) {
-      expect(UNIT_RIGS[k]).toBeUndefined();
-      expect(BUILDING_RIGS[k]).toBeUndefined();
-    }
+  it('SHB-1: since milestone 1 the Shardborn are in the game: their kinds are in UNIT_DEFS and BUILDING_DEFS, after the Aegis and Vrax kinds', () => {
+    for (const k of UNITS) expect(UNIT_DEFS[k], k).toBe(SHARDBORN_UNITS[k]);
+    for (const k of BUILDINGS) expect(BUILDING_DEFS[k], k).toBe(SHARDBORN_BUILDINGS[k]);
+    const units = Object.keys(UNIT_DEFS);
+    const buildings = Object.keys(BUILDING_DEFS);
+    expect(units.slice(-UNITS.length)).toEqual(UNITS);
+    expect(buildings.slice(-BUILDINGS.length)).toEqual(BUILDINGS);
+    for (const k of [...units.slice(0, -UNITS.length), ...buildings.slice(0, -BUILDINGS.length)]) expect(k).toMatch(/^(hum|ali)_/);
+    expect(Object.keys(SCENE_CAST)).toEqual(['human', 'alien', 'crystal']);
+    expect(sceneKinds('crystal').every((k) => k.startsWith('shb_'))).toBe(true);
   });
 });
 
