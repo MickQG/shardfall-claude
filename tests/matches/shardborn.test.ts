@@ -200,7 +200,7 @@ describe('the AI plays the Shardborn', () => {
     expect(m.choir * 2).toBeGreaterThanOrEqual(m.at10);
   }, LONG);
 
-  it('SHB-31: the Shardborn win at least 35% of the decided games over both opponents and a quarter against each, with the faction data of milestone 1', async () => {
+  it('SHB-31: the Shardborn win at least 35% of the decided games over both opponents and a quarter against each', async () => {
     const m = await measured();
     if (sharded()) return;
     let won = 0;
@@ -213,6 +213,16 @@ describe('the AI plays the Shardborn', () => {
       decided += w + l;
     }
     expect(won / Math.max(1, decided)).toBeGreaterThanOrEqual(0.35);
+  }, LONG);
+
+  it('SHB-35: the Shardborn win at least 35% of the decided games against each opponent', async () => {
+    const m = await measured();
+    if (sharded()) return;
+    for (const foe of ['Aegis', 'Vrax']) {
+      const w = m.tally[`vs ${foe} won`] ?? 0;
+      const l = m.tally[`vs ${foe} lost`] ?? 0;
+      expect(w / Math.max(1, w + l), foe).toBeGreaterThanOrEqual(0.35);
+    }
   }, LONG);
 
   it('SHB-30: Hard beats Medium and Medium beats Easy more often than not with a Shardborn side; each personality plays the Shardborn in character', async () => {

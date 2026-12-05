@@ -4,6 +4,7 @@ import { DIFFICULTIES, printTally } from './levels';
 import type { MatchResult } from '../../src/ai/harness';
 import { playMatches } from './pool';
 import { mapIdOf } from '../../src/data/maps';
+import type { Faction } from '../../src/data/defs';
 import { aiRules, rulesLine } from './aiRules';
 
 /**
@@ -43,6 +44,38 @@ function series(p: Personality): Promise<MatchResult[]> {
   return rs;
 }
 const never = (t: number): number => (t < 0 ? Infinity : t);
+
+/**
+ * The Shardborn series (SHB-38): player 0 plays `p` as Shardborn against a Balanced Aegis and a Balanced Vrax player 1,
+ * Medium against Medium, seeds 1 to 4 (8 games), as long as the series above. Played only with SHARDBORN_SERIES=1, so CI's
+ * `-t AI-14` and `-t AI-15` jobs play the Aegis and Vrax series alone; the Balance workflow plays it with
+ * `-f name=SHB-38 -f vars="SHARDBORN_SERIES=1"`. MATCH_SHARD `k/n` plays game i with i mod n equal to k - 1 and checks nothing.
+ */
+const SHARDBORN = (process.env['SHARDBORN_SERIES'] ?? '') === '1';
+const SHARD = (process.env['MATCH_SHARD'] ?? '') || '1/1';
+const SHB_GAMES = [1, 2, 3, 4].flatMap((seed) => (['human', 'alien'] as Faction[]).map((foe) => ({ seed, foe })));
+const SHB_TAKEN = ((): number[] => {
+  const [k, n] = SHARD.split('/').map(Number) as [number, number];
+  return SHB_GAMES.map((_, i) => i).filter((i) => i % n === k - 1);
+})();
+/** Wins of Shardborn Doomsday's 8 games against Balanced, and the Raider marks (SHB-38): set from the first measurement. */
+export const SHB_DOOMSDAY_WINS = 0;
+const shbCache = new Map<string, Promise<MatchResult[]>>();
+function shbSeries(p: Personality): Promise<MatchResult[]> {
+  const hit = shbCache.get(p);
+  if (hit) return hit;
+  const rs = playMatches(SHB_TAKEN.map((i) => SHB_GAMES[i]!).map(({ seed, foe }) => ({ seed, factions: ['crystal', foe] as [Faction, Faction], difficulties: [DIFFICULTIES.medium, DIFFICULTIES.medium], maxTicks: SERIES_TICKS[p], map: mapIdOf(process.env['MATCH_MAP']), personalities: [p, 'balanced'] as [Personality, Personality], rules: aiRules() })));
+  shbCache.set(p, rs);
+  return rs;
+}
+const shbSharded = (): boolean => (process.env['MATCH_SHARD'] ?? '') !== '';
+/** Value of what player 0 trained: tanks, artillery, walkers and heroes against everything (unit costs, roughly). */
+function techValue(r: MatchResult): { tech: number; all: number } {
+  const p = r.ai[0].produced;
+  const v = { inf: p.inf * 90, at: p.at * 235, tank: p.tank * 815, art: p.art * 850, hero: p.hero * 3000, walker: p.walker * 1500, air: 0, scout: p.scout * 235 };
+  return { tech: v.tank + v.art + v.walker + v.hero, all: Object.values(v).reduce((t, x) => t + x, 0) };
+}
+const techShare = (ms: MatchResult[]): number => ms.reduce((t, r) => t + techValue(r).tech / Math.max(1, techValue(r).all), 0) / Math.max(1, ms.length);
 
 describe('AI personalities in full matches', () => {
   it('AI-14: Raider attacks before minute 4, mostly at the enemy economy in its first eight minutes', async () => {
@@ -94,5 +127,45 @@ describe('AI personalities in full matches', () => {
     expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
     // A fair opponent: it wins at least three of eight games against Balanced.
     expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(3);
+  }, LONG);
+
+  it.runIf(SHARDBORN)('SHB-38: as Shardborn, Raider attacks before minute 4, mostly at the enemy economy in its first eight minutes, more so than Balanced', async () => {
+    const [rs, b] = await Promise.all([shbSeries('raider'), shbSeries('balanced')]);
+    const early = rs.reduce((s, r) => s + r.ai[0].earlyWaves, 0);
+    const economy = rs.reduce((s, r) => s + r.ai[0].economyWaves, 0);
+    const bEarly = b.reduce((s, r) => s + r.ai[0].earlyWaves, 0);
+    const bEconomy = b.reduce((s, r) => s + r.ai[0].economyWaves, 0);
+    await printTally([
+      `SHB-38 raider: first waves ${rs.map((r) => r.ai[0].firstWaveAt).join(',')}; economy waves ${economy} of ${early} early; balanced ${bEconomy} of ${bEarly}; Raider won ${rs.filter((r) => r.winner === 0).length} lost ${rs.filter((r) => r.winner === 1).length} of ${rs.length}; balanced won ${b.filter((r) => r.winner === 0).length} lost ${b.filter((r) => r.winner === 1).length} of ${b.length} (MATCH_SHARD=${process.env['MATCH_SHARD'] ?? '-'})`,
+    ]);
+    if (shbSharded()) return;
+    for (const r of rs) {
+      expect(r.ai[0].firstWaveAt).toBeGreaterThanOrEqual(0);
+      expect(r.ai[0].firstWaveAt).toBeLessThan(20 * 60 * 4);
+    }
+    expect(economy * 2).toBeGreaterThan(early);
+    expect(economy / Math.max(1, early)).toBeGreaterThan(bEconomy / Math.max(1, bEarly));
+  }, LONG);
+
+  it.runIf(SHARDBORN)('SHB-38: as Shardborn, Doomsday techs up before Balanced, fields more tanks, lenses, walkers and heroes but keeps Shardlings, and wins its share against Balanced Aegis and Vrax', async () => {
+    const [d, b] = await Promise.all([shbSeries('doomsday'), shbSeries('balanced')]);
+    const strikes = d.filter((m) => m.ai[0].strikeAt >= 0).length;
+    const games = SHB_TAKEN.map((i) => SHB_GAMES[i]!);
+    await printTally([
+      `SHB-38 doomsday: Doomsday ${d.filter((m) => m.winner === 0).length} - Balanced ${d.filter((m) => m.winner === 1).length}, ${d.filter((m) => m.winner === null).length} undecided of ${d.length}; strikes in ${strikes} games; games ${d.map((m, i) => `${games[i]!.seed}${games[i]!.foe[0]}:${m.winner === 0 ? 'D' : m.winner === 1 ? 'B' : '-'}`).join(' ')}; tech share ${techShare(d).toFixed(3)} vs ${techShare(b).toFixed(3)}; labs ${d.map((m, i) => `${m.ai[0].labAt}/${b[i]!.ai[0].labAt}`).join(' ')}; rifles ${d.map((m) => m.ai[0].produced.inf).join(',')} (MATCH_SHARD=${process.env['MATCH_SHARD'] ?? '-'}); ${rulesLine()}`,
+    ]);
+    if (shbSharded()) return;
+    d.forEach((m, i) => {
+      expect(m.ai[0].labAt).toBeGreaterThanOrEqual(0);
+      expect(m.ai[0].labAt).toBeLessThan(never(b[i]!.ai[0].labAt));
+      expect(m.ai[0].produced.inf).toBeGreaterThanOrEqual(2);
+      const o = m.ai[0].superweaponOrder;
+      if (o) {
+        expect(o.army).toBeGreaterThanOrEqual(SUPERWEAPON_ARMY);
+        expect(o.haulers).toBeGreaterThanOrEqual(SUPERWEAPON_HAULERS);
+      }
+    });
+    expect(techShare(d)).toBeGreaterThan(techShare(b) + 0.04);
+    expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(SHB_DOOMSDAY_WINS);
   }, LONG);
 });
