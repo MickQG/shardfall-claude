@@ -102,7 +102,7 @@ export interface RigNode {
 export type Locomotion = 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air' | 'static';
 
 /** How a weapon looks when it fires (chosen by the shooter's kind). */
-export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'shards' | 'crystalBlast';
+export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'crystalBlast';
 
 export interface RigDef {
   shapes: Record<string, () => Shape>;

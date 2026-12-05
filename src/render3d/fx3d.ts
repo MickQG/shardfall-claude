@@ -38,6 +38,11 @@ interface Look {
   spike?: boolean;
   /** Shardborn weapons (spec 035): they strike in a spray of glowing crystal splinters of their own colour, no fire or smoke. */
   crystal?: boolean;
+  /**
+   * A continuous beam (the Lens Array's laser, spec 035): each new shot from the same muzzle while its beam is still
+   * held renews that beam (new end, held longer) instead of starting another, so the beam stays on without pulsing.
+   */
+  hold?: boolean;
   /** A flying crystal (spec 035): the shot is drawn as a faceted, glowing shard this long, tiles, tumbling along its path. */
   shard?: number;
 }
@@ -77,9 +82,12 @@ export const WALKER_BURST_MS = 650;
 export const WELD_SPARKS_PER_S = 120;
 export const WELD_G = 7;
 
-/** How long a Shardborn prism beam and a Lens Array's laser are held on the target, ms (spec 035). */
+/**
+ * How long a Shardborn prism beam is held on the target, and how long a Lens Array's continuous laser lasts after its
+ * latest damage tick, ms (spec 035): longer than the 500 ms between ticks, so the beam stays on from tick to tick.
+ */
 export const PRISM_BEAM_MS = 280;
-export const LENS_BEAM_MS = 520;
+export const LENS_BEAM_MS = 700;
 /** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
 export const PRISM_PINK = 0xff5fd0;
 const PRISM_HOT = 0xffc2f0;
@@ -117,7 +125,10 @@ export const LOOKS: Record<WeaponLook, Look> = {
   // on the target, striking in a spray of pink splinters.
   prism: { color: PRISM_PINK, intensity: 2.4, speed: 0, len: 0, width: 0.03, arc: 0, flash: 0.2, flashColor: PRISM_HOT, smokeTrail: false, hit: 'spark', shake: 0, beam: PRISM_BEAM_MS, crystal: true },
   // The Lens Array's laser: a thick white-teal beam held longer, with a hard flash at the lens and where it burns.
-  lensBeam: { color: 0x9ffff0, intensity: 2.6, speed: 0, len: 0, width: 0.085, arc: 0, flash: 0.45, flashColor: 0xeafffb, smokeTrail: false, hit: 'spark', shake: 0.03, beam: LENS_BEAM_MS, crystal: true },
+  // Held for as long as it fires (a continuous laser): each damage tick renews it.
+  lensBeam: { color: 0x9ffff0, intensity: 2.2, speed: 0, len: 0, width: 0.07, arc: 0, flash: 0.45, flashColor: 0xeafffb, smokeTrail: false, hit: 'spark', shake: 0.03, beam: LENS_BEAM_MS, crystal: true, hold: true },
+  // Focus (spec 035): the lead lens's joined beam, twice as thick as one lens's and as bright as any shot may be (R3D-12).
+  focusBeam: { color: 0xc8fff6, intensity: 2.6, speed: 0, len: 0, width: 0.15, arc: 0, flash: 0.6, flashColor: 0xffffff, smokeTrail: false, hit: 'spark', shake: 0.04, beam: LENS_BEAM_MS, crystal: true, hold: true },
   // The Splinter's shards: real crystal shards flung on a shallow arc, each landing on its own in a spray of splinters.
   // Each shard strikes on its own in a few crystal chips, with no area burst.
   shards: { color: 0xc8fff2, intensity: 2.2, speed: 0, len: 0.16, width: 0.022, arc: 0.07, flash: 0.14, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.22 },
@@ -682,6 +693,13 @@ export class CombatFx {
       return;
     }
     if (L.beam) {
+      // A continuous beam still held from this muzzle is renewed, not restarted: it now ends at `to` and stays on.
+      const held = L.hold && source ? this.heldBeam(source, L) : undefined;
+      if (held) {
+        held.to.copy(to);
+        held.dur = now - held.born + L.beam;
+        return;
+      }
       // The lance burns at once (SKM-4): the hit flashes as the beam lands, and the beam is held for a moment.
       this.impact(L, to, now, 0);
       this.glow.emit({ x: to.x, y: to.y, z: to.z, life: 140, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: L.flashColor, alpha: 1.4 }, now);
@@ -690,6 +708,16 @@ export class CombatFx {
     }
     const straight = L.speed > 0;
     this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: shotDuration(look, from.distanceTo(to), flightMs), straight, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color });
+  }
+
+  /** The continuous beam of look `L` that `source` is holding, if any. */
+  private heldBeam(source: THREE.Object3D, L: Look): Shot | undefined {
+    return this.shots.find((s) => s.beam && s.source === source && s.look === L && this.clock - s.born < s.dur);
+  }
+
+  /** Whether `source` is holding a continuous beam of `look` (spec 035), so its muzzle flash is not repeated each tick. */
+  holding(source: THREE.Object3D | undefined, look: WeaponLook): boolean {
+    return !!source && !!LOOKS[look].hold && this.heldBeam(source, LOOKS[look]) !== undefined;
   }
 
   /** The simulation's splash explosion at `at`: drawn by a projectile landing there, else on its own. */

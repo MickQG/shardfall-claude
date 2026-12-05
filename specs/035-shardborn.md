@@ -23,7 +23,7 @@ Terms used below (see GLOSSARY.md): Shardborn, Resonance, Rooted, Refraction, Fo
 - **Sound** (milestone 2): glassy chimes, resonant hums and bowed-glass tones. Shots ring; deaths shatter.
 - **Playstyle**: slow and territorial. Strong where it has rooted and where its units stand together (Resonance), weak when it is caught spread out in the open. It is the only faction whose buildings mine.
 
-## Mechanics (first draft; numbered as requirements in milestone 1)
+## Mechanics (first draft; the exact rules are SHB-8 to SHB-16 below)
 
 These four rules are what make the Shardborn play differently. Their numbers are a first draft, measured and tuned in milestones 1 and 3.
 
@@ -36,7 +36,14 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - The faction expands by building on fields. Tumblers (tier 2 haulers) bring in shards from fields out of a Root Spire's reach and unload at any Root Spire.
   - Counterplay: a Root Spire is a fixed target in the middle of a field; raiding it stops that field's income at once.
 - **Refraction**: Shardborn guns fire `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
-- **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one. The lead lens fires the joined beam, the others feed it with beams of light, and it deals their combined damage plus 25% for each lens that joins, up to three. A massed lens battery is the Shardborn answer to fortified positions; spread out, each lens fires alone.
+- **Continuous laser**: the Lens Array fires one continuous laser rather than separate shots.
+  - It plants itself and holds the beam on its target for as long as the target stays alive and in range, dealing damage in short ticks.
+  - It cannot move while it fires: a move order ends the beam first, then it walks.
+  - Its damage per second is unchanged: 13 damage every 10 ticks (26 a second, as the earlier 70 every 54 ticks).
+- **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one.
+  - The feeding lenses hold continuous beams of light into the lead lens, and the lead lens fires one thicker, brighter continuous beam at the target.
+  - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three.
+  - A massed lens battery is the Shardborn answer to fortified positions; spread out, each lens fires alone.
 - **Shatter**: when a Shardborn unit dies, a small shard patch worth 40% of its cost forms on its tile (on free ground; on a shard tile it adds to the shards there). Anyone can mine it. A lost Shardborn army leaves a field behind it, for whoever holds the ground.
 
 ## Roster (first draft)
@@ -65,7 +72,7 @@ Units:
 | `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (lance 12 each), range 6, short cooldown (24) | needs Geode Forge |
 | `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | flies (air armour: only anti-air weapons can hit it); vision 11 |
 | `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 48, range 4 | rolls; crusher |
-| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | laser 70, range 11, direct fire | needs Resonance Vault; Focus |
+| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser 13 every 10 ticks, range 11, direct fire; cannot move while firing | needs Resonance Vault; Focus |
 | `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows Shardborn units (like the Field Mender, CMB-16); widens Resonance |
 | `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink prism beams (34 each, one from each shard spike on its top), range 8 | needs Resonance Vault; crusher; fires on the move |
 | `shb_heartstone` | Heartstone | hero | 6000 | 19 | 3000 | Geode Forge | 3 crystal blasts in a row (65 each, splash 1.2), then a cooldown (60); range 7, hits air | needs Resonance Vault; aura +10% |
@@ -93,7 +100,7 @@ Units:
   - Flicker: an air unit, an elegant, swept crystal flyer: slender crystal blades worked into one flowing, sculpted form around a bright core, firing from its front (not a kite, a glider or an airplane).
   - Tumbler: a rough geode sphere that rolls, cracked open on one side to show the shards it has gathered.
   - Geode: a large rolling geode, its shell split by glowing cracks and pitted with small dents and cavities that show its pink crystal inside, with crystal spikes in its open face that fire. Nothing rings or bands the outside of the shell.
-  - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target and fires a laser. When lenses join their beams (Focus) the feeding lenses send beams of light into the lead lens, which fires one thicker, brighter beam.
+  - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target. It plants its legs and holds a continuous laser on the target from the lens face; it does not walk while the beam is on. When lenses join their beams (Focus) the feeding lenses hold beams of light into the lead lens, which fires one thicker, brighter continuous beam.
   - Choir: an air unit, a crystal flying saucer: a faceted crystal disc around a glowing core with a slowly turning rim, regrowing units from a soft glow beneath it (owner, 2026-12-05; not a floating chandelier).
   - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
   - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards joined into one body (no loose or floating pieces) on three great crystal legs, its front a jagged crystal head or prow (not a heart shape). It fires three crystal blasts in a row: big flying crystals, like the Splinter's shards but much larger, each bursting over an area where it lands. It is the biggest Shardborn unit, as big as the other factions' heroes.

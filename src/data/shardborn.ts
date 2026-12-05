@@ -55,8 +55,10 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_lens: {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery',
-    // A long laser, direct fire (owner, 2026-12-05); nearby Lens Arrays join their beams (Focus, spec 035).
-    weapon: { damage: 70, range: 11, cooldown: 54, type: 'beam', antiAir: false, antiGround: true },
+    // A continuous laser, direct fire, held on its target in damage ticks: 13 every 10 ticks, the same damage per second
+    // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
+    // (Focus); both arrive with the simulation in milestone 1.
+    weapon: { damage: 13, range: 11, cooldown: 10, type: 'beam', antiAir: false, antiGround: true },
   },
   // The Shardborn's Field Mender (CMB-15): no gun; regrows damaged Shardborn units and widens Resonance (spec 035).
   shb_choir: {

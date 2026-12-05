@@ -14,7 +14,7 @@ const painted = (page: Page): Promise<number> =>
     return n;
   });
 
-test('SHB-5: the mockup shows every Shardborn model labelled, a scale row and a moving detail view; the game never loads it', async ({ page }) => {
+test('SHB-5: the mockup shows every Shardborn model labelled, a scale row, a moving detail view and the Focus demo; the game never loads it', async ({ page }) => {
   // The main menu does not load the mockup's code.
   await page.goto('/');
   await expect(page.locator('#menu h1 svg[role="img"]')).toHaveAttribute('aria-label', 'Shardfall');
@@ -25,7 +25,7 @@ test('SHB-5: the mockup shows every Shardborn model labelled, a scale row and a 
   await page.goto('/?mockup=shardborn');
   await expect(page.locator('#menu')).toHaveCount(0);
   const all = { ...SHARDBORN_UNITS, ...SHARDBORN_BUILDINGS };
-  await expect(page.locator('#mockup .card')).toHaveCount(Object.keys(all).length);
+  await expect(page.locator('#mockup .card:not(.demo)')).toHaveCount(Object.keys(all).length);
   for (const [kind, d] of Object.entries(all)) await expect(page.locator(`#mockup .card[data-kind="${kind}"]`)).toContainText(d.name);
   await expect(page.locator('#mockup [data-scale]')).toHaveCount(Object.keys(SHARDBORN_UNITS).length);
   await expect(page.locator('#mockup [data-scale="shb_geode"] .labels')).toContainText('Bulwark Tank');
@@ -52,5 +52,15 @@ test('SHB-5: the mockup shows every Shardborn model labelled, a scale row and a 
   await page.goto('/?mockup=shardborn&kind=shb_root');
   await expect(page.locator('#mockup-detail h3')).toHaveText('Root Spire');
   await expect(page.locator('body')).toHaveAttribute('data-detail', 'shb_root', { timeout: 30_000 });
+
+  // The Focus demo (spec 035): three Lens Arrays, the lead's joined beam thicker than a feeder's, drawn and moving.
+  await page.goto('/?mockup=shardborn&kind=focus');
+  await expect(page.locator('#mockup .card[data-kind="focus"]')).toContainText('Focus');
+  await expect(page.locator('#mockup-detail h3')).toHaveText('Focus');
+  await expect(page.locator('body')).toHaveAttribute('data-detail', 'focus', { timeout: 30_000 });
+  const stage = page.locator('#mockup-detail .stage');
+  await expect(stage).toHaveAttribute('data-lenses', '3');
+  expect(Number(await stage.getAttribute('data-lead-width'))).toBeGreaterThan(Number(await stage.getAttribute('data-feeder-width')));
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBeGreaterThan(2000);
   expect(errors).toEqual([]);
 });

@@ -80,6 +80,22 @@ export const PREVIEW_PACE = 0.42;
 /** Time between a unit's shots in a match, ms (its weapon cooldown), but at least 450 ms so each one reads. */
 export const shotEvery = (d: Pick<UnitDef, 'weapon'>): number => Math.max(450, ((d.weapon?.cooldown ?? 20) * 1000) / TICKS_PER_SECOND);
 
+/** The Focus demo's loop (spec 035), ms: beams come on, are held, then go off; and how often a held beam is renewed. */
+export const FOCUS_CYCLE_MS = 4600;
+export const FOCUS_ON_MS = 500;
+export const FOCUS_OFF_MS = 3400;
+const FOCUS_TICK_MS = 250;
+/** The Focus demo's target dummy's height, tiles. */
+const FOCUS_DUMMY_H = 0.9;
+
+/**
+ * Where the Focus demo (spec 035) stands its lenses and target, tiles on the ground (x, z): the lead lens, two feeding
+ * lenses a couple of tiles behind it to either side (within Focus's 4 tiles), and the target dummy ahead of the lead.
+ */
+export function focusLayout(): { lead: readonly [number, number]; feeders: readonly (readonly [number, number])[]; target: readonly [number, number] } {
+  return { lead: [0, 0], feeders: [[-1.5, -1.4], [-1.5, 1.4]], target: [4.2, 0] };
+}
+
 /** Formation of squad figures on the plinth (tiles), first figure in front. */
 const SQUAD_SLOTS: readonly (readonly [number, number])[] = [
   [0.22, 0],
@@ -126,6 +142,8 @@ interface Live {
   /** Harvest head lowered / feeding, and the howitzer's barrel elevation, 0..1 (R3D-30..32). */
   work: number;
   elev: number;
+  /** How far a pitching gun or lens is tilted toward the target, radians (the Lens Array's lens, spec 035). */
+  pitch: number;
   act: PreviewAct | '';
 }
 
@@ -363,6 +381,11 @@ export class UnitPreview {
     // Working: the aim sweeps a little either side of the hull, as if picking targets.
     const firing = beat.act === 'fire';
     s.aim = mo.heading + 0.45 * Math.sin(now / 900);
+    // A Shardborn lens tilts down toward its target on the ground while it fires, and back to level after (spec 035).
+    if (rigStyle(def) === 'crystal') {
+      const want = firing ? Math.atan2(0.3 - def.height * (def.scale ?? 1), Math.max(m.radius * 2, d?.weapon?.range ?? 5)) : 0;
+      s.pitch += (want - s.pitch) * Math.min(1, dt * 5);
+    }
     s.turretYaw = turnToward(s.turretYaw, firing ? s.aim : mo.heading, TURRET_RATE * dt);
     const squad = s.members.length > 0;
     if (squad) {
@@ -456,6 +479,7 @@ export class UnitPreview {
         head: s.work,
         feed: s.work,
         elev: s.elev,
+        aim: s.pitch,
         pod: this.unitOf(m.kind)?.weapon2 ? podOpen(now - s.podSince, salvoOf(m.kind, 1000 / TICKS_PER_SECOND)) : 0,
       });
     });
@@ -507,7 +531,8 @@ export class UnitPreview {
           const flat = Math.hypot(this.v2.x, this.v2.z) || 1;
           to.set(this.v.x + (this.v2.x / flat) * reach, to.y, this.v.z + (this.v2.z / flat) * reach);
         }
-        this.fx.muzzle(look, this.v, this.v2, now);
+        // A continuous beam flashes when it starts, not on every damage tick (spec 035).
+        if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
         this.fx.shot(look, this.v, to, flight, now, false, muzzle);
       } else this.fx.shot(look, tree.root.getWorldPosition(this.v).setY(0.3), to, flight, now);
       // A Shardborn shot that bursts over an area (the Heartstone's crystal blasts, spec 035) bursts where it lands, as the
@@ -699,6 +724,7 @@ export class UnitPreview {
       drum: 0,
       work: 0,
       elev: 0,
+      pitch: 0,
       act: '',
     };
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -721,6 +747,110 @@ export class UnitPreview {
   stop(): void {
     cancelAnimationFrame(this.raf);
     this.live = null;
+    const f = this.focus;
+    if (f) {
+      this.focus = null;
+      this.scene.remove(f.group, f.grid);
+      f.grid.geometry.dispose();
+      (f.grid.material as THREE.Material).dispose();
+      f.dummy.geometry.dispose();
+      (f.dummy.material as THREE.Material).dispose();
+      this.pictureFit = null;
+      this.plinth.visible = true;
+      this.rim.visible = true;
+    }
+  }
+
+  /** The Focus demo while it plays (spec 035): its lenses and target dummy, and the tile grid under them. */
+  private focus: { group: THREE.Group; grid: THREE.GridHelper; dummy: THREE.Mesh } | null = null;
+
+  /**
+   * The Focus demo (spec 035) in `canvas` until `stop`: three `kind` models (Lens Arrays) a couple of tiles apart over a
+   * tile grid, and a target dummy. In a loop the two feeding lenses hold beams into the lead lens, which holds one
+   * thicker, brighter beam on the target; then the beams go off. Returns what it shows, for the mockup's checks.
+   */
+  playFocus(kind: string, owner: number, canvas: HTMLCanvasElement): { lenses: number; leadWidth: number; feederWidth: number } {
+    this.stop();
+    if (this.model) this.scene.remove(this.model.group);
+    this.model = null;
+    this.live = canvas;
+    this.owner = owner;
+    const at = focusLayout();
+    const group = new THREE.Group();
+    const lenses = [at.lead, ...at.feeders].map(([x, z]) => {
+      const m = this.build(kind, owner);
+      m.group.position.set(x, 0, z);
+      group.add(m.group);
+      return m;
+    });
+    const dummy = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, FOCUS_DUMMY_H, 8), new THREE.MeshStandardMaterial({ color: 0x5b6672, roughness: 0.6, metalness: 0.4 }));
+    dummy.position.set(at.target[0], FOCUS_DUMMY_H / 2, at.target[1]);
+    dummy.castShadow = true;
+    group.add(dummy);
+    const grid = new THREE.GridHelper(12, 12, 0x34506a, 0x1f3142);
+    grid.position.set(2, 0.001, 0);
+    this.scene.add(group, grid);
+    this.focus = { group, grid, dummy };
+    this.plinth.visible = false;
+    this.rim.visible = false;
+    const lead = lenses[0]!;
+    const leadLens = (): THREE.Object3D | undefined => lead.trees[0]?.muzzles[0]?.parent ?? undefined;
+    const target = new THREE.Vector3(at.target[0], FOCUS_DUMMY_H * 0.6, at.target[1]);
+    // Each lens faces what it fires at, its lens tilted toward it: the lead the dummy, the feeders the lead's lens.
+    const pose = (m: Model, now: number, aimAt: THREE.Vector3 | null): void => {
+      const tree = m.trees[0]!;
+      const p = m.group.position;
+      const heading = aimAt ? Math.atan2(aimAt.z - p.z, aimAt.x - p.x) : 0;
+      m.group.rotation.y = -heading;
+      let aim = 0;
+      const muzzle = tree.muzzles[0];
+      if (aimAt && muzzle) {
+        m.group.updateMatrixWorld(true);
+        const y = muzzle.getWorldPosition(this.v).y;
+        aim = Math.atan2(aimAt.y - y, Math.max(0.5, Math.hypot(aimAt.x - p.x, aimAt.z - p.z)));
+      }
+      poseRig(tree, { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: now, reach: m.def.radius * 0.25, walker: m.def.move === 'walker', crouch: 0, load: 1, aim });
+    };
+    const leadAt = new THREE.Vector3();
+    const place = (now: number): void => {
+      pose(lead, now, target);
+      lead.group.updateMatrixWorld(true);
+      leadLens()?.getWorldPosition(leadAt);
+      for (const f of lenses.slice(1)) pose(f, now, leadAt);
+      group.updateMatrixWorld(true);
+    };
+    place(0);
+    const dir: V3 = [0.25, Math.sin(0.55), Math.cos(0.55)];
+    const n = Math.hypot(...dir);
+    const view: V3 = [dir[0] / n, dir[1] / n, dir[2] / n];
+    this.pictureFit = { ...fitPicture(fitPoints(group), view, PREVIEW_FOV, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.08), dir: view };
+    let next = 0;
+    const fire = (look: 'lensBeam' | 'focusBeam', muzzle: THREE.Object3D | undefined, to: THREE.Vector3, now: number): void => {
+      if (!muzzle) return;
+      muzzle.getWorldPosition(this.v);
+      this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
+      if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
+      this.fx.shot(look, this.v, to, 0, now, false, muzzle);
+    };
+    const frame = (now: number): void => {
+      if (!this.live) return;
+      if (!this.start) this.start = this.last = now;
+      const t = (now - this.start) % FOCUS_CYCLE_MS;
+      place(now);
+      if (t >= FOCUS_ON_MS && t < FOCUS_OFF_MS && now >= next) {
+        next = now + FOCUS_TICK_MS;
+        for (const f of lenses.slice(1)) fire('lensBeam', f.trees[0]?.muzzles[0], leadAt, now);
+        // The lead fires once its feeders' light reaches it.
+        if (t >= FOCUS_ON_MS + FOCUS_TICK_MS) fire('focusBeam', lead.trees[0]?.muzzles[0], target, now);
+      }
+      this.fx.update(now, Math.min(0.05, (now - this.last) / 1000));
+      this.last = now;
+      this.draw(this.live);
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.start = 0;
+    this.raf = requestAnimationFrame(frame);
+    return { lenses: lenses.length, leadWidth: LOOKS.focusBeam.width, feederWidth: LOOKS.lensBeam.width };
   }
 
   /** Free the models and the WebGL context (a temporary preview that drew its pictures, UI-17). */

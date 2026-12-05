@@ -9,12 +9,17 @@ import { SHB_UNIT_RIGS } from '../render3d/shardbornUnits';
  * The Shardborn model mockup (SHB-5), at `?mockup=shardborn`: no game is loaded. It shows a lineup of every Shardborn
  * unit and building in the owner's team colour (owner 0), each labelled; a detail view of one model turning on a plinth
  * and moving as in the unit sheet (INF-6), opened by clicking a card or straight from `&kind=<kind>`; and a scale row
- * with each Shardborn unit between an Aegis and a Vrax counterpart, drawn at one scale. `main.ts` imports this module
+ * with each Shardborn unit between an Aegis and a Vrax counterpart, drawn at one scale; and the Focus demo (spec 035),
+ * three Lens Arrays joining their beams on a target, opened from its card or from `&kind=focus`. `main.ts` imports this module
  * only for that URL, so the game never loads it.
  *
  * The page marks its progress for scripts (scripts/mockup-shot.ts): `body[data-mockup="ready"]` once every picture is
  * drawn, and `body[data-detail="<kind>"]` once a detail view has drawn its first frames.
  */
+
+/** The Focus demo's name in the page and its URL (`&kind=focus`), and the unit it shows. */
+export const FOCUS = 'focus';
+const FOCUS_UNIT = 'shb_lens';
 
 /** The owner whose team colour the Shardborn models wear (SHB-5), and each counterpart faction's usual one. */
 const OWNER = 0;
@@ -97,6 +102,9 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 
 /** The plain facts under a model's name in its card and detail view. */
 function factsOf(kind: string): { name: string; line: string; more: string } {
+  if (kind === FOCUS) {
+    return { name: 'Focus', line: 'Three Lens Arrays join their beams', more: 'The two feeding lenses hold beams of light into the lead lens, which holds one thicker, brighter laser on the target: their combined damage plus 25% for each lens that joins, up to three (spec 035).' };
+  }
   const u = SHARDBORN_UNITS[kind];
   if (u) {
     const tiles = (u.radius / 256).toFixed(2);
@@ -128,6 +136,7 @@ export function showMockup(params: URLSearchParams): void {
     <p class="note">Milestone 0 (spec 035): the third faction's draft models in the owner's team colour. Click a model to see it move.</p>
     <h2>Units</h2><div class="grid" data-lineup="units">${units.map(card).join('')}</div>
     <h2>Buildings</h2><div class="grid" data-lineup="buildings">${buildings.map(card).join('')}</div>
+    <h2>Focus</h2><div class="grid" data-lineup="focus"><button class="card demo" data-kind="${FOCUS}"><span class="pic"><small>Three Lens Arrays, two feeding the lead</small></span><b>Focus</b><small>Lens Arrays join their beams</small></button></div>
     <h2>Scale: Aegis · Shardborn · Vrax</h2><div class="scale">${units
       .map((k) => {
         const [hum, ali] = COUNTERPARTS[k]!;
@@ -157,7 +166,15 @@ export function showMockup(params: URLSearchParams): void {
     detail.querySelector('.more')!.textContent = f.more;
     detail.classList.add('open');
     delete document.body.dataset.detail;
-    preview.play(kind, OWNER, detail.querySelector('canvas')!);
+    const canvas = detail.querySelector('canvas')!;
+    if (kind === FOCUS) {
+      // The Focus demo (spec 035): what it shows is marked on the stage for the page's checks.
+      const shown = preview.playFocus(FOCUS_UNIT, OWNER, canvas);
+      const stage = detail.querySelector<HTMLElement>('.stage')!;
+      stage.dataset.lenses = String(shown.lenses);
+      stage.dataset.leadWidth = String(shown.leadWidth);
+      stage.dataset.feederWidth = String(shown.feederWidth);
+    } else preview.play(kind, OWNER, canvas);
     // A few frames later the model is on screen.
     void nextFrame().then(nextFrame).then(nextFrame).then(() => {
       if (detail.classList.contains('open')) document.body.dataset.detail = kind;
@@ -172,7 +189,7 @@ export function showMockup(params: URLSearchParams): void {
   const drawPictures = async (): Promise<void> => {
     if (drawing) return;
     drawing = true;
-    for (const el of root.querySelectorAll<HTMLElement>('.card')) {
+    for (const el of root.querySelectorAll<HTMLElement>('.card:not(.demo)')) {
       const kind = el.dataset.kind!;
       el.querySelector('.pic')!.innerHTML = `<img alt="${esc(factsOf(kind).name)}" src="${preview.picture(kind, OWNER, 320, 240)}">`;
       await nextFrame();
@@ -208,6 +225,6 @@ export function showMockup(params: URLSearchParams): void {
   });
 
   const start = params.get('kind');
-  if (start && (SHARDBORN_UNITS[start] || SHARDBORN_BUILDINGS[start])) open(start);
+  if (start && (SHARDBORN_UNITS[start] || SHARDBORN_BUILDINGS[start] || start === FOCUS)) open(start);
   else void drawPictures();
 }

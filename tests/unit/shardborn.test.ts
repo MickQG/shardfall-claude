@@ -14,6 +14,8 @@ import { crystalChunk, CRYSTAL_KEY, CRYSTAL_OPACITY, crystalMaterial, modelMater
 import { UNIT_RIGS } from '../../src/render3d/units3d';
 import { trainKinds } from '../../src/ui/production';
 import { COUNTERPARTS, mockupModels } from '../../src/ui/shardbornMockup';
+import { CombatFx, LOOKS } from '../../src/render3d/fx3d';
+import { focusLayout } from '../../src/render3d/preview3d';
 import { unitCards } from '../../src/ui/unitInfo';
 
 const UNITS = Object.keys(SHARDBORN_UNITS);
@@ -206,5 +208,37 @@ describe('Shardborn mockup (spec 035)', () => {
     }
     const shown = mockupModels();
     for (const k of UNITS) expect(shown.units?.[k], k).toBe(SHARDBORN_UNITS[k]);
+  });
+
+  it('SHB-5: the Lens Array holds one continuous laser, renewed by each damage tick, at the damage per second it had', () => {
+    const w = SHARDBORN_UNITS.shb_lens!.weapon!;
+    // 13 every 10 ticks: the same damage per second as the earlier 70 every 54 ticks (spec 035).
+    expect(w.damage / w.cooldown).toBeCloseTo(70 / 54, 1);
+    expect(SHB_UNIT_RIGS.shb_lens!().weapon).toBe('lensBeam');
+    expect(LOOKS.lensBeam.hold).toBe(true);
+    // A tick while the beam is held renews it rather than starting a new one: it is still on after a lone beam would end.
+    const fx = new CombatFx();
+    const lens = new THREE.Object3D();
+    const from = new THREE.Vector3(0, 1, 0);
+    fx.update(0, 0);
+    fx.shot('lensBeam', from, new THREE.Vector3(8, 0, 0), 0, 0, false, lens);
+    expect(fx.holding(lens, 'lensBeam')).toBe(true);
+    fx.update(500, 0.5);
+    fx.shot('lensBeam', from, new THREE.Vector3(8, 0, 1), 0, 500, false, lens);
+    fx.update(LOOKS.lensBeam.beam! + 100, 0.3);
+    expect(fx.holding(lens, 'lensBeam')).toBe(true);
+    fx.update(500 + LOOKS.lensBeam.beam! + 50, 0.3);
+    expect(fx.holding(lens, 'lensBeam')).toBe(false);
+  });
+
+  it('SHB-5: the Focus demo stands three Lens Arrays within Focus range, the lead beam thicker than a feeding lens beam and within the brightness cap (R3D-12)', () => {
+    const at = focusLayout();
+    expect(at.feeders).toHaveLength(2);
+    for (const [x, z] of at.feeders) expect(Math.hypot(x - at.lead[0], z - at.lead[1])).toBeLessThanOrEqual(4);
+    expect(at.target[0]).toBeGreaterThan(at.lead[0]);
+    expect(LOOKS.focusBeam.width).toBeGreaterThan(LOOKS.lensBeam.width);
+    expect(LOOKS.focusBeam.intensity).toBeGreaterThan(LOOKS.lensBeam.intensity);
+    expect(LOOKS.focusBeam.intensity).toBeLessThanOrEqual(2.6);
+    expect(LOOKS.focusBeam.hold).toBe(true);
   });
 });

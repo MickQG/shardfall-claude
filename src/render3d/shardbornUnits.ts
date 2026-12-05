@@ -462,7 +462,8 @@ const LENS: LegSpec = { hipY: 0.62, hipR: 0.13, footR: 0.52, thigh: 0.36, shin: 
 /**
  * Lens Array: a tripod of long crystal legs, each planting its point and stepping in turn, carrying a hub with a turning
  * yoke; the yoke holds a large round lens, a team-coloured rim round clear crystal with a glowing centre, which tilts
- * toward its target and fires a thick white-teal laser (the `lensBeam` look) from its centre.
+ * toward its target and holds a continuous white-teal laser (the `lensBeam` look) on it from its centre, its legs
+ * planted while the beam is on (spec 035). With other lenses it joins its beam into one (Focus, the mockup's demo).
  */
 function lens(): RigDef {
   const PIVOT = 0.4;
