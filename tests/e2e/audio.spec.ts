@@ -5,7 +5,7 @@ type Hook = {
   select: (ids: number[]) => void;
   tileScreen: (tx: number, ty: number) => { x: number; y: number };
   audio: () => { requested: Record<string, number>; started: number; dropped: number; mix: { movement: Record<string, number>; ambience: { wind: number; water: number; rumble: number } } };
-  audioMusic: (level: number, musicOn?: boolean) => Promise<{ rms: number; peak: number }>;
+  audioMusic: (level: number, musicOn?: boolean, faction?: string) => Promise<{ rms: number; peak: number }>;
   audioBurst: (n?: number) => Promise<{ peak: number; started: number; dropped: number; requested: number }>;
 };
 
@@ -14,7 +14,7 @@ test.describe.configure({ timeout: 180_000 });
 
 const hook = <T>(page: import('@playwright/test').Page, f: (h: Hook) => T | Promise<T>): Promise<T> => page.evaluate(`(${f.toString()})(window.__shardfall)`) as Promise<T>;
 
-test('AUD-12: 200 overlapping shots, explosions and deaths rendered through the real engine graph never pass full scale', async ({ page }) => {
+test('AUD-12 SHB-32: 200 overlapping shots, explosions and deaths of all three palettes rendered through the real engine graph never pass full scale', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?faction=human&scenario=calm&seed=3&renderer=classic&flyin=0');
@@ -141,7 +141,7 @@ test('AUD-11: in a match, a sidebar item sounds only when the pointer moves onto
   expect(errors).toEqual([]);
 });
 
-test('AUD-13 AUD-16: the score rendered through the real graph is louder with the battle layer up, and silent with Music off', async ({ page }) => {
+test('AUD-13 AUD-16 SHB-33: the score rendered through the real graph is louder with the battle layer up, and silent with Music off; the Shardborn score stays within full scale', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?faction=human&scenario=calm&seed=3&renderer=classic&flyin=0');
@@ -155,6 +155,9 @@ test('AUD-13 AUD-16: the score rendered through the real graph is louder with th
   expect(battle.peak).toBeLessThanOrEqual(1);
   const off = await render(1, false);
   expect(off.peak).toBeLessThan(0.0001);
+  const crystal = (await page.evaluate(`window.__shardfall.audioMusic(1, true, 'crystal')`)) as { rms: number; peak: number };
+  expect(crystal.rms).toBeGreaterThan(calm.rms);
+  expect(crystal.peak).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 

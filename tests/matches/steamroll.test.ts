@@ -23,6 +23,11 @@ import { variant } from './variant';
  * - AI_RULES: changes to the Hard AI's rules (AiRules), such as `recall:0,queueDepth:2` (see aiRules.ts);
  * - MATCH_SHARD: `k/n`, to play only the k-th of n shares of the selected games.
  * Pick the personality with `-t raider` (or balanced, doomsday).
+ *
+ * The Shardborn series (SHB-36): with SHARDBORN_SERIES=1 the tests named SHB-36 play the Hard AI as Shardborn against the
+ * steamroll opponent playing Aegis and Vrax, seeds 1 to 8 from both seats (32 games a personality). Without it they are
+ * skipped, so CI's steamroll jobs play only the Aegis and Vrax series; the Balance workflow plays them with
+ * `-f name=SHB-36 -f vars="SHARDBORN_SERIES=1"`. STEAMROLL_AI_FACTION picks the opponent's faction there.
  */
 
 /** Long enough that nearly every game is decided, by elimination or the harness's material rule: its games turn on one big attack. */
@@ -37,6 +42,11 @@ const LAUNCH_BY = 20 * 60 * 15;
 // are what was measured then (Raider 14, Balanced 13, Doomsday 2); before, 12, 16 and 6. Hard is back at +15% since
 // 2026-12-04 (AI-10), so these stay floors.
 export const PASS_WINS: Readonly<Record<Personality, number>> = { raider: 12, balanced: 13, doomsday: 2 };
+/**
+ * The Shardborn series' pass mark (SHB-36): wins of each personality's 32 games as Shardborn, at least. Set from its first
+ * measurement (2026-12-06: Raider 18, Balanced 9, Doomsday 8), two games under it.
+ */
+export const SHARDBORN_PASS_WINS: Readonly<Record<Personality, number>> = { raider: 16, balanced: 7, doomsday: 6 };
 
 /** One personality's 32 games on a four-core runner, with margin. */
 const SERIES_TIMEOUT = 3_000_000;
@@ -47,10 +57,11 @@ export { variant };
 
 export interface SteamrollGame {
   o: MatchOptions;
-  /** The Hard AI's seat (the steamroll opponent has the other), personality and faction. */
+  /** The Hard AI's seat (the steamroll opponent has the other), personality and faction, and the opponent's faction. */
   seat: 0 | 1;
   personality: Personality;
   faction: Faction;
+  foe: Faction;
 }
 
 const seedRange = (): number[] => {
@@ -58,16 +69,21 @@ const seedRange = (): number[] => {
   return Array.from({ length: (b ?? a) - a + 1 }, (_, i) => a + i);
 };
 
-/** One personality's games against the opponent: every seed, faction order and seat the environment selects. */
-export function steamrollGames(personality: Personality): SteamrollGame[] {
+/**
+ * One personality's games against the opponent: every seed, faction order and seat the environment selects. With
+ * `shardborn` the Hard AI plays the Shardborn against an opponent playing each other faction (SHB-36); STEAMROLL_AI_FACTION
+ * then picks the opponent's.
+ */
+export function steamrollGames(personality: Personality, shardborn = false): SteamrollGame[] {
   const tuning = variant();
   const factions = (['human', 'alien'] as const).filter((f) => !env('STEAMROLL_AI_FACTION') || env('STEAMROLL_AI_FACTION') === f);
   const seats = ([0, 1] as const).filter((s) => !env('STEAMROLL_SEAT') || env('STEAMROLL_SEAT') === String(s));
   const [k, n] = (env('MATCH_SHARD') || '1/1').split('/').map(Number) as [number, number];
   const all = seedRange().flatMap((seed) =>
-    factions.flatMap((faction) =>
+    factions.flatMap((f) =>
       seats.map((seat): SteamrollGame => {
-        const other: Faction = faction === 'human' ? 'alien' : 'human';
+        const faction: Faction = shardborn ? 'crystal' : f;
+        const other: Faction = shardborn ? f : f === 'human' ? 'alien' : 'human';
         const o: MatchOptions = {
           seed,
           factions: seat === 0 ? [faction, other] : [other, faction],
@@ -78,7 +94,7 @@ export function steamrollGames(personality: Personality): SteamrollGame[] {
           rules: aiRules(),
           maxTicks: STEAMROLL_TICKS,
         };
-        return { o, seat, personality, faction };
+        return { o, seat, personality, faction, foe: other };
       }),
     ),
   );
@@ -86,14 +102,15 @@ export function steamrollGames(personality: Personality): SteamrollGame[] {
   return all.filter((_, i) => i % n === k - 1);
 }
 
-const played = new Map<Personality, Promise<{ games: SteamrollGame[]; results: MatchResult[] }>>();
-/** One personality's series, played once per run and shared by every check on it. */
-export function steamrollSeries(p: Personality): Promise<{ games: SteamrollGame[]; results: MatchResult[] }> {
-  let hit = played.get(p);
+const played = new Map<string, Promise<{ games: SteamrollGame[]; results: MatchResult[] }>>();
+/** One personality's series (as Shardborn with `shardborn`), played once per run and shared by every check on it. */
+export function steamrollSeries(p: Personality, shardborn = false): Promise<{ games: SteamrollGame[]; results: MatchResult[] }> {
+  const key = `${p}/${shardborn}`;
+  let hit = played.get(key);
   if (!hit) {
-    const games = steamrollGames(p);
+    const games = steamrollGames(p, shardborn);
     hit = playMatches(games.map((g) => g.o)).then((results) => ({ games, results }));
-    played.set(p, hit);
+    played.set(key, hit);
   }
   return hit;
 }
@@ -180,7 +197,7 @@ export function groupsLine(games: readonly SteamrollGame[], rs: readonly MatchRe
 }
 
 /** Prints the tally, every game's facts and their medians, and adds them to the CI job summary when there is one. */
-function report(p: Personality, games: readonly SteamrollGame[], rs: readonly MatchResult[], minutesTaken: number): void {
+function report(p: Personality, games: readonly SteamrollGame[], rs: readonly MatchResult[], minutesTaken: number, shardborn = false): void {
   const lengths = lengthReport(rs.map((r) => r.ticks));
   const shard = ['MATCH_SHARD', 'STEAMROLL_SEEDS', 'STEAMROLL_AI_FACTION', 'STEAMROLL_SEAT', 'STEAMROLL_VARIANT', 'AI_RULES'].map((k) => `${k}=${env(k) || '-'}`).join(' ');
   const opp = rs.map((r, i) => r.ai[1 - games[i]!.seat]!.steamroll);
@@ -188,10 +205,10 @@ function report(p: Personality, games: readonly SteamrollGame[], rs: readonly Ma
   const peakAi = rs.map((r, i) => r.peak.armyValue[games[i]!.seat] as number);
   const peakOpp = rs.map((r, i) => r.peak.armyValue[1 - games[i]!.seat] as number);
   const out = [
-    `HAR-5 ${p}: Hard AI against the steamroll opponent, ${rs.length} games (${shard}), tuning ${JSON.stringify({ ...STEAMROLL_TUNING, ...variant() })}, ${STEAMROLL_TICKS} ticks at most, played in ${minutesTaken.toFixed(1)} min`,
+    `${shardborn ? 'SHB-36' : 'HAR-5'} ${p}: Hard AI${shardborn ? ' as Shardborn' : ''} against the steamroll opponent, ${rs.length} games (${shard}), tuning ${JSON.stringify({ ...STEAMROLL_TUNING, ...variant() })}, ${STEAMROLL_TICKS} ticks at most, played in ${minutesTaken.toFixed(1)} min`,
     rulesLine(),
     line(p, tally(games, rs)),
-    ...(['human', 'alien'] as const).map((f) => line(`AI ${f}`, tally(games, rs, (g) => g.faction === f))),
+    ...(['human', 'alien'] as const).map((f) => (shardborn ? line(`against ${f}`, tally(games, rs, (g) => g.foe === f)) : line(`AI ${f}`, tally(games, rs, (g) => g.faction === f)))),
     `by: ${rs.filter((r) => r.reason === 'elimination').length} elimination, ${rs.filter((r) => r.reason === 'material').length} material, ${rs.filter((r) => r.reason === 'draw').length} undecided`,
     `length: median ${lengths.median.toFixed(1)} min, ${lengths.min.toFixed(1)} to ${lengths.max.toFixed(1)}`,
     `opponent attacked in ${firsts.length} of ${rs.length} games; medians: first attack ${minutes(median(firsts.map((f) => f.tick)))} min with ${median(firsts.map((f) => f.value))} cr and ${median(firsts.map((f) => f.crushers))} crushers`,
@@ -206,54 +223,62 @@ function report(p: Personality, games: readonly SteamrollGame[], rs: readonly Ma
   if (summary) appendFileSync(summary, `\`\`\`\n${out.join('\n')}\n\`\`\`\n`);
 }
 
+/** The checks on one personality's series (HAR-5, AI-22, AI-23, AI-26), as Aegis and Vrax or as Shardborn (SHB-36). */
+async function checkSeries(p: Personality, shardborn: boolean): Promise<void> {
+  const started = Date.now();
+  const { games, results: rs } = await steamrollSeries(p, shardborn);
+  report(p, games, rs, (Date.now() - started) / 60000, shardborn);
+
+  rs.forEach((r, i) => {
+    const g = games[i] as SteamrollGame;
+    const s = r.ai[1 - g.seat]!;
+    const where = `${p} seed ${g.o.seed} ${g.o.factions.join('-')} seat ${g.seat}`;
+    // Rifle and anti-armour squads and crushers: no artillery, aircraft, scouts or hero.
+    expect({ art: s.produced.art, air: s.produced.air, scout: s.produced.scout, hero: s.produced.hero }, where).toEqual({ art: 0, air: 0, scout: 0, hero: 0 });
+    expect(s.produced.tank, where).toBeGreaterThan(0);
+    expect(s.produced.inf, where).toBeGreaterThan(0);
+    expect(s.retreats, where).toBe(0);
+    // Every attack sets out at its launch size.
+    const t = { ...STEAMROLL_TUNING, ...g.o.steamroll };
+    for (const l of s.steamroll?.launches ?? []) {
+      expect(l.value, where).toBeGreaterThanOrEqual(t.launch);
+      expect(l.crushers, where).toBeGreaterThanOrEqual(t.crushers);
+    }
+    // It goes on the attack in every game that lasts long enough to mass.
+    if (r.ticks >= LAUNCH_BY) expect(s.steamroll?.launches.length, where).toBeGreaterThan(0);
+    // The harness takes stock at its first attack (AI-22, measurement).
+    if (r.atLaunch) expect(r.atLaunch.tick, where).toBe(s.steamroll?.launches[0]?.tick);
+    // ... and of both armies (AI-23): losses so far and the share at home are real measures.
+    for (const a of r.atLaunch?.army ?? []) {
+      expect(a.lost, where).toBeGreaterThanOrEqual(0);
+      expect(a.home, where).toBeGreaterThanOrEqual(0);
+      expect(a.home, where).toBeLessThanOrEqual(1);
+    }
+  });
+
+  // Main waves vary their approach (AI-26): over the series they used all three (checked when the whole series is
+  // played; a shard prints its count), and no AI chose the same twice running.
+  if ({ ...DEFAULT_RULES, ...aiRules() }.approach) {
+    const logs = rs.map((r, i) => r.ai[games[i]!.seat]!.approachLog);
+    const whole = ['MATCH_SHARD', 'STEAMROLL_SEEDS', 'STEAMROLL_AI_FACTION', 'STEAMROLL_SEAT'].every((k) => !env(k));
+    if (whole) for (const a of APPROACHES) expect(logs.some((l) => l.includes(a)), `${p}: a main wave went ${a}`).toBe(true);
+    logs.forEach((l, i) => expect(l.some((a, k) => k > 0 && a === l[k - 1]), `${p} game ${i}: ${l.join(',')}`).toBe(false));
+  }
+
+  // The same seeds and settings give the same game (HAR-1): the shortest game, replayed.
+  const short = rs.reduce((b, r, i) => (r.ticks < rs[b]!.ticks ? i : b), 0);
+  const again = playMatch(games[short]!.o);
+  expect(again.hash).toBe(rs[short]!.hash);
+  expect(again.ai).toEqual(rs[short]!.ai);
+}
+
+/** The Shardborn series (SHB-36) runs only when asked for: CI's steamroll jobs play the Aegis and Vrax series alone. */
+const SHARDBORN = env('SHARDBORN_SERIES') === '1';
+
 describe('the Hard AI against the steamroll opponent', () => {
   for (const p of PERSONALITIES) {
     it(`HAR-5, HAR-11, AI-22, AI-23, AI-26: against ${p}, the steamroll opponent trains only rifle and anti-armour squads, crushers and haulers, never retreats, attacks, and replays the same game`, async () => {
-      const started = Date.now();
-      const { games, results: rs } = await steamrollSeries(p);
-      report(p, games, rs, (Date.now() - started) / 60000);
-
-      rs.forEach((r, i) => {
-        const g = games[i] as SteamrollGame;
-        const s = r.ai[1 - g.seat]!;
-        const where = `${p} seed ${g.o.seed} ${g.o.factions.join('-')} seat ${g.seat}`;
-        // Rifle and anti-armour squads and crushers: no artillery, aircraft, scouts or hero.
-        expect({ art: s.produced.art, air: s.produced.air, scout: s.produced.scout, hero: s.produced.hero }, where).toEqual({ art: 0, air: 0, scout: 0, hero: 0 });
-        expect(s.produced.tank, where).toBeGreaterThan(0);
-        expect(s.produced.inf, where).toBeGreaterThan(0);
-        expect(s.retreats, where).toBe(0);
-        // Every attack sets out at its launch size.
-        const t = { ...STEAMROLL_TUNING, ...g.o.steamroll };
-        for (const l of s.steamroll?.launches ?? []) {
-          expect(l.value, where).toBeGreaterThanOrEqual(t.launch);
-          expect(l.crushers, where).toBeGreaterThanOrEqual(t.crushers);
-        }
-        // It goes on the attack in every game that lasts long enough to mass.
-        if (r.ticks >= LAUNCH_BY) expect(s.steamroll?.launches.length, where).toBeGreaterThan(0);
-        // The harness takes stock at its first attack (AI-22, measurement).
-        if (r.atLaunch) expect(r.atLaunch.tick, where).toBe(s.steamroll?.launches[0]?.tick);
-        // ... and of both armies (AI-23): losses so far and the share at home are real measures.
-        for (const a of r.atLaunch?.army ?? []) {
-          expect(a.lost, where).toBeGreaterThanOrEqual(0);
-          expect(a.home, where).toBeGreaterThanOrEqual(0);
-          expect(a.home, where).toBeLessThanOrEqual(1);
-        }
-      });
-
-      // Main waves vary their approach (AI-26): over the series they used all three (checked when the whole series is
-      // played; a shard prints its count), and no AI chose the same twice running.
-      if ({ ...DEFAULT_RULES, ...aiRules() }.approach) {
-        const logs = rs.map((r, i) => r.ai[games[i]!.seat]!.approachLog);
-        const whole = ['MATCH_SHARD', 'STEAMROLL_SEEDS', 'STEAMROLL_AI_FACTION', 'STEAMROLL_SEAT'].every((k) => !env(k));
-        if (whole) for (const a of APPROACHES) expect(logs.some((l) => l.includes(a)), `${p}: a main wave went ${a}`).toBe(true);
-        logs.forEach((l, i) => expect(l.some((a, k) => k > 0 && a === l[k - 1]), `${p} game ${i}: ${l.join(',')}`).toBe(false));
-      }
-
-      // The same seeds and settings give the same game (HAR-1): the shortest game, replayed.
-      const short = rs.reduce((b, r, i) => (r.ticks < rs[b]!.ticks ? i : b), 0);
-      const again = playMatch(games[short]!.o);
-      expect(again.hash).toBe(rs[short]!.hash);
-      expect(again.ai).toEqual(rs[short]!.ai);
+      await checkSeries(p, false);
     }, SERIES_TIMEOUT);
 
     // The pass mark holds only over the whole series as the game plays it: every seed, faction and seat, the opponent's own
@@ -263,6 +288,16 @@ describe('the Hard AI against the steamroll opponent', () => {
       const { games, results: rs } = await steamrollSeries(p);
       expect(rs).toHaveLength(32);
       expect(tally(games, rs).wins).toBeGreaterThanOrEqual(PASS_WINS[p]);
+    }, SERIES_TIMEOUT);
+
+    it.runIf(SHARDBORN)(`SHB-36, HAR-5: the Hard AI as Shardborn, ${p}: the steamroll opponent playing Aegis and Vrax trains only rifle and anti-armour squads, crushers and haulers, never retreats, attacks, and replays the same game`, async () => {
+      await checkSeries(p, true);
+    }, SERIES_TIMEOUT);
+
+    it.runIf(SHARDBORN && full)(`SHB-36: as Shardborn against the steamroll opponent, ${p} wins at least ${SHARDBORN_PASS_WINS[p]} of its 32 games`, async () => {
+      const { games, results: rs } = await steamrollSeries(p, true);
+      expect(rs).toHaveLength(32);
+      expect(tally(games, rs).wins).toBeGreaterThanOrEqual(SHARDBORN_PASS_WINS[p]);
     }, SERIES_TIMEOUT);
   }
 });

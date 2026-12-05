@@ -1,0 +1,322 @@
+# 035 The Shardborn, a third faction (milestone 35)
+
+Agreed with the owner on 2026-12-04 (issue #217). The game gains a third faction, the **Shardborn**. The shards that fell on this world were never ore: they are seeds. Where Aegis and Vrax strip-mine the fields, a crystalline intelligence has begun to grow out of them, and it treats both species as a blight on its garden. It is an original design and owes nothing to any other game.
+
+The faction comes in four milestones, each with its own issue, branch and pull request, and each tested by the owner:
+
+| Milestone | What | Gate |
+|---|---|---|
+| 0 (this file's requirements) | This spec, the draft roster as data, and a 3D model of every Shardborn unit and building on a mockup page | owner pass/fail on each model and on the overall look |
+| 1 | Playable: the four mechanics in the simulation, menus, unit sheet, skin, online play, classic-view models | owner plays it against the AI |
+| 2 | The AI plays the Shardborn well; its sound palette, acknowledgements and theme | owner plays it |
+| 3 | Three-way balance on the Balance workflow | the pass marks below |
+
+Some things stay as they are:
+- Matches stay one against one, on two seats. Any pairing of the three factions may meet, a faction against itself included. A third seat (three-player maps) is out of scope.
+- Aegis and Vrax are unchanged by this milestone.
+
+Terms used below (see GLOSSARY.md): Shardborn, Resonance, Rooted, Refraction, Focus, Shatter.
+
+## Identity
+
+- **Look**: pale, faceted crystal that glows from inside. Units are tinted mainly teal, the colour of the shards, with a little more violet in them than the buildings (owner's choices, 2026-12-05). Teal and violet light in the facets, a white core, and the team colour in the brightest facets (ownership must stay readable at a glance, as for the other factions). Hard, angular forms: shards, prisms, geodes, spires. No metal panels and no flesh. Units float, roll or walk on crystal legs. Buildings grow out of the ground in clusters, not built from parts.
+- **Sound** (milestone 2): glassy chimes, resonant hums and bowed-glass tones. Shots ring; deaths shatter.
+- **Playstyle**: slow and territorial. Strong where it has rooted and where its units stand together (Resonance), weak when it is caught spread out in the open. It is the only faction whose buildings mine.
+
+## Mechanics (first draft; the exact rules are SHB-8 to SHB-16 below)
+
+These four rules are what make the Shardborn play differently. Their numbers are a first draft, measured and tuned in milestones 1 and 3.
+
+- **Resonance**: a Shardborn unit within 3 tiles of other Shardborn units is *linked* to them (a Choir widens the link to 5 tiles around itself).
+  - When a linked unit is hit, 20% of the damage is spread evenly over up to four of its nearest linked allies instead of landing on it. A formation shares its wounds; a lone unit takes them all.
+  - Each linked ally adds 3% to a unit's damage, up to 12%.
+  - Counterplay: splash damage (artillery, heroes) and crushers hit a tight formation hard, and a unit picked off alone gets no help.
+- **Rooted economy**: the Root Spire is the Shardborn refinery, and it mines by itself.
+  - It may be placed over shard tiles, which no other building may. It slowly mines the shard tiles under it and within 3 tiles of its footprint, with no hauler, at about half the income of one hauler on a near field (SHB-10; one hauler's worth until 2026-12-06).
+  - The faction expands by building on fields. Tumblers (tier 2 haulers) bring in shards from fields out of a Root Spire's reach and unload at any Root Spire.
+  - Counterplay: a Root Spire is a fixed target in the middle of a field; raiding it stops that field's income at once.
+- **Refraction**: the Flicker's and Refractor's beams are `prism` beams. A prism beam hits its target, then bounces to the nearest other enemy within 2.5 tiles of it for half damage. Clumped infantry and swarms suffer most.
+- **Continuous laser**: the Lens Array fires one continuous laser rather than separate shots.
+  - It plants itself and holds the beam on its target for as long as the target stays alive and in range, dealing damage in short ticks.
+  - It cannot move while it fires: a move order ends the beam first, then it walks.
+  - Its damage per second is unchanged: 13 damage every 10 ticks (26 a second, as the earlier 70 every 54 ticks).
+  - Its damage is `laser`: strong against armour and buildings, weak against infantry, no use against aircraft (owner, 2026-12-05).
+- **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one.
+  - The feeding lenses hold continuous beams of light to a point just in front of the lead lens, and from there the lead lens fires one thicker, brighter continuous beam at the target.
+  - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three.
+  - A massed lens battery is the Shardborn answer to fortified positions; spread out, each lens fires alone.
+- **Shatter**: when a Shardborn unit dies, a small shard patch worth 40% of its cost forms on its tile (on free ground; on a shard tile it adds to the shards there). Anyone can mine it. A lost Shardborn army leaves a field behind it, for whoever holds the ground.
+
+## Roster (first draft)
+
+The same slots as Aegis and Vrax, so that every system and the AI's kit (`kitOf`) find each role. Stats are a first draft for milestones 1 and 3 to tune. *prism* is the new damage type of Refraction and *laser* the Lens Array's (milestone 1; until then the mockup shows prism weapons with the `beam` effect).
+
+Buildings:
+
+| Kind | Name | Role | Size | HP | Cost | Build | Power | Tier | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `shb_core` | Seed Core | headquarters | 3×3 | 1450 | — | — | +20 | 1 | |
+| `shb_well` | Prism Well | power | 2×2 | 550 | 275 | 300 | +65 | 1 | |
+| `shb_root` | Root Spire | refinery | 3×2 | 850 | 600 | 500 | −14 | 1 | Rooted economy; docks Tumblers |
+| `shb_garden` | Facet Garden | barracks | 2×2 | 650 | 375 | 400 | −9 | 1 | |
+| `shb_forge` | Geode Forge | factory | 3×3 | 1050 | 875 | 700 | −23 | 2 | needs Root Spire and Facet Garden |
+| `shb_refractor` | Refractor | defence | 1×1 | 800 | 425 | 340 | −14 | 1 | prism, range 7; needs power |
+| `shb_vault` | Resonance Vault | lab | 2×2 | 680 | 1050 | 780 | −38 | 3 | |
+| `shb_cascade` | Starfall Engine | superweapon | 3×3 | 950 | 2900 | 1450 | −85 | 3 | a burst of crystal that leaves a shard patch where it lands |
+
+Units:
+
+| Kind | Name | Role | HP | Speed | Cost | From | Weapon | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; hovers; heavy |
+| `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | a volley of 3 small crystal shards (pierce 5 each), range 4.5, cooldown 30 | light; ground only (owner, 2026-12-06) |
+| `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (rocket 12 each, as the other factions' anti-armour squads), range 6, short cooldown (24); hits air | needs Geode Forge; with the Heartstone, Flicker and Refractor the Shardborn's answer to aircraft (owner, 2026-12-06) |
+| `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5; hits air (owner, 2026-12-06) | flies (air armour: only anti-air weapons can hit it); vision 11 |
+| `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | rail 36, range 4.5 (milestone 3; was 4), drawn as a pink beam (weak against infantry, owner 2026-12-06) | rolls; crusher |
+| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser (laser 13 every 10 ticks), range 13 (owner, 2026-12-06; was 11), direct fire; cannot move while firing | needs Resonance Vault; Focus |
+| `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows every damaged unit of its owner within 3 tiles; +5% damage within 3 tiles; escorts an army from behind; widens Resonance |
+| `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink beams (rail 34 each, one from each shard spike on its top: strong against armour, weak against infantry, as the other walkers' rail), range 8 | needs Resonance Vault; crusher; fires on the move |
+| `shb_heartstone` | Heartstone | hero | 6000 | 19 | 3000 | Geode Forge | 3 crystal blasts in a row (65 each, splash 1.2), then a cooldown (60); range 7, hits air | needs Resonance Vault; aura +10% |
+
+## Faction plumbing (milestone 1)
+
+- The main menu shows three faction cards and lets the player pick the opponent's faction (default: a different faction from their own).
+- The unit sheet has three tabs.
+- The HUD has a third skin.
+- Online, the guest picks a faction too.
+- The network version goes up.
+- Aegis and Vrax code that tells the factions apart by the `ali_` prefix (organic or not) learns a third style, crystal.
+
+## Pass marks (milestone 3)
+
+- **Faction balance** (ROS-4, extended): equal Hard AIs, every map, both sides, every ordered pairing of different factions. No faction wins more than three quarters of the decided games of any pairing, and none more than 60% over all its games.
+- **The steamroll, tank-spam and personality series** (AI-25, AI-32, AI-15) hold for Aegis and Vrax as now, with a Shardborn series added at marks set from its first measurement.
+
+## Milestone 0 requirements
+
+- **SHB-1**: The draft roster above exists as data in `src/data/shardborn.ts`: 9 unit kinds and 8 building kinds, ids prefixed `shb_`, with the names, roles, tiers, sizes and stats of the tables. It fills every slot the AI's kit needs: a headquarters, a power plant, a refinery, a barracks, a factory, a tier 3 lab, a defence and a superweapon among the buildings; a hauler, infantry, anti-armour, scout, tank, artillery, support, walker and hero among the units. In milestone 0 these kinds were not part of the game; milestone 1 makes them so (SHB-6).
+- **SHB-2**: Every Shardborn unit has a 3D model in the style of Identity, each an original design (revised by the owner on 2026-12-05 after seeing the first mockup):
+  - Shardling: a small floating cluster of three prisms around a glowing core, firing volleys of three small, dull crystal chips from its longest prism's tip, one after another (owner, 2026-12-05; not a beam); a squad of three.
+  - Splinter: not a humanoid figure. A crystalline construct whose own body is its weapon: a long, jagged shard carried low on three crystal legs. Its shell is dark violet and dark teal, the Monolith's darker tones, so it is told apart from the light teal Shardling at a glance (owner, 2026-12-05). It fires volleys of three crystal shards (real flying shards, not beams), each striking only its target, with no burst; a squad of three.
+  - Flicker: an air unit, an elegant, swept crystal flyer: slender crystal blades worked into one flowing, sculpted form around a bright core, firing from its front (not a kite, a glider or an airplane). Like the Choir it flies noticeably higher than other aircraft, in the match and the preview (owner, 2026-12-05).
+  - Tumbler: a floating geode that hovers a little off the ground over a soft glow (owner, 2026-12-05; it no longer rolls). Its body is a rough, faceted geode shell of the Geode's family, with its glowing cracks and pink-lit cavities, broken open on top. As it mines, crystals grow up out of the shell, rising and multiplying as its load fills, the last breaking out through its flanks (owner, 2026-12-05, second review; no vessel that fills inside). It backs onto the Root Spire's intake and tilts back, and its crystals shrink away into it as it empties.
+  - Geode: a large rolling geode, its shell split by glowing cracks and pitted with small dents and cavities that show its pink crystal inside, with crystal spikes in its open face that fire. Nothing rings or bands the outside of the shell.
+  - Lens Array: a tripod of crystal legs holding a large round lens that tilts toward its target. It plants its legs and holds a continuous laser on the target from the lens face; it does not walk while the beam is on. The laser is soft, not glaring (owner, 2026-12-05). When lenses join their beams (Focus) the feeding lenses hold beams of light into a junction a little in front of the lead lens's face, toward the target, and the lead fires one thicker, brighter continuous beam from that junction, so no beam passes through the lead itself.
+  - Choir: an air unit, a crystal flying saucer: a faceted crystal disc around a glowing core with a slowly turning rim, regrowing units from a soft glow beneath it (owner, 2026-12-05; not a floating chandelier).
+  - Monolith: a medium-sized walking shard, a great faceted crystal shard, angled and jagged (not an upright box), carried on three crystal legs, heavy and grounded (nothing bird-like). It walks heavily and steadily: long, slow steps with planted feet and barely a bob or sway (owner, 2026-12-05). Three big shards crown its top; each charges up, glowing brighter, and fires its own pink beam, one shard after another.
+  - Heartstone: the hero, a colossus shard monster, a towering crystal beast built of great jagged shards joined into one body (no loose or floating pieces) on three great crystal legs, its front a jagged crystal head or prow (not a heart shape). It fires three crystal blasts in a row: big flying crystals, like the Splinter's shards but much larger, each bursting over an area where it lands. It is the biggest Shardborn unit, as big as the other factions' heroes.
+
+  Shardborn beams are pink (the `prism` look): the Flicker's, Geode's, Monolith's and Refractor's, whatever their damage type; the Shardling's are no longer beams. The Lens Array's laser has a look of its own. The Shardling's (since 2026-12-05, SHB-12), the Splinter's and the Heartstone's shots are flying crystals, drawn as plain faceted shards (not arrows); the Shardling's are small, dull chips with almost no glow (the `shardlets` look), smaller and duller than the Splinter's. Every shot leaves from the tip it is fired from, with no gap.
+
+  Every Shardborn unit that walks has three legs, set a third of a circle apart (owner's rule, 2026-12-05), so the faction reads as one family. Every unit looks like a credible war unit at the game's zoom (purposeful silhouette, consistent proportions, nothing toy-like), and no part of a model passes through another or into the ground as it moves, as AIM-2 requires of the other factions.  Each moves in its own way in the 3D preview (floats, hovers, rolls, glides or walks), at the same sizes on the map as its counterparts in the other factions (radius from SHB-1), and shows its team colour in its brightest facets.
+- **SHB-3**: Every Shardborn building has a 3D model grown, not built, in the style of Identity:
+  - Seed Core: a great crystal cluster around a glowing seed.
+  - Prism Well: a great faceted shard floating over a glowing well, the centrepiece of the building, with smaller crystals ringing the well (owner, 2026-12-05). An original design, not a copy of any other game's power structure.
+  - Root Spire: a spire whose crystal roots spread into the ground around it, with a glowing intake at its foot where Tumblers unload. High on the spire floats a crystal Möbius band in the style of the Resonance Vault's, a single coil (owner, 2026-12-05, second review).
+  - Facet Garden: low crystal growths in rows.
+  - Geode Forge: a big split geode with a glowing interior.
+  - Refractor: a short pillar with a turning prism head that fires pink beams.
+  - Resonance Vault: a glowing column ringed by one floating, twisted crystal Möbius band, a single coil with its half twist (owner, 2026-12-05, second review; it was a two-coil band).
+  - Starfall Engine: a tall crystal needle over a cracked base, charged with light, wound round by a floating crystal Möbius band that circles it twice before joining itself, sized to the building (owner, 2026-12-05, second review).
+
+  Every band floats clear of its building and turns slowly.
+
+  Each fills its footprint as the other factions' buildings do, and shows its team colour.
+- **SHB-4**: Shardborn models use a third material style, crystal, alongside metal (Aegis) and organic (Vrax): faceted flat shading, a faint inner glow, and slight transparency in the facets. It is matte rather than glossy, with little shine or reflection, so the team colour in the brightest facets reads easily at the game's zoom (owner, 2026-12-05). It is chosen by faction, not by the `ali_` prefix, wherever the mockup draws a Shardborn model.
+- **SHB-5**: The mockup page at `?mockup=shardborn` (three.js view only) shows the Shardborn models for the owner to judge:
+  - a lineup of every unit and building in the owner's team colour, labelled with its name;
+  - a detail view for each model, turning on a plinth and moving as in the unit sheet's preview (INF-6): it travels, stops, then works (fires, regrows or unloads);
+  - a scale row with one Aegis and one Vrax counterpart beside each Shardborn unit.
+
+  It loads no game, and the rest of the game does not load its code.
+
+## Milestone 1 requirements
+
+The owner passed the mockup on 2026-12-05 and asked for the playable faction. Every number below is a first draft for milestone 3 to tune; each lives as a named constant in `src/data` or `src/sim` beside the rule it sets. All of it is deterministic integer arithmetic with a fixed iteration order, like the rest of the simulation.
+
+- **SHB-6**: The Shardborn are a third faction, `crystal`.
+  - There is one `Faction` type, in `src/data/defs.ts`, used everywhere; no copy of it elsewhere.
+  - The kinds of `src/data/shardborn.ts` are part of `UNIT_DEFS` and `BUILDING_DEFS`, after the Aegis and Vrax kinds, which keep their order.
+  - Everything that picks a kind by faction works for all three, with no two-way ternaries left: the headquarters, refinery and hauler of a faction, its starting force, the AI's kit (`kitOf`), the ideal hauler counts and the sound of a kind (the Shardborn's is the crystal palette, SHB-32).
+  - Aegis and Vrax play exactly as before, except for changes the owner asks for: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as on the commit before this milestone. The hash is re-recorded with each owner-requested change to Aegis or Vrax, and only then: so far the Bulwark Tank's range, 6 to 5 (owner, 2026-12-06; BAL-18).
+- **SHB-7**: A Shardborn player starts with a Seed Core, a Prism Well, a Root Spire, a Tumbler and three Shardling squads. They stand where the other factions' headquarters, power plant, refinery, hauler and infantry stand.
+- **SHB-8**: Refraction. `prism` is a damage type that does 100% against light and air armour, 70% against heavy armour and 60% against structures. (The first draft, 100% against heavy armour, made Shardling squads the best anti-tank unit in the game; with Resonance and the bounce the Shardborn won 21 of 24 AI matches, 2026-12-05.)
+  - The Flicker and Refractor fire prism beams. (The Geode fired prism until 2026-12-06; the owner asked for it to be weaker against infantry, so it fires rail 36, drawn pink, like the Monolith. The Shardling fired prism until 2026-12-05; the owner asked for shards instead, SHB-12. The Monolith fired prism until 2026-12-05; the owner asked for it to be weaker against infantry, so its beams deal `rail` damage like the other walkers' (WLK-3), still drawn pink, and do not bounce.)
+  - When a prism hit lands on a unit, it bounces once to the nearest other enemy unit within 2.5 tiles of that unit's centre. The second unit must be one the weapon can hit and the shooter's owner can see. Ties go to the lower id.
+  - The bounce deals half of what the weapon would deal that unit.
+  - A hit on a building does not bounce, and a bounce never goes to a building.
+  - A bounce is shown by a `shot` event, weapon `prism`, from the first unit to the second.
+- **SHB-9**: Resonance. Two living Shardborn units of the same owner are *linked* when their centres are within 3 tiles of each other, or when both are within 5 tiles of the same Choir of that owner, the Choir included. Aircraft link too.
+  - When a linked unit takes damage from an enemy, 20% of it, rounded down, goes instead to up to four of its linked allies, nearest first, split evenly. Ties go to the lower id, and the remainder of the split goes to the nearest.
+  - Shared damage is not shared again.
+  - Weapons, splash and superweapon strikes count as damage from an enemy. Crushing does not.
+  - A unit deals 3% more damage for each linked ally, up to 12%. This adds to a hero's aura (HERO-9). (First draft: 30% shared and 5% per ally up to 20%; with it the Shardborn still won 18 of 24 AI matches after the economy and prism were tuned, 2026-12-05.)
+- **SHB-10**: Rooted mining. Every 10 ticks, each Root Spire takes shards from one tile in its reach: the tiles under its footprint or within 3 tiles of it (Chebyshev).
+  - It takes from the first tile, in a fixed scan order that player 1 runs from the far end (MAP-4), that still has shards.
+  - It pays its owner at the owner's income bonus, as a delivery does (AI-28), and the shards count as gathered.
+  - The amount per take (10) is set so that a Root Spire beside a field earns between 0.4 and 0.65 times what one Shard Hauler earns working the same field from a refinery in the same place (measured 0.51). This is measured over 3 minutes on Crossroads. (The first draft, about three haulers' worth, doubled the Shardborn's early income in AI matches and won 21 of 24 games, 2026-12-05. The second, 24 a take and 0.8 to 1.3 haulers' worth (measured 1.14), still front-loaded their income: see the economy note below, 2026-12-06.) The AI's ideal Tumbler count per field is the same as its Shard Hauler count (it was one fewer until 2026-12-06).
+  - Tumblers deliver to any Root Spire under the refinery rules (ECO-7 to ECO-9).
+  - Mining is data, not a kind check: a building with a `mines` entry mines.
+- **SHB-11**: Shatter. When a Shardborn unit dies, crushed or not, 40% of its cost (rounded down) in shards forms on the tile it died on, or under an aircraft.
+  - If no ground unit could stand on that tile, the shards go to the nearest tile within 2 tiles where one could, in a scan order mirrored for player 1. If there is none, they are lost.
+  - The shards add to any already there, up to the most a tile holds.
+  - They never regrow: the tile's seed amount is unchanged.
+  - A `shatter` event marks where they formed.
+- **SHB-12**: Volleys. A unit's main weapon with a salvo fires `count` shots at its target `gap` ticks apart in each cooldown. Each shot hits, or lands, on its own tick, as the Paladin's pods do (HERO-7).
+  - Volleys: the Shardling fires three small shards (pierce 5 each, a 30-tick cooldown: the same damage a second against infantry as its earlier prism beam of 5 every 10 ticks; at ground targets only since 2026-12-06), the Splinter three shards (rocket 12 each, at ground and air since 2026-12-06; they were lance), the Monolith three beams, and the Heartstone three blasts. Each shot deals the weapon's damage.
+  - Each `shot` event carries the index of its shot in the volley, so the Monolith's beams leave from its three crown shards in turn.
+- **SHB-13**: The Lens Array's laser.
+  - `laser` is a damage type that does 40% against light armour, 110% against heavy armour, 130% against structures and nothing against air. The Lens Array fires it, and nothing else does (owner, 2026-12-05: the lens was too strong against infantry).
+  - Its weapon is a *channelled* laser. It fires only after it has stood still for 10 ticks (planting). Once planted it does not move to chase a target still in its range.
+  - After a move order, a lens that fired within its last cooldown stays where it is for 10 ticks (unplanting) before it walks.
+  - Each firing's `shot` event says how long the beam holds, so the beam is drawn as one continuous laser while it keeps firing.
+- **SHB-14**: Focus. When a Lens Array is ready to fire, it joins a *group*: the planted Lens Arrays of its owner that fire at the same target, are in range of it and are within 4 tiles of the lowest-id lens among them. A group has at most four lenses, taken by id; any others fire alone.
+  - The lowest-id lens leads. It fires the group's beam, which deals the sum of each lens's own damage (rank, aura and Resonance included) raised by 25% for each lens that joins.
+  - The other lenses feed it: they do not fire at the target, and their cooldowns restart with the lead's.
+  - The lead's `shot` event says how many lenses it joins. Each feeder has a `shot` event, weapon `lensFeed`, from the feeder to the lead.
+- **SHB-15**: The Choir heals an area, lifts its army's damage and escorts it from behind (owner, 2026-12-05). It carries nothing.
+  - Every second, each damaged unit of its owner whose centre is within 3 tiles of the Choir's regrows 4 hit points: every kind, infantry squads, vehicles, aircraft, heroes, other Choirs and the Choir itself. It does not mend one unit at a time, as the Field Mender does. A `mend` event, marked `area`, goes with each unit regrown. Two Choirs regrow a unit near both twice.
+  - Units of its owner within 3 tiles of a Choir deal 5% more damage. This adds to a hero's aura (HERO-9) and to Resonance (SHB-9), as they add to each other. Several Choirs do not stack: a unit gets one 5% at most.
+  - On an attack-move it travels with the order, but holds where it is while any other unit of its owner within 3 tiles of it is fighting (has a target), so it stays behind its army instead of leading it. Then it goes on to the point. It never goes after an enemy on its own.
+  - An attack order on an enemy makes it follow that enemy at its own range (3 tiles) and never stop on top of it. It does not fire.
+  - All of it is data, not a kind check: an area `repair`, a `boost` and an `escort` on the Choir's definition.
+- **SHB-16**: The Starfall Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
+- **SHB-17**: Menus.
+  - The main menu shows three faction cards (Aegis Union, Vrax Hive, Shardborn) and an opponent pick of the three. The pick's default is a faction other than the player's.
+  - The URL carries both factions (`?faction=crystal&enemy=human`). The loading screen and score screen know the Shardborn.
+  - The unit sheet has a third tab. The sidebar builds the Shardborn kinds.
+  - The HUD has a third skin, `crystal`: teal and violet on dark glass, sharper than the other two skins but clean, and no text is ever clipped by a cut corner. Only the main HUD frames (the sidebar's big panels, the minimap frame, the result and score panel, the menu's big cards and panel) have uneven cut corners (the longest 14 px, upper left) and the thin teal and violet facet lines, and they are padded to clear the cuts. Small and dense elements (build buttons, buttons, the info panel, toasts, the countdown, list rows, the loading tip, the F1 help sheet) are plain dark glass with at most a small even 4 px chamfer and no coloured diagonal edges. Section headers are angular (a diamond mark and a slanted rule). It applies wherever the skin does: sidebar, HUD, loading screen and menu.
+  - The Choir is an ordinary army unit for the controls: `Q`, a box with combat units, and attack-move include it (CTL-6). The Field Mender already was one (SQD-7), and stays one.
+- **SHB-18**: Online.
+  - A match setup accepts the Shardborn.
+  - The guest picks its own faction in the online panel, and the host's match uses it.
+  - The network version becomes 15.
+- **SHB-19**: In the three.js view, a match draws every Shardborn unit and building with its SHB-2 or SHB-3 model, in the crystal style (SHB-4) and the team colour.
+  - Prism beams are pink, and their bounces are drawn.
+  - The Lens Array's laser (weapon `laser`) holds for as long as it fires. Focus feeders send their beams into the junction in front of the lead lens, and the lead's beam, from that junction, is thicker and brighter.
+  - The Shardling's volley leaves its prism's tip as three small, dull chips, one per shot of the volley.
+  - A Choir's area heal shows as a soft crystal glint on each unit it heals, not a beam to each.
+  - Volleys leave one shot at a time from their own tips, with no gap.
+  - Shattered shards appear as shard tiles, as any field does.
+  - A Shardborn death bursts into crystal fragments. The Starfall Engine's strike comes from the side, a dark crystal meteor (owner, 2026-12-05, second review): over the last moments of the strike's delay a great, dark faceted crystal (deep violet and dark teal, not bright white) comes in from well off to one side of the target, across the screen, on a long, shallow diagonal, with a soft violet and teal trail, then lands in a big flash, rolling shockwave rings, great chunks of crystal thrown out (most of them on the way it came) and a glow that lingers for seconds. The target is marked only on the ground while it falls: no column or cone of light, at the target or the Engine. No smoke or fire; within the R3D-12 brightness cap.
+- **SHB-20**: In the classic view (`?renderer=classic`), every Shardborn kind has a voxel model in crystal colours, and a match plays there without errors.
+- **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
+  - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.
+  - In them the Shardborn AI earns income and trains units of tier 2 and tier 3.
+- **SHB-22**: Air units keep apart (owner, 2026-12-05). Two air units, of any owners, whose centres are closer than the sum of their radii are pushed apart along the line between them, each by half the overlap, at most 1/24 of a tile a tick, so a flying unit keeps moving along its path. Coincident ones split along an axis set by the lower id. Pairs are taken in a fixed order and every push is summed before any is applied; only the map's edge limits them. Ground units are not pushed by aircraft. Aegis and Vrax have no aircraft, so this changes nothing for them.
+
+**Measured in milestone 1** (Balance workflow, `shardborn` match test, seeds 1-2, every map, both sides, Hard against Hard), 2026-12-05:
+
+| Run | Change | Shardborn against Aegis | Shardborn against Vrax |
+|---|---|---|---|
+| 1 | first draft | won 10, lost 1, 1 undecided | won 11, lost 1 |
+| 2 | Root Spire mines one hauler's worth; one Tumbler fewer per field | won 10, lost 2 | won 11, 1 undecided |
+| 3 | prism 70% against armour, 60% against buildings | won 9, lost 2, 1 undecided | won 9, lost 1, 2 undecided |
+| 4 | Resonance 20% shared, +3% per ally up to 12% | won 6, lost 4, 2 undecided | won 6, lost 5, 1 undecided |
+| 5 | owner's review: Shardling shard volleys (pierce), Choir area heal and +5% boost, Lens laser weak against infantry, aircraft keep apart | won 5, lost 6, 1 undecided | won 7, lost 4, 1 undecided |
+| 6 | Monolith fires rail (weak against infantry) | won 4, lost 6, 2 undecided | won 7, lost 4, 1 undecided |
+| 7 | owner's third review: Geode fires rail 36, Shardling ground only, Splinter rocket (hits air), Flicker hits air, Lens range 13, Aegis Bulwark range 5; Root Spire take 24 to 10, Tumbler table as the Shard Hauler's | won 2, lost 9, 1 undecided | won 1, lost 10, 1 undecided |
+
+After run 4 the Shardborn won 57% of decided games (12 of 21), after run 5 55% (12 of 22), and after run 6 52% (11 of 21), inside the milestone 3 marks (at most 75% of a pairing, 60% over all), on a small series. Milestone 3 measures it on a larger one. In every game the Shardborn AI earned income by minute 3 and trained tier 2 and tier 3 units.
+
+Run 7 fell to 3 wins of 22 decided games. Three experiments on the same series (Root Spire take 14, 18 and 24, all else as run 7) won 7 of 22, 4 of 23 and 4 of 21: the old take does not restore the balance, so the fall comes from the owner's combat changes, not the smaller take, and the take stays at 10 as the owner asked. The run 7 games also show what milestone 2 must fix in the AI rather than the data: the Shardborn kept two Root Spires all game while their opponents expanded to three to five refineries by minute 12, and they trained the Heartstone in only 2 of 24 games, both of which they won. Milestone 2 brings the AI's play up first; milestone 3 tunes the numbers against it.
+
+**Economy, measured 2026-12-06** (the owner asked whether Tumblers harvest too fast or Shardborn units build too slowly). Headless Hard-against-Hard AI matches, 12 000 ticks, Shardborn against Aegis and against Vrax from both seats. Income is the credits gathered in that minute (bonus included); "others" is the average of the Aegis and Vrax AIs in the same games.
+- Before (take 24, one Tumbler fewer per field; Crossroads and Riverbed, seeds 1 to 3, 24 games): the Shardborn gathered +25% at minute 3 (11 695 against 9 376, of which the Root Spires 2 968), −0.2% at minute 5, +5.0% at minute 8 and +5.9% at minute 10. A Tumbler delivered 12 to 20% more a minute than a Shard Hauler or Gorger (its Root Spire stands on the field, so its trips are short), and the Root Spires added about 3 000 a minute in the first four minutes on top of the same opening haulers. The Shardborn banked 2 to 2.5 times as many credits at minutes 2 to 5 (5 552 against about 2 200 at minute 3) with as many factories and barracks, and fewer Tumblers (4.5 against 5.9 at minute 3, 6.3 against 9.1 at minute 5). Build times and costs match their counterparts (Tumbler 400 and 450 ticks, as the Shard Hauler; Geode Forge 875 and 700). So both: they earned faster early, and could not spend it as fast.
+- After (take 10, the Shard Hauler's Tumbler table; seed 1 on both maps, 8 games, matched against the same games before): +7.4% at minute 3 (was +20.5% on these games), −13.9% at minute 5 (was −4.3%), −1.3% at minute 8 (was −5.2%), −2.5% at minute 10 (was +1.9%). Banked credits no longer run away: 2 842 against 2 357 at minute 3 (was 5 347 against 2 334) and 2 015 against 2 403 at minute 5. Minute 5 is still below the ±8% band: the Shardborn AI still has fewer Tumblers then (6.8 against 8.9) although the table no longer holds it back, which points to how it trains Tumblers (milestone 2). A small series; the Balance workflow measures it on a larger one.
+
+## Milestone 2 requirements
+
+Issue #221. The owner asked to continue with the next stages on 2026-12-06. Milestone 1's Balance run 7 showed what the AI lacks: the Shardborn kept two Root Spires all game while their opponents grew to three to five refineries, and trained their hero in 2 of 24 games. Milestone 2 makes the AI play the faction's own way, then gives the faction its own sound. The faction's numbers stay as milestone 1 left them, except where a requirement below names a change; milestone 3 tunes them against this AI.
+
+The AI parts are written for any faction whose data has the property (a building that mines, a unit that focuses, links or escorts), not by kind, as milestone 1's mechanics are. Aegis and Vrax AIs play as before: SHB-6's state hash holds.
+
+- **SHB-23**: Rooted expansion. The AI places Root Spires over fields.
+  - Placing a building that mines (SHB-10), the AI prefers sites whose reach covers the most shard tiles of the field it is for that no mining building of its own reaches yet, and then sites over the field rather than beside it; the "never build on crystal" penalty does not apply to it.
+  - Infill (2026-12-06): once its lab is ordered (or before it, while it has fewer than five production buildings), it builds another Root Spire whenever a field within 24 tiles of its headquarters that it can build at, and that no enemy holds, has at least 6 shard tiles out of every Root Spire's reach; up to 8 Root Spires. It comes after the production buildings and the lab, ahead of turrets and the superweapon. (Ahead of the lab it starved the Vault: no Heartstone or Lens Array in 24 games.)
+  - It expands as AI-18 and AI-44 do, field by field, with Root Spires: a third and later Root Spire on the next field once the mined ones run low or its income calls for it, and at least as soon as an Aegis or Vrax AI would build its third refinery.
+  - Measured in the SHB-21 series (Hard, seeds 1-2, every map, both sides): at minute 12 the Shardborn AI has at least three Root Spires standing in at least half of the games still running then.
+- **SHB-24**: Tumblers. The Shardborn AI trains Tumblers to the ideal counts (AI-43) as soon as its Geode Forge stands, at the hauler priority the other factions' haulers have. Measured in the SHB-21 series: its median hauler count at minute 5 is at least that of its opponents less one.
+- **SHB-25**: The Heartstone. The Shardborn AI's lab timing and hero rule (HERO-1) bring the Heartstone into games that last: in the SHB-21 series it trains one in at least half of the games still running at minute 12. From minute 7, while its Vault stands and it has no hero alive or queued, an AI whose units link (SHB-9) saves the hero's whole price as it saves for its lab, and takes the hero as soon as it can pay it (the other AIs keep HERO-1's 400 to spare).
+- **SHB-26**: Lens batteries. The AI moves its Lens Arrays as a group, within the Focus distance (4 tiles) of each other, and gives them one target when it can, so Focus joins them.
+  - Its waves keep the lenses behind the front, as artillery is kept (AI-21's reach), and it lets a planted lens finish its target before moving it on, unless the wave is retreating.
+  - As built (2026-12-06): a wave's lenses take no part in its concave; they move to one point 3 tiles behind its front. No move order reaches a planted lens that has a target unless it is retreating (AI-37), and planted lenses within 4 tiles of the lowest-id one firing take its target when it is in their range. A move order unplants a lens (SHB-13), so before this the wave's hop every 3 seconds cut its beam.
+  - Measured in the SHB-21 series: at least 40% of Lens Array firings are part of a Focus group of two or more, over all games with at least two lenses.
+- **SHB-27**: Resonance formations. A Shardborn wave moves and fights as a tight group: it gathers before it sets out and closes up while it travels, so most of its units stay linked (SHB-9). Measured in the SHB-21 series: during fights, Shardborn units of a wave have on average at least two linked allies. The gathering (AI-11), the ball (AI-41) and the concave (AI-42) already did so. In its first six minutes a resonant Balanced or Doomsday AI sets out only with heavy armour in its army (a unit that would stand in a concave's front row): a first wave of Shardlings alone went out and died, and left the base open to the Vrax swarm (2026-12-06).
+- **SHB-28**: Choirs. The AI trains Choirs as the other factions train Field Menders (AI menders, SQD-7), and sends each with a wave, behind it (SHB-15's escort). Measured in the SHB-21 series: the Shardborn AI trains at least one Choir in at least half of the games still running at minute 10.
+- **SHB-29**: Counters. The Shardborn mix answers what the AI has seen (SKM-6, AI-19): enemy aircraft with Splinters and Flickers, armour with Geodes, Lens Arrays and Splinters, infantry with Shardlings and Geodes, the crushers. Unit tests show the tilt for each kind of enemy army. A resonant Balanced AI grows by factories first, as Doomsday does, and keeps Doomsday's walker share (WLK-7): at equal cost in open battles (tests/unit/battle.ts) the Geode and Monolith win against every Aegis and Vrax army tried, and the Shardling and Lens Array lose to all of them (2026-12-06). A tilt of the mix away from Shardlings, and keeping Lens Arrays out of the answer to infantry, both measured worse and were left out.
+- **SHB-30**: Personalities and difficulty. Raider, Balanced and Doomsday play the Shardborn in their character (AI-13 to AI-16); Doomsday's tech leans to Geodes, Lens Arrays, Monoliths and the Heartstone, and it fires the Starfall Engine as it does its own superweapon. Hard beats Medium and Medium beats Easy more often than not with a Shardborn side (AI-28).
+- **SHB-31**: Better play, measured. In the SHB-21 series, with the faction's numbers unchanged from milestone 1, the Shardborn win at least 35% of the decided games over both opponents, and at least a quarter against each. (Milestone 1 ended at 2 of 11 against Aegis and 1 of 11 against Vrax.) The mark was 35% against each; measured, the Aegis pairing reached 27% on seeds 1-2 and 41% on seeds 1-8 (2026-12-06), so milestone 3 brings each pairing to 35% and to its balance marks.
+
+**Measured in milestone 2** (Balance workflow, `shardborn` match test, Hard against Hard, every map, both sides), 2026-12-06. "Seeds 1-2" is the SHB-21 series (24 games); wider series check the noise of a 24-game series, which is about ten points.
+
+| Run | Change | Seeds | Shardborn against Aegis | against Vrax | Root Spires ≥3 at m12 | Heartstone | Focus share | Median haulers m5 |
+|---|---|---|---|---|---|---|---|---|
+| 47540155166 | milestone 1's AI | 1-2 | won 2, lost 9, 1 undecided | won 1, lost 10, 1 undecided | 3 of 20 | 1 of 20 | 51% | 8 against 9 |
+| 47572628491 | infill ahead of the lab, Heartstone saving, lens batteries | 1-2 | won 7, lost 4, 1 undecided | won 4, lost 7, 1 undecided | 14 of 16 | 0 of 16 (no Vault) | — | 8 against 9 |
+| 47573594470 | infill after the lab | 1-4 | won 10, lost 13, 1 undecided | won 8, lost 16 | 31 of 40 | 38 of 40 | 59% | 8 against 9 |
+| 47573609676 | and factory-first growth, Doomsday's walker share | 1-4 | won 13, lost 9, 2 undecided | won 10, lost 13, 1 undecided | 31 of 40 | 38 of 40 | 62% | 9 against 9 |
+| 47575115889 | the same | 5-8 | won 9, lost 15 | won 8, lost 14, 2 undecided | 33 of 41 | 40 of 41 | 56% | 8 against 9 |
+| 47575108894 | and first waves wait for heavy armour (final) | 1-4 | won 8, lost 15, 1 undecided | won 12, lost 12 | 33 of 42 | 38 of 42 | 59% | 9 against 9 |
+| 47575112953 | the same | 5-8 | won 11, lost 12, 1 undecided | won 15, lost 8, 1 undecided | 33 of 37 | 37 of 37 | 57% | 9 against 9 |
+| 47575792976 | the same, the SHB-21 series | 1-2 | won 3, lost 8, 1 undecided | won 8, lost 4 | 16 of 22 | 20 of 22 | 61% | 8.5 against 9 |
+
+In the last run the Shardborn trained a Choir in all 24 games running at minute 10, and fighting Shardborn units had 31 linked allies on average (a Choir links everything within 5 tiles of it). Variants tried and dropped: a mix tilted away from Shardlings (won 9 of 24), no Lens Arrays against infantry (22 of 46, but no lenses at all and so no Focus), Tumblers held back while attacked (with other changes: 7 haulers at minute 5 against 9), two Refractors when attacked in the opening (with the final AI, 14 of 48). Over seeds 1-8 the final AI won 19 of 46 decided games against Aegis (41%) and 27 of 47 against Vrax (57%). The early losses left are on Riverbed against the Vrax swarm, and at equal cost the Shardling loses to every army tried: milestone 3's numbers.
+
+SHB-30 (run 47576249469, Medium unless named, seeds 1-2): the higher level won 38 of 40 decided ladder games (Hard against Medium and Medium against Easy, the Shardborn on the higher side against each faction and on the lower side against Aegis and Vrax). Raider's first waves set out at 1.3 to 1.9 minutes; the tech share (tanks, artillery, walkers and the hero by cost) was Doomsday 0.72, Balanced 0.67, Raider 0.66; Doomsday ordered its Vault at about 2.3 minutes against Balanced's 8, and fired the Starfall Engine in 2 of the 4 games it ran long enough. Faction balance for Aegis against Vrax (ROS-4, run 47575797225, 8 shards) is unchanged by the Shardborn AI: 6 to 6.
+- **SHB-32**: Crystal sound. The Shardborn have a palette of their own (AUD-6): glassy and resonant, struck and bowed glass, ringing partials with a soft attack, never the Aegis metal or the Vrax wet noise.
+  - Every world sound a Shardborn kind makes has a crystal recipe: shard volleys, the prism beam and its bounce, the Lens Array's held laser and the Focus beam, rail beams, the Heartstone's blasts, deaths (a shatter), Shatter's shard patch, buildings growing and finishing, the Root Spire mining, the Choir's heal, the Starfall Engine's charge and strike.
+  - A building grows when it is placed and a Root Spire mines each time it takes shards: the simulation reports both as events (`place`, `mine`) for the sound to follow. Aegis and Vrax have no sound for a placed building. A Shardborn player's construction-finished cue (AUD-11) rings in glass.
+  - Movement (AUD-8): a low hover hum for Tumblers, Flickers and Choirs; glassy footfalls for the Monolith, Lens Array and Heartstone; a rolling grind for the Geode; soft crystal patter for squads. Low and soft, as AUD-8 asks.
+  - Acknowledgements (UI-13): Shardborn units answer in a crystal voice, pitched by kind as now.
+  - The loudness rules hold (AUD-7, AUD-9, AUD-12): the dense-battle peak and the mix stay within their marks.
+- **SHB-33**: The Shardborn theme (AUD-14). The menu score and the in-match music carry a Shardborn theme: slow, glassy and spacious, resonant pads and a low pulse. It plays when the Shardborn are picked, as the other themes do. As AUD-14 asks, no voice in the music is bell-like, chime-like or brass-like: the glass is in the pads' timbre, not struck notes.
+
+## Milestone 3 requirements
+
+Issue #223. The pass marks above, made requirements, and the faction's numbers tuned until they hold on the Balance workflow. Only Shardborn numbers change (`src/data/shardborn.ts`, `src/sim/crystal.ts`), within the owner's decisions of 2026-12-05 and 2026-12-06 in the roster notes (the Lens Array's range and laser, the Geode's and Monolith's rail, the Shardling's ground-only volleys, the Splinter's rocket and the Flicker's reach into the air, the Choir's area heal and boost, the Root Spire's take, the Bulwark Tank's range). Aegis and Vrax play as before: SHB-6's state hash holds, and so the Aegis and Vrax series of AI-25, AI-32, AI-14 and AI-15 play the same games as before.
+
+- **SHB-34**: Three-way faction balance (ROS-4, extended). In full matches between equal Hard AIs on every map, from both sides, for every ordered pairing of two different factions (Aegis and Vrax, Aegis and Shardborn, Vrax and Shardborn, each both ways round): no faction wins more than three quarters of the decided games of any pairing, and none wins more than 60% of all its decided games. The match test plays one series of all six orderings (seeds 1-2 by default, 36 games) and checks ROS-4 on the Aegis-Vrax games of it; CI's `faction balance` job plays it whole, as `npm run test:matches -- faction-balance` (three times the games it played before, about ten minutes on a CI runner).
+- **SHB-35**: The Shardborn win at least 35% of the decided games against each opponent in the SHB-21 series, and over seeds 1-8. This restores SHB-31's mark of 35% against each, which milestone 2 amended to a quarter.
+- **SHB-36**: The steamroll series as Shardborn (HAR-5, AI-25). The Hard AI plays the Shardborn against the steamroll opponent playing Aegis and Vrax, each personality, seeds 1 to 8, from both seats (32 games a personality). Its opponent passes the same checks as in the Aegis and Vrax series, and each personality wins at least: Raider 16, Balanced 7, Doomsday 6 (two games under the first measurement, 18, 9 and 8, 2026-12-06).
+- **SHB-37**: The tank-spam series as Shardborn (HAR-7, AI-32). The Hard AI plays the Shardborn against the tank-spam opponent (Aegis), without and with Field Menders, each personality, seeds 1 to 8, from both seats (16 games a personality and flavour). Its opponent passes the same checks as in the Vrax series. The Hard AI wins at least, by personality Raider / Balanced / Doomsday: without Menders 8 / 14 / 14, with them 3 / 14 / 14 (two games under the first measurement, 10 / 16 / 16 and 5 / 16 / 16, 2026-12-06).
+- **SHB-38**: The personality series as Shardborn (AI-14, AI-15). Player 0 plays the Shardborn with each personality against a Balanced Aegis and a Balanced Vrax, Medium against Medium, seeds 1 to 4 (8 games), as long as the AI-14 and AI-15 series. Raider sets out before minute 4 in every game and aims more than half of its early waves at the economy, more of them than a Shardborn Balanced. Doomsday orders its Vault before a Shardborn Balanced in every game, trains at least two Shardling squads, takes its superweapon only under AI-15's conditions, has a tech share at least 0.04 above Balanced's, and wins at least 1 of its 8 games (its first measurement, 2026-12-06; the Aegis and Vrax Doomsday's mark is 3).
+
+The Shardborn series of SHB-36 to SHB-38 are played only when the environment has `SHARDBORN_SERIES=1`. CI's steamroll, tank-spam and personality jobs (`steamroll -t raider`, `tankspam -t "no menders raider"`, `personalities -t AI-14` and the rest) leave it unset and so skip them, and take as long as before. The Balance workflow plays them: `-f test=steamroll -f name=SHB-36`, `-f test=tankspam -f name=SHB-37` or `-f test=personalities -f name=SHB-38`, each with `-f vars="SHARDBORN_SERIES=1"`. As in every sharded run, the marks are checked by summing the shards' tallies.
+
+**Measured in milestone 3** (Balance workflow, Hard against Hard, every map, both sides), 2026-12-06. The `shardborn` series (`-f name=SHB-31`) is the Shardborn's games of SHB-34; each variant changes the numbers of milestone 2's final state, and "won" is the Shardborn's wins (lost, undecided). Seeds 1-4 is 48 games, 1-8 is 96.
+
+| Run | Change | Seeds | Shardborn against Aegis | against Vrax | Over both |
+|---|---|---|---|---|---|
+| 47575108894, 47575112953 | milestone 2's final state (milestone 2's runs) | 1-8 | won 19, lost 27, 2 undecided | won 27, lost 20, 1 undecided | 49% |
+| 47577408988 | Geode range 4 to 5 | 1-4 | won 13, lost 10, 1 undecided | won 11, lost 11, 2 undecided | 53% |
+| 47578081000 | the same | 5-8 | won 11, lost 11, 2 undecided | won 18, lost 5, 1 undecided | 64% |
+| 47577417001 | Shardling 7 a shard (was 5) | 1-4 | won 13, lost 10, 1 undecided | won 15, lost 8, 1 undecided | 61% |
+| 47577423612 | Geode range 5, Shardling 7 | 1-4 | won 16, lost 8 | won 16, lost 7, 1 undecided | 68% |
+| 47577430234 | Geode range 5, Shardling 6 and 100 hit points | 1-4 | won 18, lost 6 | won 14, lost 9, 1 undecided | 68% |
+| 47578084217, 47578086950 | Geode range 5, Shardling 6 | 1-8 | won 31, lost 15, 2 undecided | won 26, lost 19, 3 undecided | 63% |
+| 47578372021 | Geode range 5, 600 hit points | 1-8 | won 24, lost 20, 4 undecided | won 31, lost 16, 1 undecided | 60% |
+| 47578375285 | Geode range 5, cost 900 | 1-8 | won 22, lost 23, 3 undecided | won 27, lost 17, 4 undecided | 55% |
+| 47578379139 | Geode range 4.5 (final) | 1-8 | won 27, lost 19, 2 undecided | won 24, lost 22, 2 undecided | 55% |
+| 47579236381 | Geode range 4.5, Shardling 6, Monolith 30 a beam (was 34) | 1-8 | won 26, lost 21, 1 undecided | won 27, lost 21 | 56% |
+| 47579239568 | Geode range 4.5, Shardling 6, Monolith 1100 hit points | 1-8 | won 25, lost 22, 1 undecided | won 25, lost 21, 2 undecided | 54% |
+| 47579242526 | Geode range 4.5, Shardling 6 | 1-8 | won 26, lost 21, 1 undecided | won 26, lost 21, 1 undecided | 55% |
+
+The one change kept is the Geode's range, 4 to 4.5 tiles. The Bulwark Tank (range 5) outranged it by a whole tile, which is why the Aegis pairing lagged the Vrax one (the Brute's claws reach 1.9). At 5 tiles the Geode tipped the Shardborn to about 60% over both opponents. Every variant from run 47578379139 on is within the marks over seeds 1-8, and their differences are within a 96-game series' noise (about seven points a pairing). The Geode's range alone left the most room on the CI series (seeds 1-2), where the variants with a stronger Shardling won 8 of 11 decided games against Vrax, one game under SHB-34's three quarters. The Shardling's damage and the Monolith did not move the result, so they stay as milestone 2 left them.
+
+Final state (commit `8e4846a`, the Geode at range 4.5, on the `shardborn-m3` branch), every mark. A sharded run checks no marks, so each figure is the shards' tallies summed:
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | 47579965840 | Aegis 6 - Vrax 6; Aegis 7 - Shardborn 5; Vrax 7 - Shardborn 5; no game undecided. Totals: Aegis 13 of 24 (54%), Vrax 13 of 24 (54%), Shardborn 10 of 24 (42%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47579962927 | Aegis 19 - Vrax 26, 3 undecided; Aegis 19 - Shardborn 27, 2 undecided; Vrax 22 - Shardborn 24, 2 undecided. Totals: Aegis 38 of 91 (42%), Vrax 48 of 93 (52%), Shardborn 51 of 92 (55%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47579965840 | against Aegis 5 of 12 (42%), against Vrax 5 of 12 (42%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47579962927 | against Aegis 27 of 46 (59%), against Vrax 24 of 46 (52%) | at least 35% each |
+| SHB-36 | 47579968736 | Raider 18, Balanced 9, Doomsday 8 of 32 (against the Aegis opponent 22 of 48, the Vrax one 13 of 48) | 16, 7, 6 |
+| SHB-37 | 47579973247, 47581801398 (all checks green) | without Menders 10 / 16 / 16, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47579977777 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 15 of 17), won 4 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4 or never, tech share 0.753 against 0.681, at least 131 Shardlings trained, struck in 5 games (its superweapon conditions are asserted only in an unsharded run), won 1 of 8 | as SHB-38 |
+| AI-25 (Aegis and Vrax, unchanged) | 47580025189 | Raider 22, Balanced 24, Doomsday 17 of 32 (as Aegis 18 of 48, as Vrax 45 of 48) | 12, 13, 2 |
+| AI-32 (unchanged) | 47580006879 | without Menders 11 / 15 / 15, with them 9 / 15 / 15 of 16 | 1 / 8 / 5, 8 / 8 / 4 |
+| AI-14, AI-15 (unchanged) | 47580010551 | both pass; Doomsday 5 - Balanced 3 | Doomsday at least 3 of 8 |
+
+Riverbed is still the Shardborn's weak map (11 of 32 games won in run 47578379139, against 21 on Highlands and 19 on Crossroads): mostly from the north seat, a rifle or Skitterer rush reaches the base at 2 to 3 minutes while the Shardborn AI banks 2 500 to 4 500 credits it has no buildings to spend on, and its Shardlings lose the fight. A stronger Shardling did not change it (runs 47579236381 to 47579242526). It is the AI's opening, not the faction's numbers, and is left for later work.

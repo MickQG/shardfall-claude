@@ -6,6 +6,8 @@ const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; font: 13px/1.3 var(--font-body); color: var(--ink); }
 #hud .panel { position: absolute; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r-s); clip-path: var(--clip-s); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
 #hud #minimap-box { left: 12px; bottom: 12px; padding: 8px; }
+/* The Shardborn minimap frame is a big frame: the facet cuts, and 12 px of padding so the map clears the 14 px upper-left cut (SHB-17). */
+#hud[data-faction="crystal"] #minimap-box { padding: 12px; background: var(--panel-big); border-radius: var(--r); clip-path: var(--clip); }
 #hud #minimap-box canvas { display: block; cursor: crosshair; }
 #hud #info { left: 50%; bottom: 12px; transform: translateX(-50%); min-width: 240px; text-align: center; }
 #hud #info.empty { display: none; }
@@ -16,7 +18,7 @@ const CSS = `
 #hud #result { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: rgba(4,8,12,.72); pointer-events: auto; text-align: center; }
 #hud #result h1 { margin: 0; font-size: 64px; letter-spacing: .2em; text-shadow: 0 2px 0 rgba(0,0,0,.3); }
 #hud #result .sub { max-width: min(640px, calc(100vw - 32px)); color: var(--ink); }
-#hud #result .score { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 14px 18px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+#hud #result .score { background: var(--panel-big); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 14px 18px; max-width: calc(100vw - 32px); box-sizing: border-box; }
 #hud #result table { border-collapse: collapse; font-size: 13px; margin: 0 auto; }
 #hud #result th, #hud #result td { padding: 3px 12px; text-align: right; font-variant-numeric: tabular-nums; }
 #hud #result th { font-family: var(--font-head); font-stretch: 87.5%; letter-spacing: .1em; text-transform: uppercase; }
@@ -46,9 +48,10 @@ const CSS = `
 #hud #selbox { position: fixed; border: 1px solid var(--accent); background: rgba(127,245,205,.12); display: none; pointer-events: none; }
 #hud[data-faction="human"] #selbox { background: rgba(111,211,255,.12); }
 #hud[data-faction="alien"] #selbox { background: rgba(182,255,92,.12); }
+#hud[data-faction="crystal"] #selbox { background: rgba(95,242,224,.12); }
 #hud #help { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; }
 #hud #help.on { display: flex; }
-#hud #help .sheet { position: relative; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; box-sizing: border-box; padding: 20px 24px 22px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); pointer-events: auto; }
+#hud #help .sheet { position: relative; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; box-sizing: border-box; padding: 20px 24px 22px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip-doc); box-shadow: var(--frame-shadow); pointer-events: auto; }
 #hud #help h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: .18em; color: var(--accent); }
 #hud #help .close { position: absolute; right: 14px; top: 14px; padding: 4px 12px; font-size: 13px; }
 #hud #help table.controls { border-collapse: collapse; width: 100%; font-size: 13px; }

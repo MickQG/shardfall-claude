@@ -1,9 +1,12 @@
 import { AudioEngine } from './engine';
-import { WORLD_SOUNDS } from './recipes';
+import type { Faction } from '../data/defs';
+import { CRYSTAL_SOUNDS, MOVE_CLASSES, WORLD_SOUNDS, type MoveClass, type WorldName } from './recipes';
+
+const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 
 /**
  * Renders a dense battle through the real engine graph into an OfflineAudioContext and reports the loudest sample
- * (AUD-12): `count` plays of every kind of sound, from both factions, at full level and spread over `seconds`,
+ * (AUD-12, SHB-32): `count` plays of every kind of sound, from all three factions (the Shardborn's own sounds included), at full level and spread over `seconds`,
  * with the per-name rate limit off so the voice budget and the limiter do all the work. For tests.
  */
 export async function renderBurst(count = 200, seconds = 3): Promise<{ peak: number; started: number; dropped: number; requested: number }> {
@@ -19,8 +22,10 @@ export async function renderBurst(count = 200, seconds = 3): Promise<{ peak: num
   for (let k = 0; k < steps; k++) {
     void ctx.suspend((k * (seconds - 1)) / steps).then(() => {
       for (let j = 0; j < per && n < count; j++, n++) {
-        const name = WORLD_SOUNDS[n % WORLD_SOUNDS.length] as (typeof WORLD_SOUNDS)[number];
-        engine.play(name, 1, { faction: n % 2 ? 'alien' : 'human', size: 1 + (n % 3) * 0.5, pan: ((n * 37) % 21) / 10 - 1, near: 1 });
+        const faction = FACTIONS[n % 3] as Faction;
+        const names: readonly WorldName[] = faction === 'crystal' ? CRYSTAL_SOUNDS : WORLD_SOUNDS;
+        const name = names[Math.floor(n / 3) % names.length] as WorldName;
+        engine.play(name, 1, { faction, size: 1 + (n % 3) * 0.5, pan: ((n * 37) % 21) / 10 - 1, near: 1 });
       }
       void ctx.resume();
     });
@@ -36,9 +41,9 @@ export async function renderBurst(count = 200, seconds = 3): Promise<{ peak: num
 
 /**
  * Renders a few bars of the score through the real engine graph (AUD-13, AUD-16): the calm layer and, at `level` above zero,
- * the battle layer, with the faction theme. Reports the loudness after the first two seconds, once the layers have crossfaded.
+ * the battle layer, with `faction`'s theme (AUD-14, SHB-33). Reports the loudness after the first two seconds, once the layers have crossfaded.
  */
-export async function renderMusic(level: number, musicOn = true, bars = 5): Promise<{ rms: number; peak: number }> {
+export async function renderMusic(level: number, musicOn = true, bars = 5, faction: Faction = 'human'): Promise<{ rms: number; peak: number }> {
   const rate = 22050;
   const seconds = bars * 4 * 0.55 + 1;
   const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
@@ -46,7 +51,7 @@ export async function renderMusic(level: number, musicOn = true, bars = 5): Prom
   engine.attach(ctx);
   engine.setVolume(1);
   engine.setMusicOn(musicOn);
-  engine.startMusic(3, false, 'human');
+  engine.startMusic(3, false, faction);
   engine.setBattleLevel(level);
   engine.pumpMusic(seconds);
   const buf = await ctx.startRendering();
@@ -108,7 +113,7 @@ export async function renderSoundscape(seconds = 3): Promise<{ rms: number; peak
   const engine = new AudioEngine();
   engine.attach(ctx);
   engine.setVolume(1);
-  engine.setMovement({ vehicle: 1, walker: 1, infantry: 1, swarm: 1, skim: 1 });
+  engine.setMovement(Object.fromEntries(MOVE_CLASSES.map((c) => [c, 1])) as Record<MoveClass, number>);
   engine.setAmbience({ water: 1, rumble: 1 });
   const buf = await ctx.startRendering();
   const d = buf.getChannelData(0);

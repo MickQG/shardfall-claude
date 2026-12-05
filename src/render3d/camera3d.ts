@@ -41,3 +41,13 @@ export function cameraPose(cam: Camera): Pose {
   const len = Math.hypot(1, rise, 1);
   return { position: [t.x + d / len, (d * rise) / len, t.y + d / len], target: [t.x, 0, t.y] };
 }
+
+/** The near and far clip distances of the 3D camera, world units. */
+export const NEAR = 0.5;
+export const FAR = 400;
+/**
+ * How far past the screen edge a point still counts as in view, as a share of the half screen (0.5: a quarter of the
+ * screen beyond each edge): enough for the largest unit's pick reach at the closest zoom (about 200 px), so a unit
+ * whose body hangs over the edge stays clickable, and far from the camera plane, where projected sizes blow up.
+ */
+export const VIEW_MARGIN = 0.5;

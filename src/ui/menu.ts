@@ -8,7 +8,8 @@ import { mountOnlinePanel, ONLINE_CSS } from './onlinePanel';
 import { createUnitSheet, FACTION_INFO } from './unitSheet';
 import { basicsHtml, controlsHtml } from './controlsHelp';
 import { ensureTheme, wordmarkSvg } from './theme';
-import { fitSize } from './fitText';
+import { defaultEnemy } from './factionPick';
+import type { Faction } from '../data/defs';
 import { chooseRenderer, probeGpu } from '../render/chooseRenderer';
 import { holdStill } from '../render/menuPlan';
 import type { MenuScene } from '../render3d/menuScene3d';
@@ -24,6 +25,7 @@ const CSS = `
 #menu .bg { position: absolute; inset: -20%; pointer-events: none; background:
   radial-gradient(40% 35% at 20% 30%, #0f3a3355, transparent 70%), radial-gradient(35% 30% at 80% 70%, #1d2f6655, transparent 70%),
   radial-gradient(30% 25% at 65% 20%, #3a1f4a44, transparent 70%); animation: menu-drift 26s ease-in-out infinite alternate; }
+#menu[data-faction="crystal"] .bg { background: radial-gradient(40% 35% at 20% 30%, #0f3a4a55, transparent 70%), radial-gradient(35% 30% at 80% 70%, #2a1f6655, transparent 70%), radial-gradient(30% 25% at 65% 20%, #3a1f6a44, transparent 70%); }
 #menu[data-faction="alien"] .bg { background: radial-gradient(40% 35% at 20% 30%, #3a4a1255, transparent 70%), radial-gradient(35% 30% at 80% 70%, #4a2f1255, transparent 70%), radial-gradient(30% 25% at 65% 20%, #2a3a1244, transparent 70%); }
 #menu .grid { position: absolute; inset: 0; pointer-events: none; opacity: .18; background-image: linear-gradient(var(--edge) 1px, transparent 1px), linear-gradient(90deg, var(--edge) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse at 60% 60%, #000 20%, transparent 75%); }
 #menu .scene { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -45,27 +47,37 @@ const CSS = `
 #menu section.on { display: flex; animation: panel-in .2s ease-out both; }
 #menu h2 { margin: 6px 0 0; font-size: 14px; letter-spacing: .18em; color: var(--ink-dim); font-weight: 700; }
 #menu h3.grp { margin: 10px 0 -4px; font-size: 14px; letter-spacing: .16em; color: var(--accent-2); }
-#menu .faction { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-#menu .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 20px 20px 18px; border-radius: var(--r); clip-path: var(--clip); border: 1px solid var(--edge); background: var(--panel); box-shadow: var(--frame-shadow); transition: border-color .14s; }
+#menu .faction { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+#menu .faction.enemy .card { padding-top: 12px; padding-bottom: 12px; }
+#menu .faction.enemy .card h3 { font-size: 19px; }
+#menu .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 20px 20px 18px; border-radius: var(--r); clip-path: var(--clip); border: 1px solid var(--edge); background: var(--panel-big); box-shadow: var(--frame-shadow); transition: border-color .14s; }
 #menu .card::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, var(--c) 0%, transparent 70%); opacity: .12; }
 #menu .card:hover { border-color: var(--edge-hi); }
 /* The Aegis card is angular and lightly technical (MENU-12): the two original chamfers, thin brackets in the other two corners and a small tech label. Flat, no glow. */
 #menu .card[data-faction="human"] { --clip: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 #menu .card[data-faction="human"]::after { display: none; }
+/* The Shardborn card wears its skin's asymmetric facet cut (theme.ts). */
 #menu .card .trim { position: absolute; inset: 7px; pointer-events: none; opacity: .6; --b: var(--c);
   background:
     linear-gradient(var(--b), var(--b)) 100% 0 / 12px 1px no-repeat, linear-gradient(var(--b), var(--b)) 100% 0 / 1px 12px no-repeat,
     linear-gradient(var(--b), var(--b)) 0 100% / 12px 1px no-repeat, linear-gradient(var(--b), var(--b)) 0 100% / 1px 12px no-repeat; }
 #menu .card.sel .trim { opacity: 1; }
 #menu .card .tag { position: absolute; right: 18px; top: 11px; font-family: var(--font-head); font-stretch: 87.5%; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-dim); opacity: .85; white-space: nowrap; pointer-events: none; }
-@container (max-width: 250px) { #menu .card .tag { display: none; } }
-#menu .card.sel { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+@container (max-width: 310px) { #menu .card .tag { display: none; } }
+/* The picked faction (MENU-1): a thick inset frame and glow in the faction's accent, a tinted fill, a SELECTED badge; the others dim and lift on hover. */
+#menu .card .pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 17px; margin: 0 0 6px; padding: 0 9px 0 7px; font: 800 10.5px/1 var(--font-head); font-stretch: 87.5%; letter-spacing: .16em; text-transform: uppercase; color: #04121a; background: var(--c); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); visibility: hidden; pointer-events: none; }
+#menu .card.sel .pick { visibility: visible; }
+#menu .card.sel .pick::before { content: '\\2713'; font-size: 12px; }
+#menu .card.sel { border-color: var(--c); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 26%, #0b1118), color-mix(in srgb, var(--c) 8%, #0b1118)); box-shadow: inset 0 0 0 3px var(--c), inset 0 0 34px color-mix(in srgb, var(--c) 45%, transparent); }
+#menu .card.sel::after { opacity: .3; }
+#menu .faction .card:not(.sel) { opacity: .62; filter: saturate(.7); transition: opacity .14s, filter .14s, border-color .14s, transform .14s; }
+#menu .faction .card:not(.sel):hover, #menu .faction .card:not(.sel):focus-visible { opacity: 1; filter: none; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c), inset 0 0 18px color-mix(in srgb, var(--c) 22%, transparent); transform: translateY(-2px); }
+#menu .faction .card:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 #menu .card h3 { margin: 0 0 2px; font-size: 25px; letter-spacing: .08em; color: var(--c); }
 #menu .card .sub { font-family: var(--font-head); font-stretch: 87.5%; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 10px; }
 #menu .card p { margin: 0; color: var(--ink); font-size: 13.5px; }
 #menu .card { container-type: inline-size; padding-left: 16px; padding-right: 16px; }
-#menu .card .hero { margin-top: 10px; font: 600 clamp(11px, 3.5cqw, 12px)/1.3 var(--font-head); font-stretch: 87.5%; letter-spacing: .01em; white-space: nowrap; color: var(--ink); }
-@media (max-width: 1100px) { #menu .card .hero { font-size: 12px; white-space: normal; } }
+#menu .card .hero { margin-top: 10px; font: 600 12px/1.3 var(--font-head); font-stretch: 87.5%; letter-spacing: .01em; color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 480px) { #menu .card { padding: 16px 12px 14px; } }
 #menu .card .hero b { color: var(--c); }
 #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -112,32 +124,20 @@ const CSS = `
 @media (max-width: 860px) { #menu { display: block; overflow: auto; } #menu .rail { overflow: visible; border-right: 0; border-bottom: 1px solid var(--edge); padding: 24px 16px 12px; } #menu .main { overflow: visible; padding: 20px 16px 28px; } #menu .panel { padding: 18px 14px 22px; } #menu .faction, #menu .maps { grid-template-columns: 1fr; } }
 `;
 
-type Pick = { faction: 'human' | 'alien'; difficulty: 'easy' | 'medium' | 'hard'; personality: PersonalityChoice };
+type Pick = { faction: Faction; enemy: Faction | null; difficulty: 'easy' | 'medium' | 'hard'; personality: PersonalityChoice };
 type Mode = 'single' | 'multi' | 'howto' | 'settings';
 
 /** How long START fades the menu to black before the game loads (MENU-13). */
 const LEAVE_MS = 380;
 
-/** The Aegis card's hero line (MENU-7): short enough to sit on one row of the card. */
+/** The Aegis card's hero line (MENU-7). */
 export const HUMAN_HERO_LINE = 'Paladin, a giant assault walker with cannons and missiles.';
 
-const FACTIONS = [
+export const MENU_FACTIONS = [
   { id: 'human', sub: 'Humans · armour and firepower', text: 'Structured combined arms: rifle squads, rocketeers, tanks and artillery behind pulse turrets.', hero: HUMAN_HERO_LINE },
   { id: 'alien', sub: 'Aliens · speed and regeneration', text: 'Fast, organic swarms: skitterers, spitters and brutes that heal between fights.', hero: 'Dreadstrider, a towering six-legged walker with an acid cannon.' },
+  { id: 'crystal', sub: 'Crystal beings · focus and volleys', text: 'Silent faceted crystals: shard beams that bounce, lenses that focus into one laser, and fallen units that leave shards behind.', hero: 'Heartstone, a crystal colossus that fires blasts in threes.' },
 ] as const;
-
-/** One-row rule (MENU-7): at 1100 px and wider the hero line does not wrap, so it shrinks until it fits its card, whatever face the device has. */
-export function fitHeroLines(root: HTMLElement): void {
-  const wide = matchMedia('(min-width: 1101px)').matches;
-  root.querySelectorAll<HTMLElement>('.card .hero').forEach((el) => {
-    el.style.fontSize = '';
-    if (!wide) return;
-    el.style.fontSize = `${fitSize((px) => {
-      el.style.fontSize = `${px}px`;
-      return el.scrollWidth;
-    }, el.clientWidth)}px`;
-  });
-}
 
 export function showMenu(): void {
   ensureTheme();
@@ -148,16 +148,18 @@ export function showMenu(): void {
   root.id = 'menu';
   root.className = 'skin';
   root.dataset.faction = 'human';
-  const factionCards = FACTIONS.map((f) => {
+  const factionCards = MENU_FACTIONS.map((f) => {
     const info = FACTION_INFO[f.id];
     const tech = f.id === 'human' ? '<i class="trim" aria-hidden="true"></i><span class="tag" aria-hidden="true">AEG-01 // Combined arms</span>' : '';
-    return `<button class="card skin" data-faction="${f.id}" style="--c:${info.color}">${tech}<h3>${info.name}</h3><div class="sub">${f.sub}</div><p>${f.text}</p><div class="hero">Hero: <b>${f.hero}</b></div></button>`;
+    return `<button class="card skin" data-faction="${f.id}" style="--c:${info.color}">${tech}<span class="pick" aria-hidden="true">Selected</span><h3>${info.name}</h3><div class="sub">${f.sub}</div><p>${f.text}</p><div class="hero">Hero: <b>${f.hero}</b></div></button>`;
   }).join('');
+  // The opponent's faction: the same three, picked separately; the default is a faction other than the player's (SHB-17).
+  const enemyCards = MENU_FACTIONS.map((f) => `<button class="card skin" data-enemy="${f.id}" style="--c:${FACTION_INFO[f.id].color}"><span class="pick" aria-hidden="true">Selected</span><h3>${FACTION_INFO[f.id].name}</h3><div class="sub">${f.sub.split(' · ')[0]}</div></button>`).join('');
   root.innerHTML = `
     <div class="bg"></div><div class="grid"></div><div class="scene"></div>
     <nav class="rail" aria-label="Main menu">
       <h1>${wordmarkSvg()}</h1>
-      <div class="tag">Real-time strategy · Aegis vs Vrax</div>
+      <div class="tag">Real-time strategy · Aegis · Vrax · Shardborn</div>
       <button class="nav" data-mode="single">Single player</button>
       <button class="nav" data-mode="multi">Multiplayer <span class="badge" id="mp-badge" hidden>Unavailable</span></button>
       <button class="nav" id="info-btn" aria-label="Unit info">Units</button>
@@ -168,6 +170,8 @@ export function showMenu(): void {
       <section data-panel="single">
         <h2 class="hdr">Choose your faction</h2>
         <div class="faction">${factionCards}</div>
+        <h2 class="hdr">Opponent faction</h2>
+        <div class="faction enemy" role="group" aria-label="Opponent faction">${enemyCards}</div>
         <h2 class="hdr">Opponent</h2>
         <div class="row"><div class="seg" role="group" aria-label="Opponent"><button data-diff="easy">Easy</button><button data-diff="medium">Medium</button><button data-diff="hard">Hard</button></div><div class="seg" role="group" aria-label="Personality" title="How the opponent plays: revealed when the game ends"><button data-pers="random">Random</button><button data-pers="raider">Raider</button><button data-pers="balanced">Balanced</button><button data-pers="doomsday">Doomsday</button></div><button id="units-btn" aria-label="View units"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 7l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>View units</button></div>
         <h2 class="hdr">Map</h2>
@@ -208,9 +212,6 @@ export function showMenu(): void {
   // Listeners on the window end with the menu, so none is left behind when an online match starts in this page.
   const life = new AbortController();
   let scene: MenuScene | null = null;
-  fitHeroLines(root);
-  window.addEventListener('resize', () => fitHeroLines(root), { signal: life.signal });
-  void document.fonts?.ready.then(() => fitHeroLines(root));
   const sheet = createUnitSheet(life.signal, (open) => scene?.setPaused(open));
   let settings: Settings = loadSettings(safeStorage());
   const save = (patch: Partial<Settings>): void => {
@@ -243,7 +244,7 @@ export function showMenu(): void {
   window.addEventListener('pointerdown', beginMusic, { signal: life.signal, once: true });
   window.addEventListener('keydown', beginMusic, { signal: life.signal, once: true });
   showMuted();
-  const pick: Pick & { map: MapId; mapSeed: number } = { faction: 'human', difficulty: 'medium', personality: settings.personality, map: settings.map, mapSeed: resolveMapSeed(settings.mapSeed) };
+  const pick: Pick & { map: MapId; mapSeed: number } = { faction: 'human', enemy: null, difficulty: 'medium', personality: settings.personality, map: settings.map, mapSeed: resolveMapSeed(settings.mapSeed) };
   // The Generated card (MENU-6): its thumbnail and seed box follow the current map seed, which is always one that
   // produces a map (MAP-9).
   const seedBox = root.querySelector<HTMLInputElement>('#map-seed')!;
@@ -263,6 +264,8 @@ export function showMenu(): void {
   showSeed();
   seedBox.addEventListener('change', () => useSeed(mapSeedOf(seedBox.value, pick.mapSeed)));
   let mode: Mode = 'single';
+  /** The opponent's faction: the picked one, or a faction other than the player's. */
+  const enemyOf = (): Faction => pick.enemy ?? defaultEnemy(pick.faction);
   // The live faction scene (MENU-10): in the 3D view only, loaded after the menu is up so three.js never delays it.
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let sceneClosed = false;
@@ -307,6 +310,7 @@ export function showMenu(): void {
     root.querySelectorAll<HTMLElement>('[data-mode]').forEach((e) => e.classList.toggle('sel', e.dataset.mode === mode));
     root.querySelectorAll<HTMLElement>('[data-panel]').forEach((e) => e.classList.toggle('on', e.dataset.panel === mode));
     root.querySelectorAll<HTMLElement>('[data-faction]').forEach((e) => e.classList.toggle('sel', e.dataset.faction === pick.faction));
+    root.querySelectorAll<HTMLElement>('[data-enemy]').forEach((e) => e.classList.toggle('sel', e.dataset.enemy === enemyOf()));
     root.querySelectorAll<HTMLElement>('[data-diff]').forEach((e) => e.classList.toggle('sel', e.dataset.diff === pick.difficulty));
     root.querySelectorAll<HTMLElement>('[data-pers]').forEach((e) => e.classList.toggle('sel', e.dataset.pers === pick.personality));
     root.querySelectorAll<HTMLElement>('[data-map]').forEach((e) => e.classList.toggle('sel', e.dataset.map === pick.map));
@@ -322,7 +326,7 @@ export function showMenu(): void {
     root.remove();
     document.getElementById('unit-info')?.remove();
     style.remove();
-    history.replaceState(null, '', `?faction=${m.setup.factions[m.me]}&map=${m.setup.map}${m.setup.mapSeed !== undefined ? `&mapseed=${m.setup.mapSeed}` : ''}&online=${m.room}`);
+    history.replaceState(null, '', `?faction=${m.setup.factions[m.me]}&enemy=${m.setup.factions[1 - m.me]}&map=${m.setup.map}${m.setup.mapSeed !== undefined ? `&mapseed=${m.setup.mapSeed}` : ''}&online=${m.room}`);
     void import('../game');
   };
   const online = mountOnlinePanel(root.querySelector<HTMLElement>('#mp')!, root.querySelector<HTMLElement>('#mp-badge')!, {
@@ -337,7 +341,7 @@ export function showMenu(): void {
     if (starting) return;
     starting = true;
     music.stopMusic(0.8);
-    const search = `?faction=${pick.faction}&difficulty=${pick.difficulty}&personality=${pick.personality}&map=${pick.map}${pick.map === 'generated' ? `&mapseed=${pick.mapSeed}` : ''}`;
+    const search = `?faction=${pick.faction}&enemy=${enemyOf()}&difficulty=${pick.difficulty}&personality=${pick.personality}&map=${pick.map}${pick.map === 'generated' ? `&mapseed=${pick.mapSeed}` : ''}`;
     if (reduceMotion) {
       closeScene();
       location.search = search;
@@ -351,13 +355,14 @@ export function showMenu(): void {
     }, LEAVE_MS);
   };
   root.addEventListener('click', (e) => {
-    const t = (e.target as HTMLElement).closest('[data-mode],[data-faction],[data-diff],[data-pers],[data-map],[data-quality],#go,#info-btn,#units-btn,#reroll') as HTMLElement | null;
+    const t = (e.target as HTMLElement).closest('[data-mode],[data-faction],[data-diff],[data-pers],[data-map],[data-quality],#go,#info-btn,[data-enemy],#units-btn,#reroll') as HTMLElement | null;
     // The menu root carries the skin's data-faction: a click on bare menu is not a pick.
     if (!t || t === root || starting) return;
-    if (t.id === 'info-btn' || t.id === 'units-btn') return sheet.open(pick.faction);
+    if (t.id === 'info-btn' || t.id === 'units-btn') return sheet.open(pick.faction, enemyOf());
     if (t.id === 'go') return start();
     if (t.id === 'reroll') return useSeed(crypto.getRandomValues(new Uint32Array(1))[0]! % MAP_SEED_MAX);
     if (t.dataset.mode) mode = t.dataset.mode as Mode;
+    else if (t.dataset.enemy) pick.enemy = t.dataset.enemy as Faction;
     else if (t.dataset.faction) {
       pick.faction = t.dataset.faction as Pick['faction'];
       scene?.setFaction(pick.faction);

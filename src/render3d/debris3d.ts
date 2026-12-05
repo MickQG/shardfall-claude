@@ -12,8 +12,14 @@ import { Rng } from './fx3d';
 /** Pool sizes: High about 96 chunks, Low a quarter of that. */
 export const DEBRIS_CAP = { high: 96, low: 24 } as const;
 
-/** What threw the debris: metal chunks and plates, or the chitin shards of an organic body. */
-export type DebrisKind = 'vehicle' | 'building' | 'organic';
+/**
+ * What threw the debris: metal chunks and plates, the chitin shards of an organic body, or the crystal shards of a
+ * Shardborn unit or building (SHB-19), pale, teal and violet.
+ */
+export type DebrisKind = 'vehicle' | 'building' | 'organic' | 'crystal' | 'crystalBuilding';
+
+/** The colours of crystal debris (SHB-19): pale crystal, teal, violet; one shard in three takes the team colour. */
+export const CRYSTAL_DEBRIS = [0xd6eef6, 0x5ff2e0, 0xb98cff] as const;
 
 /** Shapes: three rough lumps, a flat plate, a long shard. */
 const SHAPES = 5;
@@ -63,7 +69,7 @@ export function newChunk(): Chunk {
 export function chunkCount(kind: DebrisKind, seed: number, size: number): number {
   const h = Math.abs(Math.imul(seed | 0, 2654435761) >>> 16);
   if (kind === 'vehicle') return 4 + (h % 4);
-  if (kind === 'organic') return 4 + (h % 3);
+  if (kind === 'organic' || kind === 'crystal') return 4 + (h % 3);
   const base = 8 + Math.max(0, Math.min(5, Math.round((size - 2) * 1.5)));
   return Math.min(14, base + (h % 2));
 }
@@ -171,6 +177,11 @@ export class Debris {
     for (let i = cap; i < this.chunks.length; i++) this.chunks[i]!.active = false;
   }
 
+  /** The colours of the chunks in flight (SHB-19: crystal shards are pale, teal, violet or the team colour). */
+  get activeColors(): number[] {
+    return this.chunks.filter((c) => c.active).map((c) => c.color);
+  }
+
   /** Chunks flying, bouncing or lying about now. */
   get active(): number {
     return this.live;
@@ -203,7 +214,8 @@ export class Debris {
     if (this.cap <= 0) return;
     const r = new Rng(Math.imul(seed | 0, 2654435761) ^ 0x5bd1e995);
     const n = chunkCount(kind, seed, size);
-    const big = kind === 'building';
+    const big = kind === 'building' || kind === 'crystalBuilding';
+    const crystal = kind === 'crystal' || kind === 'crystalBuilding';
     const team = this.c.setHex(color).multiplyScalar(0.55).getHex();
     for (let i = 0; i < n; i++) {
       const c = this.chunks[this.next]!;
@@ -211,7 +223,7 @@ export class Debris {
       const a = r.range(0, Math.PI * 2);
       const sp = r.range(1.3, 3.2) * (big ? 1.15 : 1);
       c.active = true;
-      c.shape = kind === 'organic' ? (i % 3 === 0 ? 0 : SHARD) : i % 4 === 3 ? PLATE : i % 3;
+      c.shape = crystal ? SHARD : kind === 'organic' ? (i % 3 === 0 ? 0 : SHARD) : i % 4 === 3 ? PLATE : i % 3;
       const spread = big ? size * 0.3 : size * 0.4;
       c.x = at.x + Math.cos(a) * r.range(0, spread);
       c.z = at.z + Math.sin(a) * r.range(0, spread);
@@ -230,7 +242,7 @@ export class Debris {
       c.life = r.range(LIFE_MIN, LIFE_MAX);
       c.bounces = 0;
       c.settled = false;
-      c.color = kind === 'organic' ? (i % 2 ? 0x3d2a45 : 0x6b5a3a) : i % 2 ? team : DARK;
+      c.color = crystal ? (i % 3 === 2 ? color : CRYSTAL_DEBRIS[i % 3]!) : kind === 'organic' ? (i % 2 ? 0x3d2a45 : 0x6b5a3a) : i % 2 ? team : DARK;
       this.spawned++;
     }
   }
