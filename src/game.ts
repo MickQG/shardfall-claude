@@ -1,6 +1,7 @@
 import { DIFFICULTIES, resolvePersonality } from './ai/ai';
 import { brawlConfig, duelConfig, mapIdOf, mapSeedOf, resolveMapSeed, rushConfig, showcaseConfig, skirmishConfig } from './data/maps';
-import { buildingDef, unitDef } from './data/defs';
+import { buildingDef, unitDef, type Faction } from './data/defs';
+import { factionOf, factionsOfParams } from './ui/factionPick';
 import { AudioEngine } from './audio/engine';
 import { BattleIntensity } from './audio/intensity';
 import { worldSoundFor, type SoundWho } from './audio/plan';
@@ -49,7 +50,7 @@ const host = document.getElementById('app');
 if (!host) throw new Error('missing #app');
 // Up at once, before three.js loads and the battlefield is built: never a black screen (UI-12).
 const params = new URLSearchParams(location.search);
-const loading = showLoading('Preparing the battlefield…', params.get('faction') === 'alien' ? 'alien' : 'human', tipOf(Date.now()));
+const loading = showLoading('Preparing the battlefield…', factionOf(params.get('faction'), 'human'), tipOf(Date.now()));
 // An online match (NET-1) is handed over by the menu in this page; a reloaded online page has lost its connection, so
 // it goes back to the menu.
 const match = activeMatch();
@@ -59,10 +60,10 @@ if (params.has('online') && !match) {
 }
 /** This browser's seat: player 0 alone or as host, player 1 as an online guest. */
 const PLAYER = match?.me ?? 0;
-const myFaction = params.get('faction') === 'alien' ? 'alien' : 'human';
+const [myFaction, enemyFaction] = factionsOfParams(params);
 const level = (['easy', 'medium', 'hard'] as const).find((d) => d === params.get('difficulty')) ?? 'medium';
 const scenario = params.get('scenario');
-const opts = { factions: [myFaction, myFaction === 'human' ? 'alien' : 'human'] as ['human' | 'alien', 'human' | 'alien'], bonuses: [0, DIFFICULTIES[level].bonus] as [number, number], map: mapIdOf(params.get('map')), mapSeed: resolveMapSeed(mapSeedOf(params.get('mapseed'), 1)) };
+const opts = { factions: [myFaction, enemyFaction] as [Faction, Faction], bonuses: [0, DIFFICULTIES[level].bonus] as [number, number], map: mapIdOf(params.get('map')), mapSeed: resolveMapSeed(mapSeedOf(params.get('mapseed'), 1)) };
 const seed = seedOf(params.get('seed'), Date.now() % 100000);
 /** The AI opponent's personality (AI-12): picked in the menu, or drawn from the game seed for Random (MENU-5). */
 const personality = resolvePersonality(params.get('personality'), seed);
@@ -341,7 +342,7 @@ const sidebar = new Sidebar({
 }, myFaction);
 
 const FACTION_NAME = { human: 'Aegis Union', alien: 'Vrax Hive', crystal: 'Shardborn' } as const;
-const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c', crystal: '#6fd3ff' /* SHB-17 placeholder */ } as const;
+const FACTION_COLOR = { human: '#6fd3ff', alien: '#b6ff5c', crystal: '#5ff2e0' } as const;
 
 /** Score table and army graph for the result screen (SCR-3). */
 function scoreView(snap: Snapshot): ScoreView {

@@ -1,8 +1,8 @@
 import type { Faction } from '../data/defs';
 
 /**
- * The two faction skins (UI-16, MENU-12), the font stacks (MENU-9) and the wordmark (MENU-8). The menu, HUD, sidebar,
- * loading screen and score screen read only these tokens: `data-faction="human|alien"` on a root element with the
+ * The three faction skins (UI-16, MENU-12), the font stacks (MENU-9) and the wordmark (MENU-8). The menu, HUD, sidebar,
+ * loading screen and score screen read only these tokens: `data-faction="human|alien|crystal"` on a root element with the
  * `skin` class chooses the skin. Everything is CSS custom properties and inline SVG; no font or image file exists.
  */
 export type SkinId = Faction;
@@ -64,9 +64,31 @@ export const SKINS: Record<SkinId, Record<string, string>> = {
     '--hazard': 'linear-gradient(90deg, var(--accent-2), transparent 85%)',
     '--hazard-h': '2px',
   },
-  crystal: {}, // SHB-17 placeholder, filled below
+  crystal: {
+    '--accent': '#5ff2e0',
+    '--accent-2': '#b98cff',
+    '--accent-ink': '#04161a',
+    '--warn': '#e8c26a',
+    '--panel': 'linear-gradient(135deg, rgba(20,30,46,.92), rgba(14,10,30,.93))',
+    '--glass': 'linear-gradient(135deg, rgba(20,30,46,.88), rgba(14,10,30,.9))',
+    '--panel-top': '#141d2c',
+    '--panel-bot': '#0d0a1c',
+    '--field': '#0a1220',
+    '--sel-bg': '#10303a',
+    '--edge': '#3b6674',
+    '--edge-hi': '#8fe6dc',
+    '--btn-bg': 'linear-gradient(135deg, #5ff2e0, #3aa8c8)',
+    '--btn-lo': '#3aa8c8',
+    // Faceted frames: a 12 px cut on all four corners, like a cut gem, and a violet lower edge.
+    '--r': '0',
+    '--r-s': '0',
+    '--clip': 'polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px)',
+    '--clip-s': 'polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px)',
+    '--frame-shadow': 'inset 0 1px 0 var(--edge-hi), inset 0 -2px 0 rgba(185,140,255,.28)',
+    '--hazard': 'linear-gradient(90deg, var(--accent-2), var(--accent) 50%, transparent)',
+    '--hazard-h': '2px',
+  },
 };
-SKINS.crystal = { ...SKINS.human }; // SHB-17 placeholder
 
 /** Pairs of text colour and the colour behind it that the skins must keep readable (UI-21). */
 export const CONTRAST_PAIRS: readonly { fg: string; bg: string; large?: boolean }[] = [
@@ -106,6 +128,7 @@ export function themeCss(): string {
 .skin { ${decl(SHARED)} --font-head: ${FONT_HEAD}; --font-body: ${FONT_BODY}; font-family: var(--font-body); color: var(--ink); }
 .skin[data-faction="human"] { ${decl(SKINS.human)} }
 .skin[data-faction="alien"] { ${decl(SKINS.alien)} }
+.skin[data-faction="crystal"] { ${decl(SKINS.crystal)} }
 .skin .head, .skin h1, .skin h2, .skin h3, .skin h4 { font-family: var(--font-head); font-stretch: 87.5%; text-transform: uppercase; letter-spacing: .1em; }
 .skin .frame { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); }
 .skin .hdr { position: relative; padding-bottom: 6px; }

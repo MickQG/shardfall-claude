@@ -3,13 +3,14 @@ import { MAX_RANK } from '../sim';
 
 /**
  * The veterancy badge over a unit (VET-3): none, one or two marks below the top rank, and a top-rank emblem. Aegis
- * units wear gold chevrons and a gold star; Vrax units acid-green thorns and a slit-pupilled eye.
+ * units wear gold chevrons and a gold star; Vrax units acid-green thorns and a slit-pupilled eye; Shardborn units teal chevrons and a teal star.
  */
 export type RankBadge = { kind: 'chevrons' | 'thorns'; count: number; color: number } | { kind: 'star' | 'eye'; color: number } | null;
 
 /** Badge colours per faction, and the dark outline (and the eye's pupil), both views. */
 export const BADGE_GOLD = 0xffd34a;
 export const BADGE_ACID = 0xb6ff5c;
+export const BADGE_TEAL = 0x5ff2e0;
 export const BADGE_EDGE = 0x04130d;
 
 /** How far the badge floats up and down, tiles (3D) and pixels (classic), and how long one bob takes, ms (VET-3). */
@@ -24,7 +25,8 @@ export const BADGE_BOB_MS = 1800;
 export function rankBadge(rank: number, faction: Faction): RankBadge {
   if (rank <= 0) return null;
   const alien = faction === 'alien';
-  const color = alien ? BADGE_ACID : BADGE_GOLD;
+  // The Shardborn wear Aegis-shaped marks in teal (SHB-17): chevrons, and a star at the top rank.
+  const color = alien ? BADGE_ACID : faction === 'crystal' ? BADGE_TEAL : BADGE_GOLD;
   if (rank >= MAX_RANK) return { kind: alien ? 'eye' : 'star', color };
   return { kind: alien ? 'thorns' : 'chevrons', count: rank, color };
 }

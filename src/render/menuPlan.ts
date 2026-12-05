@@ -107,7 +107,7 @@ export interface ShardSpot {
 export const SHARD_FIELD_COUNT = 32;
 export const SHARD_LOOSE_COUNT = 7;
 /** Seed of each faction's placement (pure, so a scene looks the same on every visit). */
-export const SHARD_SEEDS: Readonly<Record<SceneFaction, number>> = { human: 0x5ad1, alien: 0x7e0b, crystal: 0x5ad1 /* SHB-17 placeholder */ };
+export const SHARD_SEEDS: Readonly<Record<SceneFaction, number>> = { human: 0x5ad1, alien: 0x7e0b, crystal: 0x3c9f };
 /** The shard field's reach from the HQ, tiles. */
 export const FIELD_INNER = 3.4;
 export const FIELD_OUTER = 8.2;

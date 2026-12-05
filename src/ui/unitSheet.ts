@@ -1,5 +1,6 @@
-import type { Faction } from '../data/defs';
+import { FACTIONS, type Faction } from '../data/defs';
 import type { UnitPreview } from '../render3d/preview3d';
+import { defaultEnemy } from './factionPick';
 import { statFill, statMax, unitCards, type UnitCard, type UnitStats } from './unitInfo';
 
 /**
@@ -8,7 +9,7 @@ import { statFill, statMax, unitCards, type UnitCard, type UnitStats } from './u
  * and bars for its numbers. The three.js preview loads only when the sheet first opens.
  */
 
-export const FACTION_INFO = { human: { name: 'Aegis Union', color: '#6fd3ff', owner: 0 }, alien: { name: 'Vrax Hive', color: '#b6ff5c', owner: 1 }, crystal: { name: 'Shardborn', color: '#6fd3ff', owner: 0 } /* SHB-17 placeholder */ } as const;
+export const FACTION_INFO = { human: { name: 'Aegis Union', color: '#6fd3ff', owner: 0 }, alien: { name: 'Vrax Hive', color: '#b6ff5c', owner: 1 }, crystal: { name: 'Shardborn', color: '#5ff2e0', owner: 0 } } as const;
 
 const CSS = `
 #unit-info { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(3,6,10,.82); backdrop-filter: blur(3px); padding: 20px 16px; box-sizing: border-box; color: #dfe8e2; font: 14px/1.45 system-ui, 'Segoe UI', sans-serif; }
@@ -16,11 +17,14 @@ const CSS = `
 #unit-info .sheet { width: min(1080px, 100%); height: min(680px, 100%); display: flex; flex-direction: column; background: linear-gradient(160deg, #0d151d, #080c11); border: 1px solid #28405a; border-radius: 14px; box-shadow: 0 30px 80px -20px #000, 0 0 0 1px #0b1a24; overflow: hidden; }
 #unit-info header { display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-bottom: 1px solid #1c2e3e; }
 #unit-info header h2 { margin: 0; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: #8aa0b4; }
+#unit-info .vs { margin-left: auto; margin-right: 12px; padding: 7px 12px; border: 1px solid #22384c; border-radius: 10px; background: transparent; color: #b6c7d6; font: inherit; font-size: 13px; cursor: pointer; }
+#unit-info .vs b { color: var(--c); }
+#unit-info .vs:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
 #unit-info .tabs { display: inline-flex; border: 1px solid #22384c; border-radius: 10px; overflow: hidden; }
 #unit-info .tabs button { padding: 8px 18px; border: 0; background: transparent; color: #b6c7d6; font: inherit; font-weight: 600; cursor: pointer; }
 #unit-info .tabs button + button { border-left: 1px solid #22384c; }
 #unit-info .tabs button.sel { background: color-mix(in srgb, var(--c) 18%, #0b1015); color: var(--c); }
-#unit-info .close { margin-left: auto; width: 36px; height: 36px; border: 1px solid #28405a; background: #101c27; color: inherit; border-radius: 8px; cursor: pointer; font: inherit; font-size: 18px; line-height: 1; }
+#unit-info .close { margin-left: 0; width: 36px; height: 36px; border: 1px solid #28405a; background: #101c27; color: inherit; border-radius: 8px; cursor: pointer; font: inherit; font-size: 18px; line-height: 1; }
 #unit-info .close:hover { border-color: #3d5e7c; }
 #unit-info .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px 1fr; }
 #unit-info .list { margin: 0; padding: 10px; list-style: none; overflow: auto; border-right: 1px solid #1c2e3e; display: flex; flex-direction: column; gap: 6px; }
@@ -88,7 +92,8 @@ export function factsHtml(c: UnitCard, max: UnitStats = statMax()): string {
 }
 
 export interface UnitSheet {
-  open(faction: Faction): void;
+  /** Opens on `faction`'s units; `versus` is the opposing faction their strengths and weaknesses are written against (default: the one it faces unless picked). */
+  open(faction: Faction, versus?: Faction): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -106,6 +111,7 @@ export function createUnitSheet(signal?: AbortSignal, onToggle?: (open: boolean)
   document.body.appendChild(el);
 
   let faction: Faction = 'human';
+  let versus: Faction = defaultEnemy(faction);
   let cards: UnitCard[] = [];
   let index = 0;
   let preview: UnitPreview | null | undefined; // undefined: not loaded yet; null: no WebGL (INF-8)
@@ -124,9 +130,9 @@ export function createUnitSheet(signal?: AbortSignal, onToggle?: (open: boolean)
 
   const render = (): void => {
     const f = FACTION_INFO[faction];
-    cards = unitCards(faction);
+    cards = unitCards(faction, versus);
     el.innerHTML = `<div class="sheet" style="--c:${f.color}">
-      <header><h2>Units</h2><div class="tabs" role="tablist">${(['human', 'alien'] as const).map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === faction}" class="${k === faction ? 'sel' : ''}">${FACTION_INFO[k].name}</button>`).join('')}</div><button class="close" data-close aria-label="Close">✕</button></header>
+      <header><h2>Units</h2><div class="tabs" role="tablist">${FACTIONS.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === faction}" class="${k === faction ? 'sel' : ''}">${FACTION_INFO[k].name}</button>`).join('')}</div><button class="vs" data-versus aria-label="Strengths and weaknesses are against ${FACTION_INFO[versus].name}. Switch opponent">Versus <b>${FACTION_INFO[versus].name}</b></button><button class="close" data-close aria-label="Close">✕</button></header>
       <div class="body"><ul class="list" aria-label="${f.name} units">${cards.map((c, i) => `<li><button class="u" data-unit="${i}"><span class="pic"></span><span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span><span class="cost">◈ ${c.cost}</span></button></li>`).join('')}</ul>
       <div class="detail"><div class="stage"><canvas aria-label="3D model"></canvas><div class="noview" hidden>3D preview unavailable</div><div class="hint">In-game model</div></div><div class="facts" aria-live="polite"></div></div></div></div>`;
     select(Math.min(index, cards.length - 1));
@@ -176,8 +182,9 @@ export function createUnitSheet(signal?: AbortSignal, onToggle?: (open: boolean)
   };
 
   const sheet: UnitSheet = {
-    open(f) {
+    open(f, vs) {
       faction = f;
+      versus = vs && vs !== f ? vs : defaultEnemy(f);
       index = 0;
       el.classList.add('open');
       onToggle?.(true);
@@ -196,8 +203,14 @@ export function createUnitSheet(signal?: AbortSignal, onToggle?: (open: boolean)
   el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === el || t.closest('[data-close]')) return sheet.close();
+    if (t.closest('[data-versus]')) {
+      const others = FACTIONS.filter((x) => x !== faction);
+      versus = others[(others.indexOf(versus) + 1) % others.length]!;
+      return render();
+    }
     const tab = t.closest<HTMLElement>('[data-tab]');
     if (tab) {
+      versus = defaultEnemy(tab.dataset.tab as Faction);
       faction = tab.dataset.tab as Faction;
       index = 0;
       return render();
@@ -214,7 +227,8 @@ export function createUnitSheet(signal?: AbortSignal, onToggle?: (open: boolean)
         select(index + (e.key === 'ArrowDown' ? 1 : -1));
         el.querySelector<HTMLElement>('.u.sel')?.focus();
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        faction = faction === 'human' ? 'alien' : 'human';
+        faction = FACTIONS[(FACTIONS.indexOf(faction) + (e.key === 'ArrowRight' ? 1 : FACTIONS.length - 1)) % FACTIONS.length]!;
+        versus = defaultEnemy(faction);
         index = 0;
         render();
         el.querySelector<HTMLElement>('.u.sel')?.focus();

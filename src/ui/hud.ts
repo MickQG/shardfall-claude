@@ -46,6 +46,7 @@ const CSS = `
 #hud #selbox { position: fixed; border: 1px solid var(--accent); background: rgba(127,245,205,.12); display: none; pointer-events: none; }
 #hud[data-faction="human"] #selbox { background: rgba(111,211,255,.12); }
 #hud[data-faction="alien"] #selbox { background: rgba(182,255,92,.12); }
+#hud[data-faction="crystal"] #selbox { background: rgba(95,242,224,.12); }
 #hud #help { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; }
 #hud #help.on { display: flex; }
 #hud #help .sheet { position: relative; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; box-sizing: border-box; padding: 20px 24px 22px; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); pointer-events: auto; }

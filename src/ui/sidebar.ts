@@ -46,7 +46,7 @@ const CSS = `
 #sidebar button.fire { grid-row: 1 / span 2; grid-column: 2; min-width: 66px; padding: 9px 10px; border-radius: var(--r-s); border: 1px solid var(--edge); background: var(--field); color: var(--ink-dim); font: 700 12px/1 var(--font-head); letter-spacing: .1em; text-transform: uppercase; cursor: not-allowed; }
 #sidebar .sw-row.ready .sw-bar > i { background: var(--warn); }
 #sidebar .sw-row.ready button.fire { cursor: pointer; color: var(--accent-ink); background: var(--btn-bg); border-color: var(--accent); animation: swpulse .9s ease-in-out infinite alternate; }
-#sidebar .sw.alien .sw-row.ready .sw-bar > i { background: var(--accent); }
+#sidebar .sw.alien .sw-row.ready .sw-bar > i, #sidebar .sw.crystal .sw-row.ready .sw-bar > i { background: var(--accent); }
 #sidebar .sw-row.armed button.fire { cursor: pointer; background: #3a1010; color: var(--bad); border-color: var(--bad); animation: none; }
 #sidebar .sw-row.armed .sw-state { color: var(--bad); }
 @keyframes swpulse { from { box-shadow: 0 0 2px rgba(255,138,58,.15); } to { box-shadow: 0 0 7px rgba(255,176,74,.3); } }
@@ -230,6 +230,7 @@ export class Sidebar {
     const rows = superweaponRows(mine, low, targeting, this.left);
     this.swEl.style.display = rows.length ? 'block' : 'none';
     this.swEl.classList.toggle('alien', faction === 'alien');
+    this.swEl.classList.toggle('crystal', faction === 'crystal');
     const seen = new Set<number>();
     for (const r of rows) {
       seen.add(r.id);
