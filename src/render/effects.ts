@@ -14,7 +14,12 @@ interface Fx {
 
 const TICK_MS = 50;
 const toScreen = (x: number, y: number): { x: number; y: number } => tileToScreen(x / 256, y / 256);
-const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff };
+const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff, prism: 0xff7ad9, lensFeed: 0x5ff2e0 };
+/** The Shardborn's crystal look (SHB-20): fragments and flashes in pale, teal and violet crystal, shots in pink and teal. */
+export const CRYSTAL_TEAL = 0x5ff2e0;
+export const CRYSTAL_FRAGMENTS = [0xdff6ff, 0x5ff2e0, 0xb98cff];
+const isCrystal = (kind: string | undefined): boolean => (kind ?? '').startsWith('shb_');
+const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, lance: 0xff9ae6, beam: 0x5ff2e0, lensFeed: 0x5ff2e0 };
 /**
  * A rail shot in the classic view (WLK-10): the muzzle gathers a glow for RAIL_CHARGE_2D ms, then a dead-straight streak
  * fades over RAIL_FADE_2D ms with a spark burst at the target; blue-white for the Sentinel, green ichor with a bone spike
@@ -50,7 +55,9 @@ export class Effects {
     switch (e.t) {
       case 'shot':
         if (e.weapon === 'rail') return this.rail(e, now, (kindOf?.(e.src) ?? '').startsWith('ali_'));
-        return this.shot(e, now);
+        return this.shot(e, now, isCrystal(kindOf?.(e.src)));
+      case 'shatter':
+        return this.shatter(e, now);
       case 'boom':
         return this.boom(e.x, e.y, e.r, now);
       case 'die':
@@ -62,12 +69,12 @@ export class Effects {
     }
   }
 
-  private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number): void {
+  private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number, crystal = false): void {
     // Later missiles of a salvo leave a few ticks after the first (HERO-7).
     const now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
-    const color = e.elite ? ELITE_SHOT_2D : WEAPON_COLOR[e.weapon] ?? 0xffffff;
+    const color = e.elite ? ELITE_SHOT_2D : (crystal ? CRYSTAL_SHOT[e.weapon] : undefined) ?? WEAPON_COLOR[e.weapon] ?? 0xffffff;
     const aY = a.y - (e.air ? 0 : 10);
     // Muzzle flash: a directional burst whose length, width and colour depend on the weapon.
     const mz = muzzleFor(e.weapon);
@@ -107,7 +114,7 @@ export class Effects {
         g.moveTo(b.x - 8, b.y - 18 + k * 10).lineTo(b.x + 8, b.y - 4 + k * 10).stroke({ color, width: 3 * (1 - k) + 1, alpha: 1 - k });
         g.moveTo(b.x - 2, b.y - 20 + k * 10).lineTo(b.x + 12, b.y - 8 + k * 10).stroke({ color, width: 2 * (1 - k) + 1, alpha: 1 - k });
       }, b.y);
-    } else if (e.weapon === 'lance') {
+    } else if (e.weapon === 'lance' || e.weapon === 'lensFeed') {
       // The Glare Skimmer's lance (SKM-4): a held beam with a white core and a flash where it bites.
       const bY = b.y - 8;
       this.add(LANCE_MS, now, (k, g) => {
@@ -176,8 +183,9 @@ export class Effects {
 
   private die(e: Extract<SimEvent, { t: 'die' }>, now: number): void {
     const p = toScreen(e.x, e.y);
-    if (e.crushed) return this.crushed(p, e.kind.startsWith('ali_'), now);
+    if (e.crushed) return this.crushed(p, e.kind.startsWith('ali_'), now, isCrystal(e.kind));
     // A walker (WLK-11) goes up bigger than a tank and throws out a leg and its gun.
+    const crystal = isCrystal(e.kind);
     const walker = !!UNIT_DEFS[e.kind]?.walker;
     if (walker) this.walkerParts(e, p, now);
     const n = walker ? 20 : e.big ? 16 : 7;
@@ -185,7 +193,7 @@ export class Effects {
     // Fireball and shockwave.
     this.add(e.big ? 700 : 420, now, (k, g) => {
       g.clear();
-      g.circle(p.x, p.y - 8, 18 * sc * (0.4 + k)).fill({ color: walker && e.kind.startsWith('ali_') ? 0x9dff3c : 0xff9a3c, alpha: (1 - k) * 0.85 });
+      g.circle(p.x, p.y - 8, 18 * sc * (0.4 + k)).fill({ color: crystal ? CRYSTAL_TEAL : walker && e.kind.startsWith('ali_') ? 0x9dff3c : 0xff9a3c, alpha: (1 - k) * 0.85 });
       g.circle(p.x, p.y - 8, 9 * sc * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
       g.ellipse(p.x, p.y + 2, 34 * sc * k, 14 * sc * k).stroke({ color: 0xffe0a0, width: 2, alpha: (1 - k) * 0.7 });
     }, p.y);
@@ -193,7 +201,7 @@ export class Effects {
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2 + (e.x % 7);
       const sp = (20 + ((i * 37 + e.x) % 30)) * sc;
-      const col = i % 3 === 0 ? 0x5a5a5a : i % 3 === 1 ? (OWNER_COLORS[e.owner] ?? 0xffffff) : 0xffb347;
+      const col = crystal ? CRYSTAL_FRAGMENTS[i % 3]! : i % 3 === 0 ? 0x5a5a5a : i % 3 === 1 ? (OWNER_COLORS[e.owner] ?? 0xffffff) : 0xffb347;
       this.add(600 + (i % 4) * 90, now, (k, g) => {
         // A small lit cube: bright top, mid left face, dark right face.
         const cx = p.x + Math.cos(ang) * sp * k;
@@ -234,11 +242,29 @@ export class Effects {
   }
 
   /** A squad run over by a heavy vehicle (BAL-2): a flat puff of dust (Aegis) or ichor (Vrax) and a lasting mark. */
-  private crushed(p: { x: number; y: number }, organic: boolean, now: number): void {
-    const dust = organic ? 0x4a6a2a : 0x9a8c72;
+  private crushed(p: { x: number; y: number }, organic: boolean, now: number, crystal = false): void {
+    const dust = crystal ? 0xb7e8f0 : organic ? 0x4a6a2a : 0x9a8c72;
     this.add(520, now, (k, g) => g.clear().ellipse(p.x, p.y - 2, 10 + 16 * k, 4 + 6 * k).fill({ color: dust, alpha: (1 - k) * 0.7 }), p.y);
-    this.add(this.decor ? 9000 : 3500, now, (k, g) => g.clear().ellipse(p.x, p.y + 2, 13, 5).fill({ color: organic ? 0x3f8a10 : 0x2a2420, alpha: 0.45 * (1 - k) }), -1e6);
+    this.add(this.decor ? 9000 : 3500, now, (k, g) => g.clear().ellipse(p.x, p.y + 2, 13, 5).fill({ color: crystal ? 0x3b4a7a : organic ? 0x3f8a10 : 0x2a2420, alpha: 0.45 * (1 - k) }), -1e6);
     this.shake = Math.max(this.shake, 1);
+  }
+
+  /** Crystal shattering (SHB-20): a ring of pale, teal and violet shards flies out and a faint flash fades; `amount` sizes it. */
+  private shatter(e: Extract<SimEvent, { t: 'shatter' }>, now: number): void {
+    const p = toScreen(e.x, e.y);
+    const n = Math.min(14, 5 + Math.floor(e.amount / 40));
+    this.add(260, now, (k, g) => g.clear().circle(p.x, p.y - 8, 10 + 14 * k).fill({ color: CRYSTAL_TEAL, alpha: (1 - k) * 0.45 }), p.y);
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (e.x % 5);
+      const sp = 14 + ((i * 31 + e.y) % 16);
+      const col = CRYSTAL_FRAGMENTS[i % 3]!;
+      this.add(420 + (i % 3) * 80, now, (k, g) => {
+        const x = p.x + Math.cos(ang) * sp * k;
+        const y = p.y - 8 + Math.sin(ang) * sp * 0.5 * k - 18 * k * (1 - k);
+        const s = 3 * (1 - k) + 1;
+        g.clear().poly([x, y - s * 1.6, x + s, y, x, y + s * 1.6, x - s, y]).fill({ color: col, alpha: 1 - k });
+      }, p.y);
+    }
   }
 
   private launch(e: Extract<SimEvent, { t: 'launch' }>, now: number): void {
@@ -252,7 +278,7 @@ export class Effects {
     // The target is marked until the strike lands: a glowing disc and rings pulsing faster as it nears (R3D-16).
     const t = toScreen(e.tx, e.ty);
     const r = (buildingDef(e.kind).superweapon?.radius ?? 3) * 34;
-    const color = e.kind.startsWith('ali_') ? 0xb6ff5c : 0x8fd8ff;
+    const color = e.kind.startsWith('ali_') ? 0xb6ff5c : isCrystal(e.kind) ? CRYSTAL_TEAL : 0x8fd8ff;
     this.add(e.delay * TICK_MS, now, (k, g) => {
       const pulse = (k * (3 + 6 * k)) % 1;
       g.clear().ellipse(t.x, t.y, r, r * 0.5).fill({ color, alpha: 0.08 + 0.25 * k });

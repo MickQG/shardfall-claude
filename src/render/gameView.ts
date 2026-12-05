@@ -453,7 +453,7 @@ export class GameView implements WorldRenderer {
       g.circle(top.x, top.y - h - 10, 2.2).fill({ color: 0xff5a4a, alpha: 0.25 + 0.75 * glow });
       if (glow > 0) g.circle(top.x, top.y - h - 10, 6).fill({ color: 0xff5a4a, alpha: 0.25 });
     } else {
-      g.ellipse(top.x, top.y - h, 9 + glow * 4, 4.5 + glow * 2).fill({ color: 0xb6ff5c, alpha: 0.08 + 0.22 * glow });
+      g.ellipse(top.x, top.y - h, 9 + glow * 4, 4.5 + glow * 2).fill({ color: d.faction === 'crystal' ? 0x5ff2e0 : 0xb6ff5c, alpha: 0.08 + 0.22 * glow });
     }
   }
 
