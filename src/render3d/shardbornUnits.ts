@@ -146,25 +146,39 @@ function shellMesh(g: THREE.BufferGeometry): THREE.Mesh {
   return m;
 }
 
+/** How a crystal leg's joints are shaped; the defaults suit thin legs, a heavy leg needs its joints kept clear (AIM-2). */
+interface KneeOpts {
+  /** The hip knot's radius, in beam radii. */
+  hip?: number;
+  /** How far along the thigh its beam runs before the knee knot takes over, 0..1. */
+  beam?: number;
+  /** How rough the hip and knee knots are, and how finely faceted (rounder knots turn in their sockets without catching). */
+  rough?: number;
+  detail?: number;
+  /** Where the shin's team band starts, as a fraction of the shin below the knee. */
+  band?: number;
+}
+
 /** A crystal thigh along +X from the hip to the knee, `len` long, for a planted (`stalk`) leg. */
-function crystalThigh(len: number, r: number): () => Shape {
+function crystalThigh(len: number, r: number, k: KneeOpts = {}): () => Shape {
   return () => {
     const s = shape();
-    s.rock(r * 1.5, SHARD_DEEP, 5, { detail: 0, rough: 0.2 });
-    gem(s, [0, 0, 0], [len, 0, 0], r, SHARD_DEEP, { base: 0.12, tip: 0.12, seg: 5 });
+    s.rock(r * (k.hip ?? 1.5), SHARD_DEEP, 5, { detail: k.detail ?? 0, rough: k.rough ?? 0.2 });
+    gem(s, [0, 0, 0], [len * (k.beam ?? 1), 0, 0], r, SHARD_DEEP, { base: 0.12, tip: 0.12, seg: 5 });
     gem(s, [len * 0.2, r * 0.5, 0], [len * 0.75, r * 0.5, 0], r * 0.55, LILAC, { base: 0.25, tip: 0.25, seg: 4, shadow: false });
-    s.rock(r * 1.25, LILAC, 9, { at: [len, 0, 0], detail: 0, rough: 0.2 });
+    s.rock(r * 1.25, LILAC, 9, { at: [len, 0, 0], detail: k.detail ?? 0, rough: k.rough ?? 0.2 });
     s.ball(r * 0.5, TEAL, { at: [len, r * 1.05, 0], seg: 4, glow: true });
     return s;
   };
 }
 
 /** A crystal shin along +X from the knee to the point it stands on, `len` long, with a team-coloured band near the knee. */
-function crystalShin(len: number, r: number): () => Shape {
+function crystalShin(len: number, r: number, k: KneeOpts = {}): () => Shape {
   return () => {
     const s = shape();
     gem(s, [0, 0, 0], [len, 0, 0], r, SHARD, { base: 0.05, tip: 0.3, taper: 0.75, seg: 5 });
-    gem(s, [len * 0.1, 0, 0], [len * 0.4, 0, 0], r * 1.2, 'team', { base: 0.3, tip: 0.3, seg: 5 });
+    const b = k.band ?? 0.1;
+    gem(s, [len * b, 0, 0], [len * (b + 0.3), 0, 0], r * 1.2, 'team', { base: 0.3, tip: 0.3, seg: 5 });
     return s;
   };
 }
@@ -426,9 +440,11 @@ function geode(): RigDef {
       },
       face: () => {
         const s = shape();
-        // The cap: crystal over the front of the shell, its axis ahead.
+        // The cap: crystal over the front of the shell, its axis ahead. It is a thin shell laid as nine facets round its
+        // axis, each a separate piece, so none of them spans the space under the cap where the rolling shell turns.
         const CAP = 0.68;
-        s.add(new THREE.SphereGeometry(V, 9, 4, 0, Math.PI * 2, 0, CAP).rotateZ(-Math.PI / 2), SHARD);
+        const FACETS = 9;
+        for (let i = 0; i < FACETS; i++) s.add(new THREE.SphereGeometry(V, 1, 4, (i / FACETS) * Math.PI * 2, (Math.PI * 2) / FACETS, 0, CAP).rotateZ(-Math.PI / 2), SHARD);
         // The crater in its middle, lit pink, ringed with jagged teeth, and its spikes.
         const cx = Math.sqrt(V * V - 0.19 * 0.19);
         s.cyl(0.17, 0.02, PINK, { at: [cx + 0.005, 0, 0], rot: [0, 0, Math.PI / 2], seg: 7, glow: true });
@@ -438,7 +454,7 @@ function geode(): RigDef {
           const z = Math.cos(a) * 0.19;
           gem(s, [cx - 0.03, y, z], [cx + 0.07 + 0.03 * (i % 2), y * 1.15, z * 1.15], 0.035, i % 2 ? SHARD_LIGHT : SHARD_DEEP, { tip: 0.5, seg: 4 });
         }
-        gem(s, [cx - 0.02, 0, 0], [0.9, 0, 0], 0.065, 'team', { tip: 0.3, seg: 6 });
+        gem(s, [cx, 0, 0], [0.9, 0, 0], 0.065, 'team', { tip: 0.3, seg: 6 });
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2 + 0.3;
           const y = Math.sin(a) * 0.1;
@@ -653,8 +669,8 @@ const MONO_CHARGE = 380;
 function monoThigh(len: number, r: number): () => Shape {
   return () => {
     const s = shape();
-    s.rock(r * 1.4, SHARD_DARK, 5, { detail: 0, rough: 0.25 });
-    gem(s, [0, 0, 0], [len, 0, 0], r, SHARD_DARK, { base: 0.12, tip: 0.12, seg: 4 });
+    s.rock(r * 1.25, SHARD_DARK, 5, { detail: 0, rough: 0.12 });
+    gem(s, [0, 0, 0], [len * 0.75, 0, 0], r, SHARD_DARK, { base: 0.12, tip: 0.12, seg: 4 });
     s.rock(r * 1.25, SHARD_DARK, 9, { at: [len, 0, 0], detail: 0, rough: 0.3 });
     gem(s, [len * 0.8, r * 0.4, 0], [len * 1.2, r * 3.4, 0], r * 0.55, SHELL_DARK, { tip: 0.65, seg: 4 });
     return s;
@@ -666,7 +682,7 @@ function monoShin(len: number, r: number): () => Shape {
   return () => {
     const s = shape();
     gem(s, [0, 0, 0], [len, 0, 0], r, SHELL_DARK, { base: 0.05, tip: 0.4, taper: 0.6, seg: 4 });
-    gem(s, [len * 0.08, 0, 0], [len * 0.26, 0, 0], r * 1.18, 'team', { base: 0.3, tip: 0.3, seg: 4 });
+    gem(s, [len * 0.18, 0, 0], [len * 0.36, 0, 0], r * 1.18, 'team', { base: 0.3, tip: 0.3, seg: 4 });
     gem(s, [len * 0.35, -r * 0.4, 0], [len * 0.6, -r * 2.4, 0], r * 0.45, SHARD_DARK, { tip: 0.6, seg: 4 });
     return s;
   };
@@ -703,7 +719,7 @@ function monolith(): RigDef {
         for (const z of [1, -1]) {
           // A heavy shoulder plate sweeping out and back, and a blade jutting down off each flank.
           gem(s, [0.12, 0.25, z * 0.26], [-0.25, 0.6, z * 0.64], 0.15, SHELL_DARK, { tip: 0.55, seg: 4 });
-          gem(s, [0.15, 0.05, z * 0.33], [0.42, -0.2, z * 0.56], 0.08, SHARD_DARK, { tip: 0.6, seg: 4 });
+          gem(s, [0.15, 0.05, z * 0.33], [0.36, -0.3, z * 0.48], 0.08, SHARD_DARK, { tip: 0.6, seg: 4 });
           // A pink seam burning down each flank.
           gem(s, [0.05, -0.02, z * 0.42], [-0.12, 0.34, z * 0.42], 0.016, PINK, { base: 0.15, tip: 0.15, seg: 3, glow: true });
         }
@@ -716,7 +732,7 @@ function monolith(): RigDef {
       },
       crown: () => {
         const s = shape();
-        s.rock(0.21, SHARD_DARK, 8, { detail: 0, rough: 0.3 });
+        s.rock(0.21, SHARD_DARK, 8, { detail: 0, rough: 0.2 });
         for (const [a, b] of MONO_SHARDS) {
           // A tall team-coloured blade, a dark serrated edge behind it, and the pink charge burning at its root.
           gem(s, a, b, 0.085, 'team', { tip: 0.42, seg: 4 });
@@ -754,6 +770,12 @@ function monolith(): RigDef {
   };
 }
 
+/**
+ * The Heartstone's heavy joints, shaped so its thick legs fold without passing through themselves or its body (SHB-2,
+ * AIM-2): a hip knot no wider than the beam's own sweep, smooth rounded joints, the thigh's beam ending inside its knee
+ * knot and the shin's band a little below the knee.
+ */
+const HEART_KNEE: KneeOpts = { hip: 1.0, beam: 0.7, rough: 0.1, detail: 1, band: 0.15 };
 const HEART: LegSpec = { hipY: 1.0, hipR: 0.45, footR: 1.1, thigh: 0.62, shin: 1.05, stride: 1.5, lift: 0.18, scale: 1.15 };
 
 /**
@@ -774,22 +796,22 @@ function heartstone(): RigDef {
     height: 2.8,
     weapon: 'crystalBlast',
     shapes: {
-      thigh: crystalThigh(HEART.thigh, 0.19),
-      shin: crystalShin(HEART.shin, 0.18),
+      thigh: crystalThigh(HEART.thigh, 0.19, HEART_KNEE),
+      shin: crystalShin(HEART.shin, 0.18, HEART_KNEE),
       body: () => {
         const s = shape();
         s.rock(0.55, SHARD_DEEP, 19, { scale: [1.3, 1, 1.15], rough: 0.25, detail: 0 });
         gem(s, [0, -0.15, 0], [0, -0.6, 0], 0.22, LILAC, { tip: 0.6, seg: 5 });
         const great: [V3, V3, number, Paint][] = [
           [[0.0, 0.1, 0], [-0.25, 1.95, 0], 0.27, SHARD],
-          [[-0.25, 0.1, 0], [-0.8, 1.5, 0], 0.22, LILAC],
-          [[-0.5, 0.05, 0], [-1.15, 0.95, 0], 0.16, SHARD_LIGHT],
+          [[-0.22, 0.18, 0], [-0.8, 1.5, 0], 0.22, LILAC],
+          [[-0.4, 0.25, 0], [-1.1, 1.1, 0], 0.16, SHARD_LIGHT],
           [[-0.1, 0.1, 0.3], [-0.35, 1.4, 0.85], 0.2, 'team'],
           [[-0.1, 0.1, -0.3], [-0.35, 1.4, -0.85], 0.2, 'team'],
           [[-0.4, 0.05, 0.25], [-0.85, 0.9, 0.75], 0.14, SHARD],
           [[-0.4, 0.05, -0.25], [-0.85, 0.9, -0.75], 0.14, SHARD],
-          [[0.2, 0.15, 0.25], [0.3, 1.05, 0.6], 0.12, SHARD_LIGHT],
-          [[0.2, 0.15, -0.25], [0.3, 1.05, -0.6], 0.12, LILAC],
+          [[0.15, 0.25, 0.2], [0.3, 1.05, 0.6], 0.12, SHARD_LIGHT],
+          [[0.15, 0.25, -0.2], [0.3, 1.05, -0.6], 0.12, LILAC],
         ];
         for (const [a, b, r, p] of great) gem(s, a, b, r, p, { tip: 0.24, seg: 5 });
         for (const [x, z] of [[0.1, 0.34], [0.1, -0.34], [-0.35, 0.14], [-0.35, -0.14]] as const) gem(s, [x, 0.15, z], [x * 1.3 - 0.05, 0.62, z * 1.3], 0.035, TEAL, { tip: 0.3, seg: 3, glow: true });

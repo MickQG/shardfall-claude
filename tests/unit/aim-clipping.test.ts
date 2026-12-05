@@ -7,13 +7,6 @@ import type { Shape } from '../../src/render3d/kit';
 import { PALADIN_SWIVEL, SKIMMER_HOVER, UNIT_RIGS } from '../../src/render3d/units3d';
 import { kindStyle } from '../../src/render3d/factionStyle';
 
-/**
- * Shardborn models that still clip as they aim, roll or walk, now that they are in the game's tables (SHB-2, SHB-19): the
- * Geode's rolling shell through its fixed face, and the Monolith's and Heartstone's thighs through their shins and body.
- * To be reshaped in a model pass; every other kind is held to AIM-2 as before.
- */
-const CLIP_PENDING = ['shb_geode', 'shb_monolith', 'shb_heartstone'];
-
 const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: false };
 
 /** World yaw a muzzle points along (its +X axis), as the effects read it. */
@@ -179,7 +172,6 @@ describe('models do not clip', () => {
   it('AIM-2: no part pushes into another as units aim, walk, steer, lean, recoil or lunge (beyond a barrel sliding into its own mount)', () => {
     const problems: string[] = [];
     for (const [kind, mk] of Object.entries(UNIT_RIGS)) {
-      if (CLIP_PENDING.includes(kind)) continue;
       const def = mk();
       const t = rigTree(def);
       const ps = parts(def, t);
