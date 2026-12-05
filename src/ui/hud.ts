@@ -5,7 +5,9 @@ import { ensureTheme, type SkinId } from './theme';
 const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; font: 13px/1.3 var(--font-body); color: var(--ink); }
 #hud .panel { position: absolute; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r-s); clip-path: var(--clip-s); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
-#hud #minimap-box { left: 12px; bottom: 12px; padding: 12px; background: var(--panel-big); border-radius: var(--r); clip-path: var(--clip); }
+#hud #minimap-box { left: 12px; bottom: 12px; padding: 8px; }
+/* The Shardborn minimap frame is a big frame: the facet cuts, and 12 px of padding so the map clears the 14 px upper-left cut (SHB-17). */
+#hud[data-faction="crystal"] #minimap-box { padding: 12px; background: var(--panel-big); border-radius: var(--r); clip-path: var(--clip); }
 #hud #minimap-box canvas { display: block; cursor: crosshair; }
 #hud #info { left: 50%; bottom: 12px; transform: translateX(-50%); min-width: 240px; text-align: center; }
 #hud #info.empty { display: none; }
