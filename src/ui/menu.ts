@@ -50,7 +50,7 @@ const CSS = `
 #menu .faction { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 #menu .faction.enemy .card { padding-top: 12px; padding-bottom: 12px; }
 #menu .faction.enemy .card h3 { font-size: 19px; }
-#menu .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 20px 20px 18px; border-radius: var(--r); clip-path: var(--clip); border: 1px solid var(--edge); background: var(--panel); box-shadow: var(--frame-shadow); transition: border-color .14s; }
+#menu .card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 20px 20px 18px; border-radius: var(--r); clip-path: var(--clip); border: 1px solid var(--edge); background: var(--panel-big); box-shadow: var(--frame-shadow); transition: border-color .14s; }
 #menu .card::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, var(--c) 0%, transparent 70%); opacity: .12; }
 #menu .card:hover { border-color: var(--edge-hi); }
 /* The Aegis card is angular and lightly technical (MENU-12): the two original chamfers, thin brackets in the other two corners and a small tech label. Flat, no glow. */

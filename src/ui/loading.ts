@@ -27,7 +27,7 @@ export function showLoading(text = 'Preparing the battlefield…', faction: Skin
     `<div style="width:min(300px,80vw)">${wordmarkSvg()}</div>` +
     '<div class="spin" style="width:38px;height:38px;border-radius:50%;border:3px solid var(--edge);border-top-color:var(--accent);animation:loadspin 0.9s linear infinite"></div>' +
     '<div class="msg" style="color:var(--ink-dim)"></div>' +
-    '<div class="tip frame" style="max-width:min(520px,90vw);padding:10px 16px;font-weight:500;text-align:center;border-radius:var(--r-s);clip-path:var(--clip-s)"></div>' +
+    '<div class="tip frame" style="max-width:min(520px,90vw);padding:10px 16px;font-weight:500;text-align:center;border-radius:var(--r-s);clip-path:var(--clip-s);background:var(--panel)"></div>' +
     '<style>@keyframes loadspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#loading .spin{animation:none}}</style>';
   (el.querySelector('.msg') as HTMLElement).textContent = text;
   (el.querySelector('.tip') as HTMLElement).textContent = `Tip: ${tip}`;

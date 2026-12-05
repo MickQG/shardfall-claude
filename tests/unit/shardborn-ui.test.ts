@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FACTIONS, UNIT_DEFS } from '../../src/data/defs';
 import { hostRoom, joinRoom } from '../../src/net/lobby';
@@ -69,17 +70,41 @@ describe('Shardborn menus and online (SHB-17, SHB-18)', () => {
     const s = SKINS.crystal;
     expect(s['--accent']).toBe('#5ff2e0');
     expect(s['--accent-2']).toBe('#b98cff');
-    // Faceted and uneven: every corner cut, the upper left the longest cut, the upper right a short one.
-    expect(s['--clip']).toContain('20px 0');
-    expect(s['--clip']).toContain('calc(100% - 8px) 0');
+    // Faceted and uneven on the big frames: every corner cut, the upper left the longest cut, the upper right a short one.
+    expect(s['--clip']).toContain('14px 0');
+    expect(s['--clip']).toContain('calc(100% - 6px) 0');
     expect(s['--clip']!.split(',')).toHaveLength(8);
-    expect(s['--panel']).toContain('--facet');
+    expect(s['--panel-big']).toContain('--facet');
     expect(s['--facet']).toContain('rgba(95,242,224');
     expect(s['--facet']).toContain('rgba(185,140,255');
     expect(themeCss()).toContain('.skin[data-faction="crystal"] .hdr::before');
     expect(s['--clip']).not.toBe(SKINS.human['--clip']);
     expect(themeCss()).toContain('.skin[data-faction="crystal"]');
     for (const { fg, bg, large } of CONTRAST_PAIRS) expect(contrast(tokenOf('crystal', fg), tokenOf('crystal', bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(large ? 3 : 4.5);
+  });
+
+  it('SHB-17: small and dense Shardborn elements (build buttons, help sheet, tooltips) get no big cut and no facet layer', () => {
+    const s = SKINS.crystal;
+    // The plain tokens carry no facet lines; the small chamfer is even and at most 4 px.
+    for (const k of ['--panel', '--glass']) expect(s[k], k).not.toContain('--facet');
+    expect([...s['--clip-s']!.matchAll(/(\d+)px/g)].every((m) => Number(m[1]) <= 4)).toBe(true);
+    expect(s['--clip-doc']).toBe('var(--clip-s)');
+    const src = (f: string): string => readFileSync(`src/ui/${f}`, 'utf8');
+    const rule = (text: string, sel: string): string => text.split(/\r?\n/).find((l) => l.startsWith(sel)) ?? '';
+    const big = /var\(--clip\)|--panel-big/;
+    const item = rule(src('sidebar.ts'), '#sidebar button.item {');
+    expect(item).toContain('var(--clip-s)');
+    expect(item).not.toMatch(big);
+    const help = rule(src('hud.ts'), '#hud #help .sheet');
+    expect(help).toContain('var(--clip-doc)');
+    expect(help).not.toMatch(big);
+    const tip = src('loading.ts').split(/\r?\n/).find((x) => x.includes('class="tip frame"')) ?? '';
+    for (const l of [rule(src('hud.ts'), '#hud .toast'), rule(src('hud.ts'), '#hud .panel'), tip]) {
+      expect(l).toContain('var(--clip-s)');
+      expect(l).not.toMatch(big);
+    }
+    // The big frames keep the facet layer.
+    expect(rule(src('sidebar.ts'), '#sidebar .box')).toContain('--panel-big');
   });
 
   it('SHB-17: Shardborn rank badges are teal, in shapes of their own (crystal diamonds and a cut crystal, VET-3)', () => {

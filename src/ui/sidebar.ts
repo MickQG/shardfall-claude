@@ -7,7 +7,7 @@ import { QUEUE_MAX, TICKS_PER_SECOND, type BuildingSnap, type Snapshot } from '.
 
 const CSS = `
 #sidebar { position: fixed; right: 12px; top: 12px; bottom: 12px; width: 248px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; font: 12px/1.25 var(--font-body); color: var(--ink); }
-#sidebar .box { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
+#sidebar .box { background: var(--panel-big); border: 1px solid var(--edge); border-radius: var(--r); clip-path: var(--clip); box-shadow: var(--frame-shadow); padding: 8px 10px; pointer-events: auto; }
 #sidebar .res { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; font-family: var(--font-head); font-stretch: 87.5%; letter-spacing: .08em; text-transform: uppercase; }
 #sidebar .res .cr { color: var(--accent); }
 #sidebar .power { height: 6px; background: var(--field); border-radius: 3px; margin-top: 6px; overflow: hidden; }
