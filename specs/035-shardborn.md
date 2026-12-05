@@ -191,3 +191,14 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
 - **SHB-21**: The AI plays the Shardborn, though not yet well (that is milestone 2).
   - AI-against-AI matches with a Shardborn side, against each faction on every map, finish without errors.
   - In them the Shardborn AI earns income and trains units of tier 2 and tier 3.
+
+**Measured in milestone 1** (Balance workflow, `shardborn` match test, seeds 1-2, every map, both sides, Hard against Hard), 2026-12-05:
+
+| Run | Change | Shardborn against Aegis | Shardborn against Vrax |
+|---|---|---|---|
+| 1 | first draft | won 10, lost 1, 1 undecided | won 11, lost 1 |
+| 2 | Root Spire mines one hauler's worth; one Tumbler fewer per field | won 10, lost 2 | won 11, 1 undecided |
+| 3 | prism 70% against armour, 60% against buildings | won 9, lost 2, 1 undecided | won 9, lost 1, 2 undecided |
+| 4 | Resonance 20% shared, +3% per ally up to 12% | won 6, lost 4, 2 undecided | won 6, lost 5, 1 undecided |
+
+After run 4 the Shardborn win 57% of decided games (12 of 21), inside the milestone 3 marks (at most 75% of a pairing, 60% over all), on a small series. Milestone 3 measures it on a larger one. In every game the Shardborn AI earned income by minute 3 and trained tier 2 and tier 3 units.
