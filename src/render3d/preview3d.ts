@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { UNIT_DEFS, type UnitDef } from '../data/defs';
 import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
-import { chargeDelay, CombatFx, RAIL_CHARGE_MS } from './fx3d';
+import { chargeDelay, CombatFx, focusJunction, LOOKS, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigTree } from './rig';
+import { bodyTurnsToAim, flyExtra, poseRig, previewDraws, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
-import { modelMaterials } from './surface3d';
+import { crystalMaterial, modelMaterials } from './surface3d';
 import { extremePoints, fitPicture, viewDir, type V3 } from './iconFit';
 
 /**
@@ -29,6 +29,11 @@ export const PREVIEW_PITCH = 0.42;
 export const SPIN = 0.45;
 /** The yaw a unit starts the sheet's turn at: its front three-quarter faces the camera (the camera stands at azimuth about 0.76), so a hauler's cargo bed and a Gorger's claws show from the first moment. */
 export const START_YAW = -0.2;
+/** How high an aircraft flies over the plinth in a preview, tiles: lower than in a match (AIR_Y), so it stays in the picture. */
+const PREVIEW_AIR_Y = 0.5;
+/** An aircraft's lift over the plinth in a preview; nothing else is lifted. */
+const airLift = (def: RigDef): number => (def.move === 'air' ? PREVIEW_AIR_Y + flyExtra(def) * 0.6 : 0);
+
 /** One cycle, ms: moving, coming to a stop, then working (firing, or mining and unloading). */
 export const MOVE_MS = 3400;
 export const SETTLE_MS = 500;
@@ -73,7 +78,23 @@ export const tilesPerSecond = (speed: number): number => (speed * TICKS_PER_SECO
 export const PREVIEW_PACE = 0.42;
 
 /** Time between a unit's shots in a match, ms (its weapon cooldown), but at least 450 ms so each one reads. */
-export const shotEvery = (d: UnitDef): number => Math.max(450, ((d.weapon?.cooldown ?? 20) * 1000) / TICKS_PER_SECOND);
+export const shotEvery = (d: Pick<UnitDef, 'weapon'>): number => Math.max(450, ((d.weapon?.cooldown ?? 20) * 1000) / TICKS_PER_SECOND);
+
+/** The Focus demo's loop (spec 035), ms: beams come on, are held, then go off; and how often a held beam is renewed. */
+export const FOCUS_CYCLE_MS = 4600;
+export const FOCUS_ON_MS = 500;
+export const FOCUS_OFF_MS = 3400;
+const FOCUS_TICK_MS = 250;
+/** The Focus demo's target dummy's height, tiles. */
+const FOCUS_DUMMY_H = 0.9;
+
+/**
+ * Where the Focus demo (spec 035) stands its lenses and target, tiles on the ground (x, z): the lead lens, two feeding
+ * lenses a couple of tiles behind it to either side (within Focus's 4 tiles), and the target dummy ahead of the lead.
+ */
+export function focusLayout(): { lead: readonly [number, number]; feeders: readonly (readonly [number, number])[]; target: readonly [number, number] } {
+  return { lead: [0, 0], feeders: [[-1.5, -1.4], [-1.5, 1.4]], target: [4.2, 0] };
+}
 
 /** Formation of squad figures on the plinth (tiles), first figure in front. */
 const SQUAD_SLOTS: readonly (readonly [number, number])[] = [
@@ -110,7 +131,8 @@ interface Live {
   strikes: number;
   nextShot: number;
   muzzleTurn: number;
-  pending: { at: number; figure: number }[];
+  /** Shots due, by figure; `muzzle` picks a salvo shot's own muzzle (the Monolith's shards, spec 035). */
+  pending: { at: number; figure: number; muzzle?: number }[];
   /** The Paladin's pods in the preview (HERO-8): when the salvo started and the missiles still to leave, ms. */
   podSince: number;
   missiles: number[];
@@ -120,10 +142,30 @@ interface Live {
   /** Harvest head lowered / feeding, and the howitzer's barrel elevation, 0..1 (R3D-30..32). */
   work: number;
   elev: number;
+  /** How far a pitching gun or lens is tilted toward the target, radians (the Lens Array's lens, spec 035). */
+  pitch: number;
   act: PreviewAct | '';
 }
 
 const SEED = 11;
+
+/** What the preview needs to know of a unit beyond its model: how fast it goes, its squad, load and weapons. */
+export type PreviewUnit = Pick<UnitDef, 'speed' | 'squad' | 'capacity' | 'weapon' | 'weapon2'>;
+
+/**
+ * Models a preview can show besides the game's own (SHB-5): rigs by kind, and the unit definitions that drive the units
+ * among them. Render-side only; the Shardborn mockup passes its draft roster here, so it never enters UNIT_DEFS.
+ */
+export interface PreviewModels {
+  rigs: Readonly<Record<string, () => RigDef>>;
+  units?: Readonly<Record<string, PreviewUnit>>;
+}
+
+/** One model in a same-scale row (SHB-5's scale row). */
+export interface RowEntry {
+  kind: string;
+  owner: number;
+}
 
 export class UnitPreview {
   private renderer: THREE.WebGLRenderer;
@@ -147,8 +189,10 @@ export class UnitPreview {
   private fx = new CombatFx();
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
+  /** The crystal material (SHB-4), made only when a crystal model is first shown. */
+  private crystal: THREE.MeshStandardMaterial | null = null;
 
-  constructor() {
+  constructor(private extra?: PreviewModels) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -181,9 +225,9 @@ export class UnitPreview {
   }
 
   /** Whether a WebGL context could be created (INF-8: the sheet works without pictures otherwise). */
-  static create(): UnitPreview | null {
+  static create(extra?: PreviewModels): UnitPreview | null {
     try {
-      return new UnitPreview();
+      return new UnitPreview(extra);
     } catch {
       return null;
     }
@@ -200,13 +244,30 @@ export class UnitPreview {
     return g;
   }
 
+  /** A kind's rig: one of the game's, or one of the extra models (SHB-5). */
+  private rigOf(kind: string): (() => RigDef) | undefined {
+    return this.extra?.rigs[kind] ?? UNIT_RIGS[kind] ?? BUILDING_RIGS[kind];
+  }
+
+  /** A unit kind's definition: the game's, or an extra model's (SHB-5); undefined for a building. */
+  private unitOf(kind: string): PreviewUnit | undefined {
+    return UNIT_DEFS[kind] ?? this.extra?.units?.[kind];
+  }
+
+  /** The lit material for a style (SHB-4): metal, chitin, or crystal (made on first use). */
+  private material(style: RigStyle): THREE.Material {
+    if (style === 'crystal') return (this.crystal ??= crystalMaterial());
+    return style === 'organic' ? this.organic : this.metal;
+  }
+
   private build(kind: string, owner: number): Model {
-    const make = UNIT_RIGS[kind] ?? BUILDING_RIGS[kind];
+    const make = this.rigOf(kind);
     if (!make) throw new Error(`no 3D model for ${kind}`);
     const def = make();
     const team = OWNER_COLORS[owner] ?? 0xffffff;
     const group = new THREE.Group();
-    const n = UNIT_DEFS[kind]?.squad ?? 1;
+    const n = this.unitOf(kind)?.squad ?? 1;
+    const lit = this.material(rigStyle(def));
     const trees: RigTree[] = [];
     for (let i = 0; i < n; i++) {
       const tree = rigTree(def);
@@ -214,7 +275,7 @@ export class UnitPreview {
         if (!previewDraws(def, d.geo)) continue; // shown empty (R3D-38)
         const g = this.geo(kind, def, d.geo, team);
         if (g.lit) {
-          const m = new THREE.Mesh(g.lit, def.organic ? this.organic : this.metal);
+          const m = new THREE.Mesh(g.lit, lit);
           m.castShadow = true;
           m.receiveShadow = true;
           d.obj.add(m);
@@ -222,7 +283,7 @@ export class UnitPreview {
         if (g.glow) d.obj.add(new THREE.Mesh(g.glow, this.glow));
       }
       const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, 0, slot[1]!);
+      tree.root.position.set(slot[0]!, airLift(def), slot[1]!);
       tree.root.scale.setScalar(def.scale ?? 1);
       group.add(tree.root);
       trees.push(tree);
@@ -248,11 +309,10 @@ export class UnitPreview {
   /** Point the camera at the model so it fills a canvas `aspect` wide. */
   private frame(aspect: number, margin: number): void {
     const m = this.model;
-    if (!m) return;
     const fit = this.pictureFit;
     if (fit) {
-      // A button picture (UI-17): aimed and backed off to fit the model's own bounds.
-      const dir = viewDir(PREVIEW_PITCH);
+      // A button picture (UI-17) or a row (SHB-5): aimed and backed off to fit the models' own bounds.
+      const dir = fit.dir ?? viewDir(PREVIEW_PITCH);
       this.camera.position.set(fit.target[0] + dir[0] * fit.dist, fit.target[1] + dir[1] * fit.dist, fit.target[2] + dir[2] * fit.dist);
       this.camera.lookAt(fit.target[0], fit.target[1], fit.target[2]);
       this.camera.near = fit.dist / 20;
@@ -261,6 +321,7 @@ export class UnitPreview {
       this.camera.updateProjectionMatrix();
       return;
     }
+    if (!m) return;
     const d = fitDistance(m.radius, aspect, margin);
     this.camera.position.set(Math.cos(PREVIEW_PITCH) * d * 0.72, m.centreY + Math.sin(PREVIEW_PITCH) * d, Math.cos(PREVIEW_PITCH) * d * 0.69);
     this.camera.lookAt(0, m.centreY, 0);
@@ -278,13 +339,12 @@ export class UnitPreview {
   }
 
   /** A still pose for pictures and reduced motion: standing in formation, turret a little to the side, bed full. */
-  private poseStill(): void {
-    const m = this.model;
+  private poseStill(m = this.model): void {
     if (!m) return;
     const n = m.trees.length;
     m.trees.forEach((tree, i) => {
       const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, 0, slot[1]!);
+      tree.root.position.set(slot[0]!, airLift(m.def), slot[1]!);
       tree.root.rotation.set(0, 0, 0);
       poseRig(tree, { turret: 0.3, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: i * 1.7, stride: 0, dist: 0, turnRate: 0, time: 0, reach: m.def.radius * 0.25, walker: m.def.move === 'walker', crouch: n > 1 ? i % 2 : 0, load: 1 });
     });
@@ -298,7 +358,7 @@ export class UnitPreview {
     const m = this.model;
     const s = this.state;
     if (!m || !s) return;
-    const d = UNIT_DEFS[m.kind];
+    const d = this.unitOf(m.kind);
     const def = m.def;
     const harvester = (d?.capacity ?? 0) > 0;
     const beat = previewBeat(t, harvester);
@@ -307,7 +367,8 @@ export class UnitPreview {
       s.act = beat.act;
     }
     // Travel: the virtual position runs at the unit's match speed; the drawn one follows it as on the map (R3D-10).
-    if (beat.act === 'move') {
+    // A building (static) stays on its plinth and only turns (SHB-5).
+    if (beat.act === 'move' && def.move !== 'static') {
       const v = tilesPerSecond(d?.speed ?? 30) * PREVIEW_PACE * dt;
       s.tx += Math.cos(beat.steer) * v;
       s.tz += Math.sin(beat.steer) * v;
@@ -320,6 +381,11 @@ export class UnitPreview {
     // Working: the aim sweeps a little either side of the hull, as if picking targets.
     const firing = beat.act === 'fire';
     s.aim = mo.heading + 0.45 * Math.sin(now / 900);
+    // A Shardborn lens tilts down toward its target on the ground while it fires, and back to level after (spec 035).
+    if (rigStyle(def) === 'crystal') {
+      const want = firing ? Math.atan2(0.3 - def.height * (def.scale ?? 1), Math.max(m.radius * 2, d?.weapon?.range ?? 5)) : 0;
+      s.pitch += (want - s.pitch) * Math.min(1, dt * 5);
+    }
     s.turretYaw = turnToward(s.turretYaw, firing ? s.aim : mo.heading, TURRET_RATE * dt);
     const squad = s.members.length > 0;
     if (squad) {
@@ -333,7 +399,13 @@ export class UnitPreview {
       const body = !squad && bodyTurnsToAim(def) ? s.figureYaw : mo.heading;
       if (readyToFire(turreted, gunYaw(body, s.turretYaw, reach), s.aim, now - s.nextShot) && elevationReady(def.weapon === 'howitzer', s.elev, now - s.nextShot)) {
         // A rail gathers its charge first (WLK-10).
-        for (let i = 0; i < m.trees.length; i++) s.pending.push({ at: now + i * 55 + chargeDelay(def.weapon), figure: i });
+        // A salvo weapon (spec 035: the Splinter's shards, the Monolith's and Heartstone's beams) fires its shots a gap apart.
+        const salvo = d?.weapon?.salvo;
+        const gapMs = ((salvo?.gap ?? 0) * 1000) / TICKS_PER_SECOND;
+        // A charging weapon (the Monolith's shards) charges each shot in turn, then fires it from its own muzzle.
+        const charge = def.charge ?? 0;
+        for (let i = 0; i < m.trees.length; i++)
+          for (let k = 0; k < (salvo?.count ?? 1); k++) s.pending.push({ at: now + i * 55 + k * (gapMs + charge) + charge + chargeDelay(def.weapon), figure: i, muzzle: charge > 0 ? k : undefined });
         if (def.weapon === 'claw') {
           s.lunge = now;
           s.strikeAt = now;
@@ -346,7 +418,9 @@ export class UnitPreview {
     if (def.weapon === 'howitzer') s.elev = slew(s.elev, elevTarget(firing, now - Math.max(-1e9, ...s.lastFire)), dt, ELEV_UP_MS, ELEV_DOWN_MS);
     // Harvesting (R3D-19): the cutter turns and the bed fills, then the bed tips and empties.
     if (harvester) {
-      const organic = !!def.organic;
+      const organic = rigStyle(def) === 'organic';
+      // The Tumbler (SHB-19) gathers into the hole in its side and pours out behind it, as in a match.
+      const crystal = rigStyle(def) === 'crystal';
       const mining = beat.act === 'mine';
       const unloading = beat.act === 'unload' && beat.into < UNLOAD_MS;
       s.tip += ((unloading ? 1 : 0) - s.tip) * Math.min(1, dt * (unloading ? 9 : 3));
@@ -356,10 +430,12 @@ export class UnitPreview {
         s.drum += dt * 14;
         s.load = Math.min(1, s.load + (dt * 1000) / MINE_MS);
         if (organic && now - s.lunge > 700) s.lunge = now; // a chomp
-        this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
+        if (crystal) this.fx.harvest(1, this.ahead(h, 0.6, 0.05, this.v), this.ahead(h, 0, 0.55, this.v2), false, false, now);
+        else this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
       } else if (unloading) {
         s.load = Math.max(0, s.load - (dt * 1000) / UNLOAD_MS);
-        if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
+        if (s.tip > 0.3 && crystal) this.fx.harvest(1, this.ahead(h, -0.2, 0.6, this.v), this.ahead(h, -0.7, 0.08, this.v2), false, true, now);
+        else if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
       }
     }
     // The rig, posed exactly as poseUnit poses it in a match.
@@ -369,10 +445,10 @@ export class UnitPreview {
       const mm = squad ? s.members[i]! : null;
       const fm = mm ? mm.motion : mo;
       if (mm) {
-        tree.root.position.set(mm.x - s.follow.x, 0, mm.z - s.follow.z);
+        tree.root.position.set(mm.x - s.follow.x, airLift(def), mm.z - s.follow.z);
         tree.root.rotation.set(0, -mm.yaw, 0);
       } else {
-        tree.root.position.set(0, 0, 0);
+        tree.root.position.set(0, airLift(def), 0);
         tree.root.rotation.set(0, -(turns ? s.figureYaw : mo.heading), 0);
       }
       const phase = gaitPhase(fm.dist, def.stride ?? 1) + i * 1.7 + SEED;
@@ -407,7 +483,8 @@ export class UnitPreview {
         head: s.work,
         feed: s.work,
         elev: s.elev,
-        pod: UNIT_DEFS[m.kind]?.weapon2 ? podOpen(now - s.podSince, salvoOf(m.kind, 1000 / TICKS_PER_SECOND)) : 0,
+        aim: s.pitch,
+        pod: this.unitOf(m.kind)?.weapon2 ? podOpen(now - s.podSince, salvoOf(m.kind, 1000 / TICKS_PER_SECOND)) : 0,
       });
     });
     m.group.rotation.y = START_YAW + (t / 1000) * SPIN;
@@ -422,7 +499,7 @@ export class UnitPreview {
     const s = this.state;
     if (!m || !s || !m.def.weapon) return;
     const look = m.def.weapon;
-    const w = UNIT_DEFS[m.kind]?.weapon;
+    const w = this.unitOf(m.kind)?.weapon;
     const flight = ((w?.flight ?? 0) * 1000) / TICKS_PER_SECOND;
     const melee = look === 'claw';
     s.pending = s.pending.filter((p) => {
@@ -434,6 +511,14 @@ export class UnitPreview {
           this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
           this.fx.railCharge(look, this.v, this.v2, (m.def.coils ?? []).map((c) => c * (m.def.scale ?? 1)), 1 - (p.at - now) / RAIL_CHARGE_MS, now);
         }
+        // A shard gathers its charge before its shot (spec 035).
+        const own = p.muzzle !== undefined ? m.trees[p.figure]?.muzzles[p.muzzle % Math.max(1, m.trees[p.figure]!.muzzles.length)] : undefined;
+        const charge = m.def.charge ?? 0;
+        if (own && charge > 0 && p.at - now <= charge) {
+          own.getWorldPosition(this.v);
+          this.v2.setFromMatrixColumn(own.matrixWorld, 0).normalize();
+          this.fx.shardCharge(look, this.v, this.v2, 0.5 * (m.def.scale ?? 1), 1 - (p.at - now) / charge, now);
+        }
         return true;
       }
       const tree = m.trees[p.figure];
@@ -441,7 +526,7 @@ export class UnitPreview {
       // Shots fly out to the weapon's real range, off the plinth, as at a target in a match; claws strike just ahead.
       const reach = melee ? m.def.radius + 0.3 : Math.max(m.radius * 2, w?.range ?? 5);
       const to = this.ahead(s.aim, reach, 0.05, new THREE.Vector3());
-      const muzzle = tree.muzzles.length ? tree.muzzles[s.muzzleTurn++ % tree.muzzles.length] : undefined;
+      const muzzle = !tree.muzzles.length ? undefined : p.muzzle !== undefined ? tree.muzzles[p.muzzle % tree.muzzles.length] : tree.muzzles[s.muzzleTurn++ % tree.muzzles.length];
       if (muzzle) {
         muzzle.getWorldPosition(this.v);
         this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
@@ -450,11 +535,18 @@ export class UnitPreview {
           const flat = Math.hypot(this.v2.x, this.v2.z) || 1;
           to.set(this.v.x + (this.v2.x / flat) * reach, to.y, this.v.z + (this.v2.z / flat) * reach);
         }
-        this.fx.muzzle(look, this.v, this.v2, now);
-        this.fx.shot(look, this.v, to, flight, now);
+        // A continuous beam flashes when it starts, not on every damage tick (spec 035).
+        if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
+        this.fx.shot(look, this.v, to, flight, now, false, muzzle);
       } else this.fx.shot(look, tree.root.getWorldPosition(this.v).setY(0.3), to, flight, now);
+      // A Shardborn shot that bursts over an area (the Heartstone's crystal blasts, spec 035) bursts where it lands, as the
+      // simulation's splash would: a beam at once, a flying crystal when it arrives.
+      if (w?.splash && LOOKS[look].crystal) {
+        if (LOOKS[look].beam) this.fx.burst(look, to, w.splash, now);
+        else this.fx.landSplash(to, w.splash);
+      }
       s.lastFire[p.figure] = now;
-      const pod = UNIT_DEFS[m.kind]?.weapon2;
+      const pod = this.unitOf(m.kind)?.weapon2;
       if (pod && now - s.podSince > (pod.cooldown * 1000) / TICKS_PER_SECOND) {
         // The pods open and send their salvo up out of the tubes with the cannon's shot (HERO-8, same as in a match).
         const v = salvoOf(m.kind, 1000 / TICKS_PER_SECOND);
@@ -471,7 +563,7 @@ export class UnitPreview {
     const m = this.model;
     const s = this.state;
     if (!m || !s || s.missiles.length === 0) return;
-    const w = UNIT_DEFS[m.kind]?.weapon2;
+    const w = this.unitOf(m.kind)?.weapon2;
     const tree = m.trees[0];
     if (!w || !tree) return;
     const pods = tree.drawn.filter((d) => d.geo === 'pod');
@@ -496,7 +588,7 @@ export class UnitPreview {
   }
 
   /** Set while a button picture is drawn: the camera's aim and distance (UI-17). */
-  private pictureFit: { target: V3; dist: number } | null = null;
+  private pictureFit: { target: V3; dist: number; dir?: V3 } | null = null;
 
   private draw(canvas: HTMLCanvasElement, margin = 1.32): void {
     const w = Math.max(1, canvas.clientWidth || canvas.width);
@@ -551,6 +643,60 @@ export class UnitPreview {
     return c.toDataURL('image/png');
   }
 
+  /**
+   * A still picture of several models side by side at one scale (SHB-5's scale row), left to right, over a ground of
+   * one-tile squares, as a PNG data URL of `w` by `h` CSS pixels.
+   */
+  row(entries: readonly RowEntry[], w: number, h: number): string {
+    const keep = this.model;
+    const keepOwner = this.owner;
+    if (keep) this.scene.remove(keep.group);
+    this.model = null;
+    const row = new THREE.Group();
+    let x = 0;
+    for (const e of entries) {
+      const m = this.build(e.kind, e.owner);
+      this.poseStill(m);
+      // Turned three-quarters toward the camera, which looks from +Z.
+      m.group.rotation.y = -0.6;
+      m.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(m.group);
+      m.group.position.x = x - box.min.x;
+      x += box.max.x - box.min.x + 0.3;
+      row.add(m.group);
+    }
+    const span = Math.max(1, x - 0.3);
+    row.position.x = -span / 2;
+    this.scene.add(row);
+    const cells = Math.ceil(span) + 2;
+    const grid = new THREE.GridHelper(cells, cells, 0x34506a, 0x1f3142);
+    grid.position.y = 0.001;
+    this.scene.add(grid);
+    this.plinth.visible = false;
+    this.rim.visible = false;
+    this.fx.root.visible = false;
+    const dir: V3 = [0, Math.sin(0.38), Math.cos(0.38)];
+    this.pictureFit = { ...fitPicture(fitPoints(row), dir, PREVIEW_FOV, w / h, 0.04), dir };
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    this.renderer.setPixelRatio(1);
+    try {
+      this.draw(c, 1);
+    } finally {
+      this.pictureFit = null;
+      this.plinth.visible = true;
+      this.rim.visible = true;
+      this.fx.root.visible = true;
+      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      this.scene.remove(row, grid);
+      grid.geometry.dispose();
+      (grid.material as THREE.Material).dispose();
+    }
+    if (keep) this.show(keep, keepOwner);
+    return c.toDataURL('image/png');
+  }
+
   /** Show `kind` animated in `canvas` until `stop` (INF-6). */
   play(kind: string, owner: number, canvas: HTMLCanvasElement): void {
     this.stop();
@@ -582,6 +728,7 @@ export class UnitPreview {
       drum: 0,
       work: 0,
       elev: 0,
+      pitch: 0,
       act: '',
     };
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -604,6 +751,112 @@ export class UnitPreview {
   stop(): void {
     cancelAnimationFrame(this.raf);
     this.live = null;
+    const f = this.focus;
+    if (f) {
+      this.focus = null;
+      this.scene.remove(f.group, f.grid);
+      f.grid.geometry.dispose();
+      (f.grid.material as THREE.Material).dispose();
+      f.dummy.geometry.dispose();
+      (f.dummy.material as THREE.Material).dispose();
+      this.pictureFit = null;
+      this.plinth.visible = true;
+      this.rim.visible = true;
+    }
+  }
+
+  /** The Focus demo while it plays (spec 035): its lenses and target dummy, and the tile grid under them. */
+  private focus: { group: THREE.Group; grid: THREE.GridHelper; dummy: THREE.Mesh } | null = null;
+
+  /**
+   * The Focus demo (spec 035) in `canvas` until `stop`: three `kind` models (Lens Arrays) a couple of tiles apart over a
+   * tile grid, and a target dummy. In a loop the two feeding lenses hold beams into the lead lens, which holds one
+   * thicker, brighter beam on the target; then the beams go off. Returns what it shows, for the mockup's checks.
+   */
+  playFocus(kind: string, owner: number, canvas: HTMLCanvasElement): { lenses: number; leadWidth: number; feederWidth: number } {
+    this.stop();
+    if (this.model) this.scene.remove(this.model.group);
+    this.model = null;
+    this.live = canvas;
+    this.owner = owner;
+    const at = focusLayout();
+    const group = new THREE.Group();
+    const lenses = [at.lead, ...at.feeders].map(([x, z]) => {
+      const m = this.build(kind, owner);
+      m.group.position.set(x, 0, z);
+      group.add(m.group);
+      return m;
+    });
+    const dummy = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, FOCUS_DUMMY_H, 8), new THREE.MeshStandardMaterial({ color: 0x5b6672, roughness: 0.6, metalness: 0.4 }));
+    dummy.position.set(at.target[0], FOCUS_DUMMY_H / 2, at.target[1]);
+    dummy.castShadow = true;
+    group.add(dummy);
+    const grid = new THREE.GridHelper(12, 12, 0x34506a, 0x1f3142);
+    grid.position.set(2, 0.001, 0);
+    this.scene.add(group, grid);
+    this.focus = { group, grid, dummy };
+    this.plinth.visible = false;
+    this.rim.visible = false;
+    const lead = lenses[0]!;
+    const target = new THREE.Vector3(at.target[0], FOCUS_DUMMY_H * 0.6, at.target[1]);
+    // Each lens faces what it fires at, its lens tilted toward it: the lead the dummy, the feeders the lead's lens.
+    const pose = (m: Model, now: number, aimAt: THREE.Vector3 | null): void => {
+      const tree = m.trees[0]!;
+      const p = m.group.position;
+      const heading = aimAt ? Math.atan2(aimAt.z - p.z, aimAt.x - p.x) : 0;
+      m.group.rotation.y = -heading;
+      let aim = 0;
+      const muzzle = tree.muzzles[0];
+      if (aimAt && muzzle) {
+        m.group.updateMatrixWorld(true);
+        const y = muzzle.getWorldPosition(this.v).y;
+        aim = Math.atan2(aimAt.y - y, Math.max(0.5, Math.hypot(aimAt.x - p.x, aimAt.z - p.z)));
+      }
+      poseRig(tree, { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: now, reach: m.def.radius * 0.25, walker: m.def.move === 'walker', crouch: 0, load: 1, aim });
+    };
+    const leadAt = new THREE.Vector3();
+    const place = (now: number): void => {
+      pose(lead, now, target);
+      lead.group.updateMatrixWorld(true);
+      // The feeders beam into the Focus junction just in front of the lead lens's face (SHB-19).
+      const m = lead.trees[0]?.muzzles[0];
+      if (m) focusJunction(m, leadAt);
+      for (const f of lenses.slice(1)) pose(f, now, leadAt);
+      group.updateMatrixWorld(true);
+    };
+    place(0);
+    const dir: V3 = [0.25, Math.sin(0.55), Math.cos(0.55)];
+    const n = Math.hypot(...dir);
+    const view: V3 = [dir[0] / n, dir[1] / n, dir[2] / n];
+    this.pictureFit = { ...fitPicture(fitPoints(group), view, PREVIEW_FOV, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.08), dir: view };
+    let next = 0;
+    const fire = (look: 'lensBeam' | 'focusBeam', muzzle: THREE.Object3D | undefined, to: THREE.Vector3, now: number): void => {
+      if (!muzzle) return;
+      if (look === 'focusBeam') focusJunction(muzzle, this.v);
+      else muzzle.getWorldPosition(this.v);
+      this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
+      if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
+      this.fx.shot(look, this.v, to, 0, now, false, muzzle);
+    };
+    const frame = (now: number): void => {
+      if (!this.live) return;
+      if (!this.start) this.start = this.last = now;
+      const t = (now - this.start) % FOCUS_CYCLE_MS;
+      place(now);
+      if (t >= FOCUS_ON_MS && t < FOCUS_OFF_MS && now >= next) {
+        next = now + FOCUS_TICK_MS;
+        for (const f of lenses.slice(1)) fire('lensBeam', f.trees[0]?.muzzles[0], leadAt, now);
+        // The lead fires once its feeders' light reaches it.
+        if (t >= FOCUS_ON_MS + FOCUS_TICK_MS) fire('focusBeam', lead.trees[0]?.muzzles[0], target, now);
+      }
+      this.fx.update(now, Math.min(0.05, (now - this.last) / 1000));
+      this.last = now;
+      this.draw(this.live);
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.start = 0;
+    this.raf = requestAnimationFrame(frame);
+    return { lenses: lenses.length, leadWidth: LOOKS.focusBeam.width, feederWidth: LOOKS.lensBeam.width };
   }
 
   /** Free the models and the WebGL context (a temporary preview that drew its pictures, UI-17). */
@@ -616,7 +869,7 @@ export class UnitPreview {
     this.geos.clear();
     this.plinth.geometry.dispose();
     this.rim.geometry.dispose();
-    for (const m of [this.metal, this.organic, this.glow]) m.dispose();
+    for (const m of [this.metal, this.organic, this.glow, this.crystal]) m?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

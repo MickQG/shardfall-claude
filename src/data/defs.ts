@@ -1,11 +1,16 @@
+import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS } from './shardborn';
+
 /**
- * Static definitions for both factions. All lengths in tiles unless noted; times in ticks (20 per second);
+ * Static definitions for the three factions (the Shardborn's kinds come from ./shardborn, SHB-6). All lengths in tiles unless noted; times in ticks (20 per second);
  * speeds in fixed-point units per tick (256 = 1 tile). Balance lives here and is tuned through the AI harness.
  */
 
-export type Faction = 'human' | 'alien';
+/** The factions (SHB-6): Aegis Union, Vrax Hive and the Shardborn. The one Faction type of the game. */
+export type Faction = 'human' | 'alien' | 'crystal';
+/** Every faction, in table order. */
+export const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
-export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail';
+export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail' | 'prism' | 'laser';
 
 export interface WeaponDef {
   damage: number;
@@ -24,8 +29,16 @@ export interface WeaponDef {
   indirect?: boolean;
   /** Tiles within which it cannot fire (CMB-19): artillery cannot hit what is right beside it. */
   minRange?: number;
-  /** A salvo (HERO-7): `count` missiles per shot, one launched every `gap` ticks, each landing on its own. */
+  /**
+   * A salvo (HERO-7): `count` missiles per shot, one launched every `gap` ticks, each landing on its own. On a main weapon
+   * it is a volley (SHB-12): `count` shots at the target, `gap` ticks apart, each dealing the weapon's damage.
+   */
   salvo?: { count: number; gap: number };
+  /**
+   * A channelled laser (SHB-13): it fires only once its unit has stood still for PLANT_TICKS, holds its beam while it
+   * keeps firing, and joins nearby channelled lasers on the same target (Focus, SHB-14).
+   */
+  channel?: boolean;
   /** Half-width of the firing cone in facing steps for a slow turner (default FIRE_ARC); the Paladin pods fire in a wide cone (HERO-8). */
   arc?: number;
 }
@@ -75,9 +88,23 @@ export interface UnitDef {
   turnRate?: number;
   /**
    * A repair vehicle (CMB-16, CMB-17): hit points a second it restores to one damaged friendly vehicle within `range`
-   * tiles (`rate`), and to itself at all times (`self`).
+   * tiles (`rate`), and to itself at all times (`self`). With `area` it regrows every damaged unit of its owner whose
+   * centre is within `range` tiles of its own instead, every kind and itself included (the Choir, SHB-15).
    */
-  repair?: { rate: number; range: number; self: number };
+  repair?: { rate: number; range: number; self: number; area?: boolean };
+  /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Choir, SHB-15). */
+  boost?: { range: number; pct: number };
+  /**
+   * An unarmed escort (the Choir, SHB-15): on an attack-move it travels with the order but holds while any unit of its
+   * owner within this many tiles of it is fighting; it takes attack orders and follows the target at its repair range.
+   */
+  escort?: number;
+  /** Links in Resonance with its owner's other resonant units (SHB-9). */
+  resonant?: boolean;
+  /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Choir). */
+  choir?: number;
+  /** Shatter (SHB-11): on death, this percent of its cost forms as shards on its tile. */
+  shatter?: number;
   /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
   carries?: readonly string[];
   /** Role hint used by the AI for composition. */
@@ -104,7 +131,12 @@ export interface BuildingDef {
   /** Defences go offline when power is low. */
   needsPower?: boolean;
   /** Superweapon: charge time in ticks. */
-  superweapon?: { charge: number; damage: number; radius: number };
+  superweapon?: { charge: number; damage: number; radius: number; seeds?: { radius: number; amount: number } };
+  /**
+   * Mines by itself (SHB-10): every `every` ticks it takes up to `take` shards from one tile under its footprint or within
+   * `reach` tiles of it (Chebyshev), and pays its owner for them.
+   */
+  mines?: { every: number; take: number; reach: number };
   tier: 1 | 2 | 3;
 }
 
@@ -120,6 +152,10 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   lance: { light: 50, heavy: 160, structure: 60, air: 0 },
   // The walkers' rail (WLK-3): strong against armour, middling against infantry, cannot reach aircraft.
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
+  // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
+  prism: { light: 100, heavy: 70, structure: 60, air: 100 },
+  // The Lens Array's laser (SHB-13): burns through armour and buildings, little use against infantry, cannot reach aircraft.
+  laser: { light: 40, heavy: 110, structure: 130, air: 0 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
@@ -155,6 +191,9 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
     faction: 'alien', name: 'Rift Maw', w: 3, h: 3, hp: 900, cost: 2800, buildTime: 1400, requires: ['ali_evolver'], power: -80, vision: 6, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 220, damage: 800, radius: 5 },
   },
+
+  // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----
+  ...SHARDBORN_BUILDINGS,
 };
 
 /** Ticks an artillery shell is in the air (CMB-18): it lands where its target stood when it was fired, so a target on the move can get clear. */
@@ -179,7 +218,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   hum_tank: {
     faction: 'human', name: 'Bulwark Tank', speed: 42, hp: 550, radius: 104, vision: 7, cost: 800, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', crusher: true, role: 'tank',
-    weapon: { damage: 38, range: 6, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
+    weapon: { damage: 38, range: 5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
   },
   hum_artillery: {
     faction: 'human', name: 'Hammer Artillery', speed: 24, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
@@ -247,6 +286,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 6000, radius: 150, vision: 10, cost: 3000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
     weapon: { damage: 120, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
   },
+
+  // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----
+  ...SHARDBORN_UNITS,
 };
 
 export const unitDef = (kind: string): UnitDef => {
@@ -283,8 +325,21 @@ export const trainableAt = (buildingKind: string): string[] => Object.keys(UNIT_
 /** Structure kinds a faction can build with its headquarters. */
 export const structuresOf = (faction: Faction): string[] => Object.keys(BUILDING_DEFS).filter((k) => (BUILDING_DEFS[k] as BuildingDef).faction === faction && !(BUILDING_DEFS[k] as BuildingDef).hq);
 
-export const hqOf = (faction: Faction): string => (faction === 'human' ? 'hum_hq' : 'ali_hq');
-export const refineryOf = (faction: Faction): string => (faction === 'human' ? 'hum_refinery' : 'ali_extractor');
+const firstBuilding = (faction: Faction, f: (d: BuildingDef) => boolean | undefined): string => {
+  const k = Object.keys(BUILDING_DEFS).find((k) => (BUILDING_DEFS[k] as BuildingDef).faction === faction && f(BUILDING_DEFS[k] as BuildingDef));
+  if (k === undefined) throw new Error(`no such building for ${faction}`);
+  return k;
+};
+/** A faction's headquarters kind (SHB-6), from the table. */
+export const hqOf = (faction: Faction): string => firstBuilding(faction, (d) => d.hq);
+/** A faction's refinery kind (SHB-6), from the table: its first building that takes deliveries. */
+export const refineryOf = (faction: Faction): string => firstBuilding(faction, (d) => d.refinery);
+/** A faction's hauler kind (SHB-6), from the table: its first unit that carries shards. */
+export const haulerOf = (faction: Faction): string => {
+  const k = Object.keys(UNIT_DEFS).find((k) => (UNIT_DEFS[k] as UnitDef).faction === faction && (UNIT_DEFS[k] as UnitDef).capacity !== undefined);
+  if (k === undefined) throw new Error(`no hauler for ${faction}`);
+  return k;
+};
 
 /**
  * The tiles where a refinery standing at (tx, ty) may have its dock pad (ECO-7): every tile just outside its footprint

@@ -129,8 +129,8 @@ describe('the Dreadstrider hero', () => {
     expect(paladinDps).toBeGreaterThanOrEqual(d.weapon!.damage / d.weapon!.cooldown);
     expect(paladinDps).toBeLessThanOrEqual(1.3 * (d.weapon!.damage / d.weapon!.cooldown));
     expect(d.cost).toBe(p.cost);
-    // Neither faction fields aircraft any more.
-    expect(Object.entries(UNIT_DEFS).filter(([k, u]) => u.air && !k.startsWith('test_'))).toEqual([]);
+    // Neither Aegis nor Vrax fields aircraft any more (the Shardborn's Flicker and Choir fly, spec 035).
+    expect(Object.entries(UNIT_DEFS).filter(([k, u]) => u.air && !k.startsWith('test_') && u.faction !== 'crystal')).toEqual([]);
   });
 
   it('HERO-2: only one at a time, like the Paladin', () => {

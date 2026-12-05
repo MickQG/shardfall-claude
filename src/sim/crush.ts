@@ -1,5 +1,6 @@
 import { canCrush, unitDef } from '../data/defs';
 import { loseCargo } from './carrier';
+import { shatter } from './crystal';
 import { isqrt } from './fixed';
 import type { State, Unit } from './state';
 import { gainXp } from './units';
@@ -34,6 +35,8 @@ export function crush(s: State, moved: ReadonlySet<number>): void {
       if (p) p.stats.unitsLost++;
       // A carrier flattened by a hero takes its passenger with it (SQD-5).
       loseCargo(s, v);
+      // A crushed Shardborn unit shatters too (SHB-11).
+      shatter(s, v);
     }
   }
   if (dead.size > 0) s.units = s.units.filter((u) => !dead.has(u.id));

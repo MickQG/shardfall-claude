@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { DIFFICULTIES } from '../../src/ai/ai';
+import { playMatch } from '../../src/ai/harness';
+import { kitOf } from '../../src/ai/kit';
+import { menderOf } from '../../src/ai/menders';
+import { factionOfKind } from '../../src/audio/recipes';
+import { BUILDING_DEFS, FACTIONS, haulerOf, hqOf, refineryOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
+import { IDEAL_HAULERS, isHaulerKind } from '../../src/data/haulers';
+import { skirmishConfig } from '../../src/data/maps';
+import { createGame, snapshot } from '../../src/sim';
+
+/**
+ * The final state hash of a fixed-seed Aegis-against-Vrax AI match, recorded on the commit before milestone 1 of the
+ * Shardborn (9526300; 2601968103). Adding a third faction must not change how the other two play (SHB-6); only an
+ * owner-requested change to Aegis or Vrax may, and the hash is re-recorded with it: the Bulwark Tank's range 6 to 5
+ * (owner, 2026-12-06).
+ */
+const AEGIS_VRAX_HASH = 1684311258;
+
+describe('the Shardborn are a third faction (SHB-6)', () => {
+  it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
+    const r = playMatch({ seed: 3, factions: ['human', 'alien'], difficulties: [DIFFICULTIES.hard, DIFFICULTIES.hard], maxTicks: 9000 });
+    expect(r.ticks).toBe(9000);
+    expect(r.hash).toBe(AEGIS_VRAX_HASH);
+  }, 120_000);
+
+  it('SHB-6: every faction has its headquarters, refinery, hauler, AI kit, ideal hauler counts and a sound, all from the tables', () => {
+    expect(FACTIONS).toEqual(['human', 'alien', 'crystal']);
+    expect([hqOf('human'), refineryOf('human'), haulerOf('human')]).toEqual(['hum_hq', 'hum_refinery', 'hum_hauler']);
+    expect([hqOf('alien'), refineryOf('alien'), haulerOf('alien')]).toEqual(['ali_hq', 'ali_extractor', 'ali_gorger']);
+    expect([hqOf('crystal'), refineryOf('crystal'), haulerOf('crystal')]).toEqual(['shb_core', 'shb_root', 'shb_tumbler']);
+    expect(kitOf('crystal')).toEqual({
+      faction: 'crystal',
+      hq: 'shb_core',
+      power: 'shb_well',
+      refinery: 'shb_root',
+      barracks: 'shb_garden',
+      factory: 'shb_forge',
+      lab: 'shb_vault',
+      turret: 'shb_refractor',
+      superweapon: 'shb_cascade',
+      hauler: 'shb_tumbler',
+    });
+    expect(menderOf('crystal')).toBe('shb_choir');
+    for (const f of FACTIONS) {
+      const kit = kitOf(f);
+      for (const k of [kit.hq, kit.power, kit.refinery, kit.barracks, kit.factory, kit.lab, kit.turret, kit.superweapon]) expect(BUILDING_DEFS[k]?.faction, k).toBe(f);
+      expect(isHaulerKind(kit.hauler), kit.hauler).toBe(true);
+    }
+    // Every hauler kind in the game has an ideal-count table (ECO-10).
+    for (const [k, d] of Object.entries(UNIT_DEFS)) if (d.capacity !== undefined) expect(IDEAL_HAULERS[k as keyof typeof IDEAL_HAULERS], k).toBeDefined();
+    // Sounds: Aegis and Vrax keep their palettes; the Shardborn borrow one until milestone 2.
+    expect(factionOfKind('hum_tank')).toBe('human');
+    expect(factionOfKind('ali_brute')).toBe('alien');
+    for (const k of [...Object.keys(UNIT_DEFS), ...Object.keys(BUILDING_DEFS)].filter((k) => k.startsWith('shb_'))) expect(['human', 'alien']).toContain(factionOfKind(k));
+  });
+
+  it('SHB-6: a match may pair any two factions, the Shardborn against themselves included', () => {
+    for (const factions of [['crystal', 'human'], ['alien', 'crystal'], ['crystal', 'crystal']] as const) {
+      const g = createGame(skirmishConfig(1, { factions: [...factions] }));
+      const snap = snapshot(g);
+      expect(snap.players.map((p) => p.faction)).toEqual([...factions]);
+      for (const u of snap.units) expect(unitDef(u.kind).faction).toBe(factions[u.owner]);
+      for (const b of snap.buildings) expect(BUILDING_DEFS[b.kind]?.faction).toBe(factions[b.owner]);
+    }
+  });
+});
+
+describe('the Shardborn start (SHB-7)', () => {
+  it('SHB-7: a Shardborn player starts with a Seed Core, Prism Well, Root Spire, a Tumbler and three Shardling squads, where the others stand', () => {
+    const g = createGame(skirmishConfig(1, { factions: ['crystal', 'human'] }));
+    const ref = createGame(skirmishConfig(1, { factions: ['human', 'crystal'] }));
+    const s = snapshot(g);
+    const r = snapshot(ref);
+    const of = (snap: typeof s, p: number): { b: string[]; u: string[] } => ({
+      b: snap.buildings.filter((b) => b.owner === p).map((b) => b.kind),
+      u: snap.units.filter((u) => u.owner === p).map((u) => u.kind),
+    });
+    expect(of(s, 0)).toEqual({ b: ['shb_core', 'shb_well', 'shb_root'], u: ['shb_tumbler', 'shb_shardling', 'shb_shardling', 'shb_shardling'] });
+    expect(of(r, 1)).toEqual({ b: ['shb_core', 'shb_well', 'shb_root'], u: ['shb_tumbler', 'shb_shardling', 'shb_shardling', 'shb_shardling'] });
+    // The same places as an Aegis player's headquarters, power plant, refinery, hauler and infantry.
+    const hum = snapshot(createGame(skirmishConfig(1, { factions: ['human', 'alien'] })));
+    const at = (snap: typeof s, p: number): number[][] => [
+      ...snap.buildings.filter((b) => b.owner === p).map((b) => [b.tx, b.ty]),
+      ...snap.units.filter((u) => u.owner === p).map((u) => [u.x, u.y]),
+    ];
+    expect(at(s, 0)).toEqual(at(hum, 0));
+    // The Shardborn player can build and train from the start, as anyone can.
+    expect(s.players[0]!.credits).toBe(hum.players[0]!.credits);
+  });
+});
