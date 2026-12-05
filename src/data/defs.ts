@@ -146,7 +146,7 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   // The walkers' rail (WLK-3): strong against armour, middling against infantry, cannot reach aircraft.
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
   // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
-  prism: { light: 100, heavy: 100, structure: 80, air: 100 },
+  prism: { light: 100, heavy: 70, structure: 60, air: 100 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {

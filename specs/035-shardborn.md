@@ -68,10 +68,10 @@ Units:
 | Kind | Name | Role | HP | Speed | Cost | From | Weapon | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; rolls; heavy |
-| `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | prism 6, range 4.5 | light |
+| `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | prism 5, range 4.5 | light |
 | `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (lance 12 each), range 6, short cooldown (24) | needs Geode Forge |
 | `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5 | flies (air armour: only anti-air weapons can hit it); vision 11 |
-| `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 48, range 4 | rolls; crusher |
+| `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | prism 52, range 4 | rolls; crusher |
 | `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser 13 every 10 ticks, range 11, direct fire; cannot move while firing | needs Resonance Vault; Focus |
 | `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows Shardborn units (like the Field Mender, CMB-16); widens Resonance |
 | `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink prism beams (34 each, one from each shard spike on its top), range 8 | needs Resonance Vault; crusher; fires on the move |
@@ -137,7 +137,7 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - Everything that picks a kind by faction works for all three, with no two-way ternaries left: the headquarters, refinery and hauler of a faction, its starting force, the AI's kit (`kitOf`), the ideal hauler counts and the sound of a kind (until milestone 2 Shardborn kinds use a placeholder sound).
   - Aegis and Vrax play exactly as before: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as on the commit before this milestone.
 - **SHB-7**: A Shardborn player starts with a Seed Core, a Prism Well, a Root Spire, a Tumbler and three Shardling squads. They stand where the other factions' headquarters, power plant, refinery, hauler and infantry stand.
-- **SHB-8**: Refraction. `prism` is a damage type that does 100% against light, heavy and air armour and 80% against structures.
+- **SHB-8**: Refraction. `prism` is a damage type that does 100% against light and air armour, 70% against heavy armour and 60% against structures. (The first draft, 100% against heavy armour, made Shardling squads the best anti-tank unit in the game; with Resonance and the bounce the Shardborn won 21 of 24 AI matches, 2026-12-05.)
   - The Shardling, Flicker, Geode, Monolith and Refractor fire prism beams.
   - When a prism hit lands on a unit, it bounces once to the nearest other enemy unit within 2.5 tiles of that unit's centre. The second unit must be one the weapon can hit and the shooter's owner can see. Ties go to the lower id.
   - The bounce deals half of what the weapon would deal that unit.

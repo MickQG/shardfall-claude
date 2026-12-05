@@ -52,7 +52,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_tumbler: { faction: f, name: 'Tumbler', speed: 32, hp: 380, radius: 96, vision: 6, cost: 400, buildTime: 450, builtAt: 'shb_forge', requires: ['shb_root'], armor: 'heavy', capacity: 200, role: 'harvester', ...r },
   shb_shardling: {
     faction: f, name: 'Shardling', speed: 27, hp: 90, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
-    weapon: { damage: 6, range: 4.5, cooldown: 10, type: 'prism', antiAir: true, antiGround: true },
+    weapon: { damage: 5, range: 4.5, cooldown: 10, type: 'prism', antiAir: true, antiGround: true },
   },
   shb_lancer: {
     faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
@@ -65,7 +65,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_geode: {
     faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
-    weapon: { damage: 48, range: 4, cooldown: 22, type: 'prism', antiAir: false, antiGround: true },
+    weapon: { damage: 52, range: 4, cooldown: 22, type: 'prism', antiAir: false, antiGround: true },
   },
   shb_lens: {
     faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,

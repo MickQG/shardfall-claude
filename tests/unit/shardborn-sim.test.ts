@@ -50,8 +50,8 @@ const shots = (ev: SimEvent[]): Extract<SimEvent, { t: 'shot' }>[] => ev.filter(
 const tile = (g: Game, x: number, y: number): number => g.state.shards[y * W + x] as number;
 
 describe('Refraction (SHB-8)', () => {
-  it('SHB-8: prism does 100% to light, heavy and air armour and 80% to buildings; the Shardling, Flicker, Geode, Monolith and Refractor fire it', () => {
-    expect(DAMAGE_PCT.prism).toEqual({ light: 100, heavy: 100, air: 100, structure: 80 });
+  it('SHB-8: prism does 100% to light and air armour, 70% to heavy and 60% to buildings; the Shardling, Flicker, Geode, Monolith and Refractor fire it', () => {
+    expect(DAMAGE_PCT.prism).toEqual({ light: 100, heavy: 70, air: 100, structure: 60 });
     for (const k of ['shb_shardling', 'shb_flicker', 'shb_geode', 'shb_monolith']) expect(unitDef(k).weapon?.type, k).toBe('prism');
     expect(buildingDef('shb_refractor').weapon?.type).toBe('prism');
     // No other kind fires prism.
