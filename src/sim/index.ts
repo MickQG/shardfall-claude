@@ -15,7 +15,7 @@ import type { BuildingSnap, Command, GameConfig, SimEvent, Snapshot, Superweapon
 
 export type { BuildingSnap, BuildingSpawn, Command, GameConfig, MapDef, PlayerSetup, PlayerSnap, PlayerStats, QueueSnap, SimEvent, Snapshot, StrikeTimer, SuperweaponTimer, UnitSnap, UnitSpawn } from './types';
 export { auraBonus, boostBonus, damageAgainst } from './combat';
-export { FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, RESONANCE_BONUS, RESONANCE_BONUS_MAX, RESONANCE_LINK, RESONANCE_SHARE_MAX, RESONANCE_SHARE_PCT, UNPLANT_TICKS } from './crystal';
+export { FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, RESONANCE_BONUS, RESONANCE_BONUS_MAX, RESONANCE_LINK, RESONANCE_SHARE_MAX, RESONANCE_SHARE_PCT, UNPLANT_TICKS } from './crystal';
 export { isMender, isVehicle, mayCarry, REPAIR_EVERY } from './carrier';
 export { Rng } from './rng';
 export { FP } from './fixed';

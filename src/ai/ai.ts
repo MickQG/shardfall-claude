@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, buildingDef, canCrush, choosePad, UNIT_DEFS, unitDef, type Faction, type UnitDef } from '../data/defs';
+import { BUILDING_DEFS, buildingDef, canCrush, choosePad, mayHit, UNIT_DEFS, unitDef, type Faction, type UnitDef } from '../data/defs';
 import { BUILD_RANGE, canPlace, EXPLORED, FOCUS_RANGE, FP, QUEUE_MAX, Rng, VISIBLE, type BuildingSnap, type Command, type MapDef, type Snapshot, type UnitSnap } from '../sim';
 import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
 import { kitOf, type Kit } from './kit';
@@ -221,6 +221,11 @@ export interface Intel {
   light: number;
   /** Fraction that are infantry squads (BAL-6). */
   squads?: number;
+  /**
+   * Fraction that are aircraft only some weapons can hit (`hitOnlyBy`, SHB-40), with their limit: a weapon outside it is
+   * no answer to them (the Shardborn's Flicker: only rockets and heroes).
+   */
+  warded?: { share: number; limit: NonNullable<UnitDef['hitOnlyBy']> };
   total: number;
 }
 
@@ -286,7 +291,9 @@ export function chooseUnitKind(cands: readonly string[], counts: Readonly<Record
     // Scout units beyond the cap (one; Raider's raiders beside its standing scout, AI-27 a) are worth little.
     if (r === 'scout' && counts.scout >= scoutCap) score -= 5;
     // Enemy aircraft: anti-air capable units are worth a premium until we have a few.
-    if (intel.total >= 2 && intel.air > 0.12 && d.weapon?.antiAir) score += 1.5 + 4 * intel.air;
+    // Aircraft under a `hitOnlyBy` limit (SHB-40) count only for weapons that may hit them.
+    const air = d.weapon && intel.warded && !mayHit(d.weapon.type, !!d.hero, intel.warded.limit) ? intel.air - intel.warded.share : intel.air;
+    if (intel.total >= 2 && air > 0.12 && d.weapon?.antiAir) score += 1.5 + 4 * air;
     if (score > bs || (score === bs && best !== null && d.cost < unitDef(best).cost)) {
       bs = score;
       best = k;
@@ -1828,16 +1835,23 @@ export class AI {
     let light = 0;
     let squads = 0;
     let total = 0;
+    let warded = 0;
+    let limit: UnitDef['hitOnlyBy'];
     for (const e of this.intel.values()) {
       const d = UNIT_DEFS[e.kind];
       if (!d || !d.weapon || c.tick - e.t > within) continue;
       total++;
       if ((d.squad ?? 1) > 1) squads++;
+      if (d.armor === 'air' && d.hitOnlyBy) {
+        warded++;
+        limit = d.hitOnlyBy;
+      }
       if (d.armor === 'air') air++;
       else if (d.armor === 'heavy') heavy++;
       else light++;
     }
-    return total === 0 ? { air: 0, heavy: 0, light: 0, squads: 0, total: 0 } : { air: air / total, heavy: heavy / total, light: light / total, squads: squads / total, total };
+    if (total === 0) return { air: 0, heavy: 0, light: 0, squads: 0, total: 0 };
+    return { air: air / total, heavy: heavy / total, light: light / total, squads: squads / total, ...(limit ? { warded: { share: warded / total, limit } } : {}), total };
   }
 
   /** Cost-weighted strength of the remembered enemy army and defences within `r` tiles of a tile. */

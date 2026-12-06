@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, DAMAGE_PCT, UNIT_DEFS, type ArmorType, type Faction, type UnitDef, type WeaponDef } from '../data/defs';
+import { BUILDING_DEFS, DAMAGE_PCT, mayHit, UNIT_DEFS, type ArmorType, type Faction, type UnitDef, type WeaponDef } from '../data/defs';
 import { defaultEnemy } from './factionPick';
 
 /** Plain-language summary of one unit kind for the main-menu info panel. */
@@ -134,14 +134,14 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         // Unit armour classes the enemy fields no unit of (no aircraft, since the heroes replaced them) are left out.
         strong: w
           ? ARMOUR.filter(([a]) => hurts(w, a))
-              .map(([a, label]) => ({ armour: label, units: enemies.filter((e) => e.armor === a).map((e) => e.name), structure: a === 'structure' }))
+              .map(([a, label]) => ({ armour: label, units: enemies.filter((e) => e.armor === a && mayHit(w.type, !!d.hero, e.hitOnlyBy)).map((e) => e.name), structure: a === 'structure' }))
               .filter((x) => x.structure || x.units.length > 0)
               .map(({ armour, units }) => ({ armour, units }))
           : [],
         trainedAt: BUILDING_DEFS[d.builtAt]?.name ?? d.builtAt,
         needs: d.requires.map((r) => BUILDING_DEFS[r]?.name ?? r),
         stats: unitStats(d),
-        weak: enemies.filter((e) => e.weapon && hurts(e.weapon, d.armor) && !kites(d, e)).map((e) => e.name),
+        weak: enemies.filter((e) => e.weapon && hurts(e.weapon, d.armor) && mayHit(e.weapon.type, !!e.hero, d.hitOnlyBy) && !kites(d, e)).map((e) => e.name),
       };
     });
 }

@@ -31,6 +31,7 @@ import { heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
 import { DEFAULT_TARGET, scatterKind, shotScatter, wallEnd, type Offset, type ScatterKind, type ScatterTarget } from './scatter';
 import { BREAK_FIRST_MS, pieceAt, planBreakup, type Piece, type PieceStart } from './breakup';
+import { crystalDeathPlan } from './crystalDeath';
 import { applySurface, crystalMaterial, modelMaterials, setSurface } from './surface3d';
 import { noiseNormalMap, WATER } from './noiseNormal';
 import { unexploredMask } from './unexplored';
@@ -114,6 +115,8 @@ export const shardSyncDue = (tick: number, last: number): boolean => tick !== la
 
 /** How long a Shardborn body takes to burst into crystal and be gone, ms (SHB-19). */
 export const SHATTER_MS = 320;
+/** How quickly a crystal colossus's body is gone once it shatters, ms (SHB-39). */
+export const COLOSSUS_GONE_MS = 140;
 /** A veterancy badge's width, tiles (VET-3). */
 export const BADGE_TILES = 0.26;
 /** Units are drawn when their bounding circle (plus a shadow margin) touches the view. */
@@ -217,7 +220,7 @@ interface UnitObj {
   lastPuff: number;
   alive: number;
   seed: number;
-  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush' | 'collapse' | 'shatter'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
+  dying: { t0: number; mode: 'wreck' | 'fall' | 'crash' | 'break' | 'crush' | 'collapse' | 'shatter' | 'colossus'; side: number; boomed: boolean; pieces?: { pivot: THREE.Group; plan: Piece }[] } | null;
   /** The pose its first figure was last drawn in, so a dying walker buckles from where it stood (WLK-11). */
   lastPose: RigPose | null;
   lastDust: number;
@@ -967,6 +970,14 @@ export class View3D {
         // A Shardborn body bursts into crystal fragments where it is, in the air or on the ground (SHB-19): no wreck,
         // no gore, no fire; a hero and the Monolith burst bigger.
         if (kindStyle(u.kind) === 'crystal') {
+          // A Monolith or Heartstone dies in a moment of its own (SHB-39): its body cracks with light, then shatters.
+          const plan = crystalDeathPlan(e.kind);
+          if (plan.colossus && !e.crushed) {
+            u.dying = { t0: now, mode: 'colossus', side: e.id % 2 ? 1 : -1, boomed: false };
+            const S = u.def.scale ?? 1;
+            this.fx.colossusCrack(at.clone().setY(at.y + u.def.height * S * 0.45), u.def.radius * S, u.team, plan, now);
+            return;
+          }
           u.dying = { t0: now, mode: 'shatter', side: e.id % 2 ? 1 : -1, boomed: true };
           const hero = !!(e.kind && UNIT_DEFS[e.kind]?.hero);
           const size = u.def.radius * (u.def.scale ?? 1) * (hero ? 1.6 : 1) * (e.crushed ? 0.6 : 1);
@@ -1873,6 +1884,7 @@ export class View3D {
       this.tint.setScalar(1 + 0.6 * (1 - k));
       return true;
     }
+    if (d.mode === 'colossus') return this.colossus(o, age, t);
     if (age > life) return false;
     if (d.mode === 'collapse') return this.collapse(o, age, life, t);
     if (d.mode === 'break') {
@@ -1946,6 +1958,45 @@ export class View3D {
       this.fx.burn(this.v.set(o.x, o.groundY + o.def.height * 0.6, o.z), age < 4000, o.def.radius, t);
     }
     this.tint.setScalar(0.2);
+    return true;
+  }
+
+  /**
+   * A crystal colossus dying (SHB-39), `age` ms in: through its crack it shudders harder and harder as its inner light
+   * flares, brighter than its own glow; then it shatters (the burst, its crown blades and the debris thrown once) and the
+   * body is gone in a moment. The camera shakes only when it falls on screen.
+   */
+  private colossus(o: UnitObj, age: number, t: number): boolean {
+    const d = o.dying!;
+    const plan = crystalDeathPlan(o.kind);
+    const S = o.def.scale ?? 1;
+    if (age < plan.crackMs) {
+      const k = age / plan.crackMs;
+      const j = (0.012 + 0.05 * k * k) * S;
+      o.root.position.set(o.x + Math.sin(age * 0.21 + d.side) * j, o.groundY + Math.abs(Math.sin(age * 0.33)) * j * 0.4, o.z + Math.cos(age * 0.17) * j);
+      this.tint.setScalar(1 + 1.8 * k * k + 0.25 * k * Math.sin(age * 0.09));
+      return true;
+    }
+    if (!d.boomed) {
+      d.boomed = true;
+      const ground = new THREE.Vector3(o.x, o.groundY, o.z);
+      const mid = new THREE.Vector3(o.x, o.groundY + o.def.height * S * 0.45, o.z);
+      // The Monolith's three crown blades: their middles, halfway from the crown to each blade's point (its muzzles).
+      const crown: THREE.Vector3[] = [];
+      const rig = o.figures[0];
+      if (rig && !plan.hero && o.drawn >= 0) {
+        const top = new THREE.Vector3(o.x, o.groundY + o.def.height * S * 0.85, o.z);
+        for (const m of rig.muzzles) crown.push(m.getWorldPosition(new THREE.Vector3()).lerp(top, 0.5));
+      }
+      const onScreen = this.inView(o.x, o.groundY, o.z, o.def.radius * S + 1);
+      this.fx.colossusBurst(ground, mid, o.def.radius * S, o.team, plan, crown, t, onScreen);
+      this.debris.spawn(plan.debris, ground, o.seed, o.def.radius * S, o.team, t);
+    }
+    // The body is gone in a moment, a last white flare as it goes.
+    const k = (age - plan.crackMs) / COLOSSUS_GONE_MS;
+    if (k >= 1) return false;
+    o.root.scale.setScalar(Math.max(0.01, 1 - k * k));
+    this.tint.setScalar(2.8 * (1 - k) + 1);
     return true;
   }
 

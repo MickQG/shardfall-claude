@@ -105,6 +105,8 @@ export interface Projectile {
   shooter: number;
   /** A prism shot (SHB-8): what its weapon can hit, for the bounce. */
   hits?: { antiAir: boolean; antiGround: boolean };
+  /** Fired by a hero, whose shots pass a unit's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */
+  hero?: boolean;
 }
 
 export interface Strike {

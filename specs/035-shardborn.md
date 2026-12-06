@@ -43,7 +43,7 @@ These four rules are what make the Shardborn play differently. Their numbers are
   - Its damage is `laser`: strong against armour and buildings, weak against infantry, no use against aircraft (owner, 2026-12-05).
 - **Focus**: Lens Arrays within 4 tiles of each other that fire at the same target join their beams into one.
   - The feeding lenses hold continuous beams of light to a point just in front of the lead lens, and from there the lead lens fires one thicker, brighter continuous beam at the target.
-  - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three.
+  - The joined beam deals the lenses' combined damage plus 25% for each lens that joins, up to three, and 50% for each against heavy armour (owner, 2026-12-06: Focus should be quite powerful against heavies).
   - A massed lens battery is the Shardborn answer to fortified positions; spread out, each lens fires alone.
 - **Shatter**: when a Shardborn unit dies, a small shard patch worth 40% of its cost forms on its tile (on free ground; on a shard tile it adds to the shards there). Anyone can mine it. A lost Shardborn army leaves a field behind it, for whoever holds the ground.
 
@@ -71,11 +71,11 @@ Units:
 | `shb_tumbler` | Tumbler | hauler | 380 | 32 | 400 | Geode Forge | — | tier 2; hovers; heavy |
 | `shb_shardling` | Shardling | infantry (squad of 3) | 90 | 27 | 110 | Facet Garden | a volley of 3 small crystal shards (pierce 5 each), range 4.5, cooldown 30 | light; ground only (owner, 2026-12-06) |
 | `shb_lancer` | Splinter | anti-armour (squad of 3) | 95 | 26 | 240 | Facet Garden | a volley of 3 crystal shards (rocket 12 each, as the other factions' anti-armour squads), range 6, short cooldown (24); hits air | needs Geode Forge; with the Heartstone, Flicker and Refractor the Shardborn's answer to aircraft (owner, 2026-12-06) |
-| `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5; hits air (owner, 2026-12-06) | flies (air armour: only anti-air weapons can hit it); vision 11 |
-| `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | rail 36, range 4, drawn as a pink beam (weak against infantry, owner 2026-12-06) | rolls; crusher |
-| `shb_lens` | Lens Array | artillery | 230 | 23 | 880 | Geode Forge | continuous laser (laser 13 every 10 ticks), range 13 (owner, 2026-12-06; was 11), direct fire; cannot move while firing | needs Resonance Vault; Focus |
-| `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies; regrows every damaged unit of its owner within 3 tiles; +5% damage within 3 tiles; escorts an army from behind; widens Resonance |
-| `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink beams (rail 34 each, one from each shard spike on its top: strong against armour, weak against infantry, as the other walkers' rail), range 8 | needs Resonance Vault; crusher; fires on the move |
+| `shb_flicker` | Flicker | scout (air) | 130 | 78 | 230 | Geode Forge | prism 7, range 3.5; hits air (owner, 2026-12-06), though every aircraft so far is a Flicker or Choir, which it may not hit (SHB-40) | flies high: only rocket weapons and heroes can hit it (owner, 2026-12-06; SHB-40); vision 11 |
+| `shb_geode` | Geode | tank | 640 | 36 | 820 | Geode Forge | rail 36, range 4.5 (milestone 3; was 4), drawn as a pink beam (weak against infantry, owner 2026-12-06) | rolls; crusher |
+| `shb_lens` | Lens Array | artillery | 230 | 29 | 940 | Geode Forge | continuous laser (laser 13 every 10 ticks), range 13 (owner, 2026-12-06; was 11), direct fire; cannot move while firing | needs Resonance Vault; Focus, strongest against heavy armour (SHB-14); speed 29 (owner, 2026-12-06; was 23); cost 940 (was 880) to hold SHB-34 after round 4 |
+| `shb_choir` | Choir | support (air) | 320 | 36 | 700 | Geode Forge | — | flies high: only rocket weapons and heroes can hit it (owner, 2026-12-06; SHB-40); regrows every damaged unit of its owner within 3 tiles; +5% damage within 3 tiles; escorts an army from behind; widens Resonance |
+| `shb_monolith` | Monolith | walker | 1250 | 26 | 1500 | Geode Forge | 3 pink beams (rail 40 each, one from each shard spike on its top: strong against armour, weak against infantry, as the other walkers' rail), 120 a volley, the most of any walker (owner, 2026-12-06; was 34 each), range 8 | needs Resonance Vault; crusher; fires on the move |
 | `shb_heartstone` | Heartstone | hero | 6000 | 19 | 3000 | Geode Forge | 3 crystal blasts in a row (65 each, splash 1.2), then a cooldown (60); range 7, hits air | needs Resonance Vault; aura +10% |
 
 ## Faction plumbing (milestone 1)
@@ -163,15 +163,16 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - They never regrow: the tile's seed amount is unchanged.
   - A `shatter` event marks where they formed.
 - **SHB-12**: Volleys. A unit's main weapon with a salvo fires `count` shots at its target `gap` ticks apart in each cooldown. Each shot hits, or lands, on its own tick, as the Paladin's pods do (HERO-7).
-  - Volleys: the Shardling fires three small shards (pierce 5 each, a 30-tick cooldown: the same damage a second against infantry as its earlier prism beam of 5 every 10 ticks; at ground targets only since 2026-12-06), the Splinter three shards (rocket 12 each, at ground and air since 2026-12-06; they were lance), the Monolith three beams, and the Heartstone three blasts. Each shot deals the weapon's damage.
+  - Volleys: the Shardling fires three small shards (pierce 5 each, a 30-tick cooldown: the same damage a second against infantry as its earlier prism beam of 5 every 10 ticks; at ground targets only since 2026-12-06), the Splinter three shards (rocket 12 each, at ground and air since 2026-12-06; they were lance), the Monolith three beams (rail 40 each: 120 a volley against the Aegis Sentinel's and Vrax Thresher's single 110 at the same 50-tick cooldown, with the Sentinel's 1250 hit points and no regeneration; owner, 2026-12-06, round 4: its firepower should lead the walkers'; 34 each, 102 a volley, until then), and the Heartstone three blasts. Each shot deals the weapon's damage.
   - Each `shot` event carries the index of its shot in the volley, so the Monolith's beams leave from its three crown shards in turn.
 - **SHB-13**: The Lens Array's laser.
   - `laser` is a damage type that does 40% against light armour, 110% against heavy armour, 130% against structures and nothing against air. The Lens Array fires it, and nothing else does (owner, 2026-12-05: the lens was too strong against infantry).
   - Its weapon is a *channelled* laser. It fires only after it has stood still for 10 ticks (planting). Once planted it does not move to chase a target still in its range.
   - After a move order, a lens that fired within its last cooldown stays where it is for 10 ticks (unplanting) before it walks.
   - Each firing's `shot` event says how long the beam holds, so the beam is drawn as one continuous laser while it keeps firing.
+  - The Lens Array walks at 29 (owner, 2026-12-06, round 4; it was 23), between the Shardling's 27 and the Tumbler's 32.
 - **SHB-14**: Focus. When a Lens Array is ready to fire, it joins a *group*: the planted Lens Arrays of its owner that fire at the same target, are in range of it and are within 4 tiles of the lowest-id lens among them. A group has at most four lenses, taken by id; any others fire alone.
-  - The lowest-id lens leads. It fires the group's beam, which deals the sum of each lens's own damage (rank, aura and Resonance included) raised by 25% for each lens that joins.
+  - The lowest-id lens leads. It fires the group's beam, which deals the sum of each lens's own damage (rank, aura and Resonance included) raised by 25% for each lens that joins, and against heavy armour by 50% for each (`FOCUS_PCT` and `FOCUS_HEAVY_PCT`, 25 each; owner, 2026-12-06, round 4: Focus should be quite powerful against heavies). Four lenses on a heavy target deal two and a half times their summed damage, and the laser does 110% of that to heavy armour; against light armour and buildings a group keeps the 25%.
   - The other lenses feed it: they do not fire at the target, and their cooldowns restart with the lead's.
   - The lead's `shot` event says how many lenses it joins. Each feeder has a `shot` event, weapon `lensFeed`, from the feeder to the lead.
 - **SHB-15**: The Choir heals an area, lifts its army's damage and escorts it from behind (owner, 2026-12-05). It carries nothing.
@@ -271,3 +272,96 @@ SHB-30 (run 47576249469, Medium unless named, seeds 1-2): the higher level won 3
   - Acknowledgements (UI-13): Shardborn units answer in a crystal voice, pitched by kind as now.
   - The loudness rules hold (AUD-7, AUD-9, AUD-12): the dense-battle peak and the mix stay within their marks.
 - **SHB-33**: The Shardborn theme (AUD-14). The menu score and the in-match music carry a Shardborn theme: slow, glassy and spacious, resonant pads and a low pulse. It plays when the Shardborn are picked, as the other themes do. As AUD-14 asks, no voice in the music is bell-like, chime-like or brass-like: the glass is in the pads' timbre, not struck notes.
+
+## Milestone 3 requirements
+
+Issue #223. The pass marks above, made requirements, and the faction's numbers tuned until they hold on the Balance workflow. Only Shardborn numbers change (`src/data/shardborn.ts`, `src/sim/crystal.ts`), within the owner's decisions of 2026-12-05 and 2026-12-06 in the roster notes (the Lens Array's range and laser, the Geode's and Monolith's rail, the Shardling's ground-only volleys, the Splinter's rocket and the Flicker's reach into the air, the Choir's area heal and boost, the Root Spire's take, the Bulwark Tank's range). Aegis and Vrax play as before: SHB-6's state hash holds, and so the Aegis and Vrax series of AI-25, AI-32, AI-14 and AI-15 play the same games as before.
+
+- **SHB-34**: Three-way faction balance (ROS-4, extended). In full matches between equal Hard AIs on every map, from both sides, for every ordered pairing of two different factions (Aegis and Vrax, Aegis and Shardborn, Vrax and Shardborn, each both ways round): no faction wins more than three quarters of the decided games of any pairing, and none wins more than 60% of all its decided games. The match test plays one series of all six orderings (seeds 1-2 by default, 36 games) and checks ROS-4 on the Aegis-Vrax games of it; CI's `faction balance` job plays it whole, as `npm run test:matches -- faction-balance` (three times the games it played before, about ten minutes on a CI runner).
+- **SHB-35**: The Shardborn win at least 35% of the decided games against each opponent in the SHB-21 series, and over seeds 1-8. This restores SHB-31's mark of 35% against each, which milestone 2 amended to a quarter.
+- **SHB-36**: The steamroll series as Shardborn (HAR-5, AI-25). The Hard AI plays the Shardborn against the steamroll opponent playing Aegis and Vrax, each personality, seeds 1 to 8, from both seats (32 games a personality). Its opponent passes the same checks as in the Aegis and Vrax series, and each personality wins at least: Raider 16, Balanced 7, Doomsday 6 (two games under the first measurement, 18, 9 and 8, 2026-12-06).
+- **SHB-37**: The tank-spam series as Shardborn (HAR-7, AI-32). The Hard AI plays the Shardborn against the tank-spam opponent (Aegis), without and with Field Menders, each personality, seeds 1 to 8, from both seats (16 games a personality and flavour). Its opponent passes the same checks as in the Vrax series. The Hard AI wins at least, by personality Raider / Balanced / Doomsday: without Menders 8 / 14 / 14, with them 3 / 14 / 14 (two games under the first measurement, 10 / 16 / 16 and 5 / 16 / 16, 2026-12-06).
+- **SHB-38**: The personality series as Shardborn (AI-14, AI-15). Player 0 plays the Shardborn with each personality against a Balanced Aegis and a Balanced Vrax, Medium against Medium, seeds 1 to 4 (8 games), as long as the AI-14 and AI-15 series. Raider sets out before minute 4 in every game and aims more than half of its early waves at the economy, more of them than a Shardborn Balanced. Doomsday orders its Vault before a Shardborn Balanced in every game, trains at least two Shardling squads, takes its superweapon only under AI-15's conditions, has a tech share at least 0.04 above Balanced's, and wins at least 1 of its 8 games (its first measurement, 2026-12-06; the Aegis and Vrax Doomsday's mark is 3).
+- **SHB-40**: High flyers (owner, 2026-12-06, round 4: "flicker and choir only rocket and hero units should be able to hit it"). A Flicker or Choir can be targeted and damaged only by a weapon of type `rocket` or by a hero's weapon: the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider and Heartstone. The other anti-air weapons, the Rifleman's, the Pulse Turret's, the Refractor's and the Flicker's, pass them over.
+  - It is data, not a kind check: a `hitOnlyBy` limit on the two kinds' definitions names the damage types that may hit them and whether heroes may.
+  - Every way damage reaches them keeps it. Auto-targeting, and so the AI's attack-moves, never picks them for another weapon. An attack order on one by another weapon is dropped on its first tick, as one on an aircraft by a ground-only weapon is; the attack cursor shows over any enemy in both cases, as before. Splash never touches aircraft but the one a shot is aimed at, and a shot that may not hit them lands nothing on them. The prism bounce passes them over. Focus cannot reach them (the laser does nothing to air). Resonance (SHB-9) passes them no share of such a hit; their linked allies that may take it share it.
+  - Superweapon strikes still hit them, as they hit every unit in their radius, aircraft included.
+  - The Flicker keeps its own anti-air (owner, 2026-12-06, round 3), but every aircraft in the game is a Flicker or a Choir, so for now it, like the Refractor, has no aircraft to shoot: the Shardborn's anti-air is the Splinter and the Heartstone.
+  - The AI's counter mix (SKM-6, SHB-29) counts such aircraft only for weapons that may hit them: it answers Flickers with Rocketeers, Spitters and Splinters, not Riflemen or Flickers. The unit sheet lists them only under the units that may hit them (INF-3, INF-4).
+  - Aegis and Vrax field no such aircraft, so their games against each other are unchanged (SHB-6's state hash holds).
+
+The Shardborn series of SHB-36 to SHB-38 are played only when the environment has `SHARDBORN_SERIES=1`. CI's steamroll, tank-spam and personality jobs (`steamroll -t raider`, `tankspam -t "no menders raider"`, `personalities -t AI-14` and the rest) leave it unset and so skip them, and take as long as before. The Balance workflow plays them: `-f test=steamroll -f name=SHB-36`, `-f test=tankspam -f name=SHB-37` or `-f test=personalities -f name=SHB-38`, each with `-f vars="SHARDBORN_SERIES=1"`. As in every sharded run, the marks are checked by summing the shards' tallies.
+
+**Measured in milestone 3** (Balance workflow, Hard against Hard, every map, both sides), 2026-12-06. The `shardborn` series (`-f name=SHB-31`) is the Shardborn's games of SHB-34; each variant changes the numbers of milestone 2's final state, and "won" is the Shardborn's wins (lost, undecided). Seeds 1-4 is 48 games, 1-8 is 96.
+
+| Run | Change | Seeds | Shardborn against Aegis | against Vrax | Over both |
+|---|---|---|---|---|---|
+| 47575108894, 47575112953 | milestone 2's final state (milestone 2's runs) | 1-8 | won 19, lost 27, 2 undecided | won 27, lost 20, 1 undecided | 49% |
+| 47577408988 | Geode range 4 to 5 | 1-4 | won 13, lost 10, 1 undecided | won 11, lost 11, 2 undecided | 53% |
+| 47578081000 | the same | 5-8 | won 11, lost 11, 2 undecided | won 18, lost 5, 1 undecided | 64% |
+| 47577417001 | Shardling 7 a shard (was 5) | 1-4 | won 13, lost 10, 1 undecided | won 15, lost 8, 1 undecided | 61% |
+| 47577423612 | Geode range 5, Shardling 7 | 1-4 | won 16, lost 8 | won 16, lost 7, 1 undecided | 68% |
+| 47577430234 | Geode range 5, Shardling 6 and 100 hit points | 1-4 | won 18, lost 6 | won 14, lost 9, 1 undecided | 68% |
+| 47578084217, 47578086950 | Geode range 5, Shardling 6 | 1-8 | won 31, lost 15, 2 undecided | won 26, lost 19, 3 undecided | 63% |
+| 47578372021 | Geode range 5, 600 hit points | 1-8 | won 24, lost 20, 4 undecided | won 31, lost 16, 1 undecided | 60% |
+| 47578375285 | Geode range 5, cost 900 | 1-8 | won 22, lost 23, 3 undecided | won 27, lost 17, 4 undecided | 55% |
+| 47578379139 | Geode range 4.5 (final) | 1-8 | won 27, lost 19, 2 undecided | won 24, lost 22, 2 undecided | 55% |
+| 47579236381 | Geode range 4.5, Shardling 6, Monolith 30 a beam (was 34) | 1-8 | won 26, lost 21, 1 undecided | won 27, lost 21 | 56% |
+| 47579239568 | Geode range 4.5, Shardling 6, Monolith 1100 hit points | 1-8 | won 25, lost 22, 1 undecided | won 25, lost 21, 2 undecided | 54% |
+| 47579242526 | Geode range 4.5, Shardling 6 | 1-8 | won 26, lost 21, 1 undecided | won 26, lost 21, 1 undecided | 55% |
+| 47691166371 | owner's round 4 (Monolith 40 a beam, Lens Array speed 29 and Focus against heavy armour, SHB-40), Lens Array cost 880 | 1-8 | won 29, lost 18, 1 undecided | won 28, lost 19, 1 undecided | 61% |
+| 47691173313 | the same | 1-4 | won 15, lost 9 | won 10, lost 13, 1 undecided | 53% |
+| 47691169767 | the same, the CI series | 1-2 | won 8, lost 4 | won 5, lost 6, 1 undecided | 57% |
+| 47692114382 | round 4, Monolith cost 1650 | 1-8 | won 29, lost 18, 1 undecided | won 28, lost 20 | 60% |
+| 47692125644 | round 4, Choir cost 800 | 1-8 | won 28, lost 18, 2 undecided | won 28, lost 19, 1 undecided | 60% |
+| 47692117656 | round 4, Lens Array cost 960 | 1-8 | won 25, lost 21, 2 undecided | won 24, lost 22, 2 undecided | 53% |
+| 47693384133 | the same, the CI series | 1-2 | won 6, lost 6 | won 3, lost 9 | 38% |
+| 47692121321 | round 4, Monolith 1650 and Lens Array 960 | 1-8 | won 25, lost 21, 2 undecided | won 23, lost 24, 1 undecided | 52% |
+| 47693837428 | round 4, Lens Array cost 920 | 1-8 | won 27, lost 19, 2 undecided | won 24, lost 20, 4 undecided | 57% |
+| 47693834494 | the same | 1-2 | won 6, lost 6 | won 4, lost 7, 1 undecided | 43% |
+| 47693862673 | round 4, Lens Array 900 and Monolith 1600 | 1-8 | won 28, lost 19, 1 undecided | won 23, lost 21, 4 undecided | 56% |
+| 47693857938 | the same | 1-2 | won 5, lost 7 | won 4, lost 7, 1 undecided | 39% |
+| 47693853892 | round 4, Lens Array 200 hit points (cost 880) | 1-8 | won 26, lost 19, 3 undecided | won 29, lost 19 | 59% |
+| 47693849632 | the same | 1-2 | won 6, lost 5, 1 undecided | won 6, lost 6 | 52% |
+| 47693845860 | round 4, Lens Array cost 940 (final) | 1-8 | won 24, lost 22, 2 undecided | won 24, lost 23, 1 undecided | 52% |
+| 47693841942 | the same | 1-2 | won 5, lost 6, 1 undecided | won 5, lost 7 | 43% |
+
+The one change kept is the Geode's range, 4 to 4.5 tiles. The Bulwark Tank (range 5) outranged it by a whole tile, which is why the Aegis pairing lagged the Vrax one (the Brute's claws reach 1.9). At 5 tiles the Geode tipped the Shardborn to about 60% over both opponents. Every variant from run 47578379139 on is within the marks over seeds 1-8, and their differences are within a 96-game series' noise (about seven points a pairing). The Geode's range alone left the most room on the CI series (seeds 1-2), where the variants with a stronger Shardling won 8 of 11 decided games against Vrax, one game under SHB-34's three quarters. The Shardling's damage and the Monolith did not move the result, so they stay as milestone 2 left them.
+
+Final state (commit `8e4846a`, the Geode at range 4.5, on the `shardborn-m3` branch), every mark. A sharded run checks no marks, so each figure is the shards' tallies summed:
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | 47579965840 | Aegis 6 - Vrax 6; Aegis 7 - Shardborn 5; Vrax 7 - Shardborn 5; no game undecided. Totals: Aegis 13 of 24 (54%), Vrax 13 of 24 (54%), Shardborn 10 of 24 (42%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47579962927 | Aegis 19 - Vrax 26, 3 undecided; Aegis 19 - Shardborn 27, 2 undecided; Vrax 22 - Shardborn 24, 2 undecided. Totals: Aegis 38 of 91 (42%), Vrax 48 of 93 (52%), Shardborn 51 of 92 (55%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47579965840 | against Aegis 5 of 12 (42%), against Vrax 5 of 12 (42%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47579962927 | against Aegis 27 of 46 (59%), against Vrax 24 of 46 (52%) | at least 35% each |
+| SHB-36 | 47579968736 | Raider 18, Balanced 9, Doomsday 8 of 32 (against the Aegis opponent 22 of 48, the Vrax one 13 of 48) | 16, 7, 6 |
+| SHB-37 | 47579973247, 47581801398 (all checks green) | without Menders 10 / 16 / 16, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47579977777 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 15 of 17), won 4 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4 or never, tech share 0.753 against 0.681, at least 131 Shardlings trained, struck in 5 games (its superweapon conditions are asserted only in an unsharded run), won 1 of 8 | as SHB-38 |
+| AI-25 (Aegis and Vrax, unchanged) | 47580025189 | Raider 22, Balanced 24, Doomsday 17 of 32 (as Aegis 18 of 48, as Vrax 45 of 48) | 12, 13, 2 |
+| AI-32 (unchanged) | 47580006879 | without Menders 11 / 15 / 15, with them 9 / 15 / 15 of 16 | 1 / 8 / 5, 8 / 8 / 4 |
+| AI-14, AI-15 (unchanged) | 47580010551 | both pass; Doomsday 5 - Balanced 3 | Doomsday at least 3 of 8 |
+
+Riverbed is still the Shardborn's weak map (11 of 32 games won in run 47578379139, against 21 on Highlands and 19 on Crossroads): mostly from the north seat, a rifle or Skitterer rush reaches the base at 2 to 3 minutes while the Shardborn AI banks 2 500 to 4 500 credits it has no buildings to spend on, and its Shardlings lose the fight. A stronger Shardling did not change it (runs 47579236381 to 47579242526). It is the AI's opening, not the faction's numbers, and is left for later work.
+
+**Owner's round 4** (2026-12-06): "one note to improve monolith firepower is it not balanced compared to other walker units? lens array combine should be quite powerful against heavies also and speed increased to like 28 or 30. ... Also flicker and choir only rocket and hero units should be able to hit it". The Monolith fires 40 a beam, 120 a volley (SHB-12), the Lens Array walks at 29 (SHB-13), a Focus group gains 50% per joining lens against heavy armour (SHB-14), and only rockets and heroes hit the Flicker and Choir (SHB-40). Together they lifted the Shardborn to 61% of their decided games over seeds 1-8 (run 47691166371), over SHB-34's 60%; the first SHB-36 run with them (47691176768) also fell under Raider's mark (15 of 32, mark 16; Balanced 11, Doomsday 8), while SHB-37 (47691180624: 10 / 16 / 16 and 5 / 16 / 16) and SHB-38 (47691184514) held. Most of the gain is the Lens Array's: a dearer Monolith or Choir hardly moved it (60% each), a dearer Lens Array brought it back (rows above). The Lens Array's cost goes 880 to 940, the most centred of the variants on both series; at 960 the CI series fell to 3 of 12 against Vrax (Vrax 15 of 24 over all, over 60%), and its 200-hit-point variant stayed at 59%. Final state (commit `40bde82`), every mark, the shards' tallies summed:
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | 47695080156 | Aegis 6 - Vrax 6; Aegis 6 - Shardborn 5, 1 undecided; Vrax 7 - Shardborn 5. Totals: Aegis 12 of 23 (52%), Vrax 13 of 24 (54%), Shardborn 10 of 23 (43%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47695076875 | Aegis 19 - Vrax 26, 3 undecided; Aegis 22 - Shardborn 24, 2 undecided; Vrax 23 - Shardborn 24, 1 undecided. Totals: Aegis 41 of 91 (45%), Vrax 49 of 92 (53%), Shardborn 48 of 93 (52%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47695080156 | against Aegis 5 of 11 (45%), against Vrax 5 of 12 (42%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47695076875 | against Aegis 24 of 46 (52%), against Vrax 24 of 47 (51%) | at least 35% each |
+| SHB-36 | 47695083350 | Raider 17, Balanced 11, Doomsday 8 of 32 (against the Aegis opponent 22 of 48, the Vrax one 14 of 48) | 16, 7, 6 |
+| SHB-37 | 47695087200 | without Menders 10 / 16 / 15, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47695090631 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 18 of 20). Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4, tech share 0.767 against 0.652 (the mean of the seven shards that reported it), 1 222 Shardlings trained, struck in 6 games, Doomsday 5 - Balanced 2 | as SHB-38 |
+
+The Aegis and Vrax series (AI-25, AI-32, AI-14, AI-15) were not played again: no Aegis or Vrax number changed, and SHB-6's state hash holds.
+
+## Presentation feedback (2026-12-06)
+
+- **SHB-39**: A Monolith's or Heartstone's death is a moment of its own (owner, 2026-12-06: "Monolith and heartstone death should be more dramatic"). Every other Shardborn death bursts at once as before (SHB-19); one run over (BAL-2, BAL-10) still bursts small and crunches.
+  - Three.js view: for half a second (`COLOSSUS_CRACK_MS`) the body cracks with light: it shudders harder and glows brighter, its inner light flaring through the facets in teal, violet, white and the team colour, rays leaking from the cracks, a core swelling and a light climbing. Then it shatters: a white flash, a teal blast that lingers in violet, three shockwave rings (the Heartstone four), a low wall of light along the ground, large crystal shards in its colours and the team colour thrown out on arcs to tumble, land and lie still a few seconds before they shrink away, glitter drifting down, new crystal glinting and the ground glowing where it stood, and more and larger pooled debris than any other crystal death, lying longer. The Monolith's three crown blades fly off and topple. The Heartstone's is the biggest: more and larger shards, a slow pulse of light rolling outward, and a crystal stump glowing where it fell for about seven seconds before it sinks. The Shatter's shard patch (SHB-11) shows as the field it forms. The camera shakes mildly, only when the death is on screen. No smoke or fire; particles, shards and debris stay within their pools and caps (R3D-13, R3D-27, R3D-29).
+  - Classic view: the same build-up (a swelling teal glow with a white core and flickering facets), then a voxel shatter bigger and longer than any other death: a flash, two rings (the Heartstone a third, slow one), at least 28 crystal cubes (the Heartstone ten more) that fly, land and lie about two seconds before they fade, glitter, a glowing patch, and for the Heartstone a crystal stump.
+  - Sound: the crystal `colossus` shatter, used only for these two kinds: a bowed glass swelling and rising through the crack, then, as it bursts, a deeper and longer shatter than the crystal `bigboom`. The loudness marks hold (AUD-7, AUD-9, AUD-12, SHB-32).

@@ -7,6 +7,7 @@ import {
   boostBonus,
   createGame,
   damageAgainst,
+  FOCUS_HEAVY_PCT,
   FOCUS_PCT,
   FP,
   PLANT_TICKS,
@@ -106,11 +107,20 @@ describe('Refraction (SHB-8)', () => {
       for (let i = 0; i < 40 && first.hp === unitDef('hum_hauler').hp; i++) ev = run(g, 1);
       return ev;
     };
-    // The Flicker hits air (owner, 2026-12-06), so the nearest enemy, the Choir in the air, takes the bounce.
-    const a = setup();
-    expect(shots(fire(a)).filter((e) => e.bounce)).toHaveLength(1);
-    expect(a.choir.hp).toBeLessThan(unitDef('shb_choir').hp);
-    expect(a.low.hp).toBe(unitDef('hum_hauler').hp);
+    // The Flicker hits air (owner, 2026-12-06), so the nearest enemy, the Choir in the air, takes the bounce, when nothing
+    // else stops it. Every aircraft in the game is a Flicker or a Choir, which only rockets and heroes hit (SHB-40), so the
+    // Choir's limit is lifted for this check.
+    const choirDef = UNIT_DEFS.shb_choir!;
+    const limit = choirDef.hitOnlyBy;
+    delete choirDef.hitOnlyBy;
+    try {
+      const a = setup();
+      expect(shots(fire(a)).filter((e) => e.bounce)).toHaveLength(1);
+      expect(a.choir.hp).toBeLessThan(unitDef('shb_choir').hp);
+      expect(a.low.hp).toBe(unitDef('hum_hauler').hp);
+    } finally {
+      choirDef.hitOnlyBy = limit;
+    }
     // A prism weapon that cannot hit air skips the Choir: the bounce goes to the lower id of the two at 2 tiles. Neither
     // Shardborn prism weapon is ground-only any more, so the Flicker's is made so for this check.
     const w = UNIT_DEFS.shb_flicker!.weapon!;
@@ -560,7 +570,7 @@ describe('The Lens Array\'s laser (SHB-13)', () => {
 describe('Focus (SHB-14)', () => {
   const battery = (spots: [number, number][]): Game => game([...spots.map(([tx, ty]): UnitSpawn => ({ owner: 0, kind: 'shb_lens', tx, ty })), { owner: 1, kind: 'hum_hauler', tx: 11, ty: 10 }]);
 
-  it('SHB-14: lenses within 4 tiles on one target join: the lowest id leads with the summed damage raised 25% for each that joins; the others feed it', () => {
+  it('SHB-14: lenses within 4 tiles on one target join: the lowest id leads with the summed damage raised 25% for each that joins, 50% against heavy armour; the others feed it', () => {
     const g = battery([
       [5, 8],
       [5, 10],
@@ -581,7 +591,8 @@ describe('Focus (SHB-14)', () => {
     // Each lens's own damage with its Resonance: the outer two have one linked ally, the middle one two.
     const base = unitDef('shb_lens').weapon!.damage;
     const own = [1, 2, 1].map((n) => Math.floor((base * (100 + n * RESONANCE_BONUS)) / 100));
-    const joined = Math.floor((own.reduce((a, b) => a + b, 0) * (100 + 2 * FOCUS_PCT)) / 100);
+    // The hauler is heavy armour: FOCUS_HEAVY_PCT more for each joining lens.
+    const joined = Math.floor((own.reduce((a, b) => a + b, 0) * (100 + 2 * (FOCUS_PCT + FOCUS_HEAVY_PCT))) / 100);
     // The laser does 110% to the hauler's heavy armour (SHB-13).
     expect(unitDef('hum_hauler').hp - target.hp).toBe(damageAgainst({ damage: joined, type: 'laser' }, 'heavy'));
     // Their cooldowns restart with the lead's: the next beam is again one joined beam.
@@ -612,6 +623,204 @@ describe('Focus (SHB-14)', () => {
     const alone = s.filter((e) => e.weapon === 'laser' && !e.focus).map((e) => e.src);
     expect(new Set(alone)).toEqual(new Set([lenses[4]!.id, lenses[5]!.id]));
     expect(new Set(s.filter((e) => e.weapon === 'lensFeed').map((e) => e.src))).toEqual(new Set([lenses[1]!.id, lenses[2]!.id, lenses[3]!.id]));
+  });
+});
+
+describe('Owner round 4 figures (SHB-12, SHB-13, SHB-14)', () => {
+  it('SHB-12: the Monolith volley outguns the other walkers: three beams of 40, 120 a volley, against the Sentinel\'s and Thresher\'s 110 at the same cooldown, with the Sentinel\'s hit points', () => {
+    const mono = unitDef('shb_monolith');
+    const w = mono.weapon!;
+    expect(w.damage).toBe(40);
+    expect(w.salvo!.count).toBe(3);
+    for (const k of ['hum_sentinel', 'ali_thresher']) {
+      const o = unitDef(k);
+      expect(w.cooldown, k).toBe(o.weapon!.cooldown);
+      expect(w.damage * w.salvo!.count, k).toBeGreaterThan(o.weapon!.damage);
+      expect(o.weapon!.salvo, k).toBeUndefined();
+    }
+    expect(mono.hp).toBe(unitDef('hum_sentinel').hp);
+    expect(mono.regen).toBeUndefined();
+  });
+
+  it('SHB-13: the Lens Array walks at 29 (owner, 2026-12-06; it was 23), keeps range 13, and its laser is still weak against infantry and no use against aircraft', () => {
+    const d = unitDef('shb_lens');
+    expect(d.speed).toBe(29);
+    expect(d.weapon).toMatchObject({ range: 13, type: 'laser', antiAir: false });
+    expect(DAMAGE_PCT.laser.light).toBeLessThan(100);
+  });
+
+  it('SHB-14: against armour that is not heavy the joined beam gains only FOCUS_PCT for each lens that joins', () => {
+    expect(FOCUS_HEAVY_PCT).toBeGreaterThan(0);
+    const g = game([
+      { owner: 0, kind: 'shb_lens', tx: 4, ty: 9 },
+      { owner: 0, kind: 'shb_lens', tx: 4, ty: 11 },
+      { owner: 1, kind: 'hum_rifleman', tx: 11, ty: 10 },
+    ]);
+    const lenses = all(g, 'shb_lens');
+    const target = one(g, 'hum_rifleman', 1);
+    target.hp = 100000;
+    attack(g, lenses, target);
+    let ev: SimEvent[] = [];
+    for (let i = 0; i < 60 && target.hp === 100000; i++) ev = run(g, 1);
+    expect(shots(ev).filter((e) => e.weapon === 'laser')).toHaveLength(1);
+    const own = Math.floor((unitDef('shb_lens').weapon!.damage * (100 + RESONANCE_BONUS)) / 100);
+    const joined = Math.floor((2 * own * (100 + FOCUS_PCT)) / 100);
+    expect(100000 - target.hp).toBe(damageAgainst({ damage: joined, type: 'laser' }, 'light'));
+  });
+});
+
+describe('High flyers (SHB-40)', () => {
+  const HIGH = ['shb_flicker', 'shb_choir'];
+  const armed = [...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.antiAir);
+  const hero = (k: string): boolean => !!UNIT_DEFS[k]?.hero;
+  const excluded = armed.filter(([k, d]) => d.weapon!.type !== 'rocket' && !hero(k)).map(([k]) => k);
+  const allowed = armed.filter(([k, d]) => d.weapon!.type === 'rocket' || hero(k)).map(([k]) => k);
+
+  /** `shooter` (a unit, or a powered building) of player 0 against `target` of player 1, 3 to 4 tiles off, for `n` ticks. */
+  const duel = (shooter: string, target: string, order: boolean, n = 200): { lost: number; aimed: boolean } => {
+    const building = shooter in BUILDING_DEFS;
+    const g = game(building ? [{ owner: 1, kind: target, tx: 9, ty: 10 }] : [{ owner: 0, kind: shooter, tx: 5, ty: 10 }, { owner: 1, kind: target, tx: 8, ty: 10 }], {
+      buildings: building
+        ? [
+            { owner: 0, kind: shooter, tx: 5, ty: 10 },
+            { owner: 0, kind: 'shb_well', tx: 1, ty: 1 },
+            { owner: 0, kind: 'hum_reactor', tx: 1, ty: 4 },
+          ]
+        : undefined,
+    });
+    const foe = one(g, target, 1);
+    const me = building ? g.state.buildings[0]! : one(g, shooter);
+    if (order && !building) attack(g, [me as Unit], foe);
+    let aimed = false;
+    for (let i = 0; i < n; i++) {
+      foe.cooldown = 99; // it does not shoot back
+      tick(g);
+      if (me.target === foe.id) aimed = true;
+    }
+    return { lost: unitDef(target).hp - foe.hp, aimed };
+  };
+
+  it('SHB-40: the Flicker and Choir are hit only by rocket weapons and heroes, as data; no Aegis or Vrax kind has such a limit', () => {
+    for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true });
+    for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
+    // The anti-air weapons this leaves out, and those it allows.
+    expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
+    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone']));
+  });
+
+  it('SHB-40: every other anti-air weapon (the Rifleman, Pulse Turret, Refractor and Flicker) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
+    for (const k of excluded) {
+      // The control: an enemy Flicker or Choir with the limit lifted is hit, so the shooter is armed, powered and in range.
+      const choirDef = UNIT_DEFS.shb_choir!;
+      const limit = choirDef.hitOnlyBy;
+      delete choirDef.hitOnlyBy;
+      try {
+        expect(duel(k, 'shb_choir', true).lost, `${k} without the limit`).toBeGreaterThan(0);
+      } finally {
+        choirDef.hitOnlyBy = limit;
+      }
+      for (const t of HIGH) {
+        for (const order of [true, false]) {
+          const r = duel(k, t, order);
+          expect(r.lost, `${k} on ${t}`).toBe(0);
+          expect(r.aimed, `${k} on ${t}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('SHB-40: rocket weapons and heroes target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider and Heartstone)', () => {
+    for (const k of allowed) {
+      for (const t of HIGH) {
+        expect(duel(k, t, true).lost, `${k} on ${t}, ordered`).toBeGreaterThan(0);
+        expect(duel(k, t, false).lost, `${k} on ${t}, on its own`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('SHB-40: a prism bounce skips them', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_flicker', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_hauler', tx: 8, ty: 10 },
+      { owner: 1, kind: 'shb_choir', tx: 9, ty: 10 },
+      { owner: 1, kind: 'shb_flicker', tx: 8, ty: 11 },
+    ]);
+    const first = one(g, 'hum_hauler', 1);
+    const foe = one(g, 'shb_flicker', 1);
+    attack(g, [one(g, 'shb_flicker')], first);
+    const ev: SimEvent[] = [];
+    for (let i = 0; i < 40 && first.hp === unitDef('hum_hauler').hp; i++) {
+      foe.cooldown = 99;
+      ev.push(...run(g, 1));
+    }
+    expect(first.hp).toBeLessThan(unitDef('hum_hauler').hp);
+    expect(shots(ev).some((e) => e.bounce)).toBe(false);
+    expect(one(g, 'shb_choir', 1).hp).toBe(unitDef('shb_choir').hp);
+    expect(foe.hp).toBe(unitDef('shb_flicker').hp);
+  });
+
+  it('SHB-40: splash spares them, and a shot that may not hit them lands nothing; a rocket\'s or a hero\'s shot aimed at one hits it', () => {
+    const land = (type: string, hero: boolean, target: string): number => {
+      const g = game([
+        { owner: 0, kind: 'shb_tumbler', tx: 3, ty: 3 },
+        { owner: 1, kind: target, tx: 10, ty: 10 },
+      ]);
+      const t = one(g, target, 1);
+      g.state.projectiles.push({ hit: g.state.tick + 1, x: t.x, y: t.y, targetId: t.id, owner: 0, damage: 60, type, splash: 1.5, air: true, shooter: -1, ...(hero ? { hero: true } : {}) });
+      run(g, 2);
+      return unitDef(target).hp - t.hp;
+    };
+    for (const t of HIGH) {
+      expect(land('blast', false, t), t).toBe(0);
+      expect(land('beam', false, t), t).toBe(0);
+      expect(land('rocket', false, t), t).toBeGreaterThan(0);
+      expect(land('beam', true, t), t).toBeGreaterThan(0);
+    }
+    // The blast of a shot aimed at the ground beside one spares it.
+    const g = game([
+      { owner: 0, kind: 'shb_tumbler', tx: 3, ty: 3 },
+      { owner: 1, kind: 'hum_hauler', tx: 10, ty: 10 },
+      { owner: 1, kind: 'shb_flicker', tx: 10, ty: 10 },
+    ]);
+    const h = one(g, 'hum_hauler', 1);
+    g.state.projectiles.push({ hit: g.state.tick + 1, x: h.x, y: h.y, targetId: h.id, owner: 0, damage: 60, type: 'rocket', splash: 1.5, air: false, shooter: -1, hero: true });
+    run(g, 2);
+    expect(h.hp).toBeLessThan(unitDef('hum_hauler').hp);
+    expect(one(g, 'shb_flicker', 1).hp).toBe(unitDef('shb_flicker').hp);
+  });
+
+  it('SHB-40: Resonance passes them no share of a hit from a weapon that may not hit them; a rocket\'s share reaches them', () => {
+    const shared = (attacker: string): number => {
+      const g = game([
+        { owner: 0, kind: 'shb_geode', tx: 10, ty: 10 },
+        { owner: 0, kind: 'shb_choir', tx: 11, ty: 10 },
+        { owner: 0, kind: 'shb_tumbler', tx: 10, ty: 12 },
+        { owner: 1, kind: attacker, tx: 5, ty: 10 },
+      ]);
+      const geode = one(g, 'shb_geode');
+      geode.cooldown = 1e9;
+      expect(linkedAllies(g.state, geode).map((u) => u.kind).sort()).toEqual(['shb_choir', 'shb_tumbler']);
+      attack(g, [one(g, attacker, 1)], geode);
+      for (let i = 0; i < 80 && geode.hp === unitDef('shb_geode').hp; i++) {
+        geode.cooldown = 99;
+        tick(g);
+      }
+      expect(geode.hp).toBeLessThan(unitDef('shb_geode').hp);
+      expect(one(g, 'shb_tumbler').hp).toBeLessThan(unitDef('shb_tumbler').hp);
+      return unitDef('shb_choir').hp - one(g, 'shb_choir').hp;
+    };
+    expect(shared('hum_sentinel')).toBe(0);
+    expect(shared('hum_tank')).toBeGreaterThan(0);
+  });
+
+  it('SHB-40: a superweapon strike still hits them, as it hits every unit in its radius', () => {
+    for (const t of HIGH) {
+      const g = game([{ owner: 1, kind: t, tx: 10, ty: 10 }]);
+      const u = one(g, t, 1);
+      g.state.strikes.push({ kind: 'hum_lance', hit: g.state.tick, x: u.x, y: u.y, owner: 0, damage: 100, radius: Math.floor(2 * FP) });
+      tick(g);
+      expect(u.hp, t).toBeLessThan(unitDef(t).hp);
+    }
   });
 });
 
