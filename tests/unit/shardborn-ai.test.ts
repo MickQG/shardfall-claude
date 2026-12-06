@@ -3,6 +3,7 @@ import { AI, chooseUnitKind, DIFFICULTIES, roleOf, walkerShare, type Intel, type
 import { kitOf } from '../../src/ai/kit';
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
+import { HIGH_FLYER } from '../../src/data/shardborn';
 import { createGame, snapshot, submit, tick } from '../../src/sim';
 
 /**
@@ -36,6 +37,18 @@ describe('SHB-29: the Shardborn mix answers what the AI has seen', () => {
     const air = picks({ ...none, air: 0.5, light: 0.5, total: 10 });
     expect(share(air, ['shb_lancer', 'shb_flicker'])).toBeGreaterThan(share(base, ['shb_lancer', 'shb_flicker']));
     for (const k of ['shb_lancer', 'shb_flicker']) expect(unitDef(k).weapon?.antiAir).toBe(true);
+  });
+
+  it('SHB-40: aircraft only rockets and heroes hit (the Flicker) bring the Splinter, not the Flicker, whose prism cannot touch them; an Aegis AI answers them with Rocketeers, not Riflemen', () => {
+    const base = picks({ ...none, light: 0.5, total: 10 });
+    const warded = picks({ ...none, air: 0.5, light: 0.5, total: 10, warded: { share: 0.5, limit: HIGH_FLYER } });
+    expect(warded['shb_lancer'] ?? 0).toBeGreaterThan(base['shb_lancer'] ?? 0);
+    expect(warded['shb_flicker'] ?? 0).toBeLessThanOrEqual(base['shb_flicker'] ?? 0);
+    // The Aegis barracks: against aircraft anyone may hit both earn the anti-air premium; against the Flicker only the Rocketeer.
+    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0 };
+    const intel: Intel = { ...none, air: 1, total: 10 };
+    expect(chooseUnitKind(['hum_rifleman', 'hum_rocketeer'], counts, intel)).toBe('hum_rifleman');
+    expect(chooseUnitKind(['hum_rifleman', 'hum_rocketeer'], counts, { ...intel, warded: { share: 1, limit: HIGH_FLYER } })).toBe('hum_rocketeer');
   });
 
   it('SHB-29: enemy armour brings Splinters and Lens Arrays, beside the Geodes the mix leans on', () => {

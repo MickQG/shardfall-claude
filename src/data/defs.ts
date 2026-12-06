@@ -107,9 +107,20 @@ export interface UnitDef {
   shatter?: number;
   /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
   carries?: readonly string[];
+  /**
+   * Only these may target or damage it (SHB-40): weapons of one of `types`, and, with `heroes`, any hero's weapons. Every
+   * other weapon passes it over, its splash and bounces included; superweapon strikes still hit it. Unset: no limit.
+   */
+  hitOnlyBy?: { types: readonly DamageType[]; heroes: boolean };
   /** Role hint used by the AI for composition. */
   role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker';
 }
+
+/**
+ * Whether a weapon of damage type `type`, fired by a hero or not, may target or damage a unit under the `hitOnlyBy` limit
+ * `only` (SHB-40); no limit, it may. Air or ground is the weapon's own `antiAir` and `antiGround`, checked apart from this.
+ */
+export const mayHit = (type: DamageType, hero: boolean, only: UnitDef['hitOnlyBy']): boolean => !only || only.types.includes(type) || (only.heroes && hero);
 
 export interface BuildingDef {
   faction: Faction;

@@ -51,6 +51,18 @@ describe('unit info cards', () => {
     expect(card('alien', 'Brute').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Sentinel', 'Paladin']);
   });
 
+  it('SHB-40, INF-3, INF-4: against the Shardborn, only rockets and heroes list the Flicker and Choir among what they beat, and only they are its weakness', () => {
+    const vs = (faction: 'human' | 'alien' | 'crystal', versus: 'human' | 'alien' | 'crystal', name: string): UnitCard => unitCards(faction, versus).find((x) => x.name === name)!;
+    const air = (c: UnitCard): string[] => c.strong.find((x) => x.armour === 'Air')?.units ?? [];
+    // The Rifleman's pierce does full damage to aircraft, but may not hit these: no air row.
+    expect(air(vs('human', 'crystal', 'Rifleman'))).toEqual([]);
+    expect(air(vs('human', 'crystal', 'Rocketeer'))).toEqual(['Flicker', 'Choir']);
+    expect(air(vs('alien', 'crystal', 'Spitter'))).toEqual(['Flicker', 'Choir']);
+    expect(vs('crystal', 'human', 'Flicker').weak).not.toContain('Rifleman');
+    expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Rocketeer']));
+    expect(vs('crystal', 'crystal', 'Flicker').weak).not.toContain('Flicker');
+  });
+
   it('SKM-1, INF-2, INF-3, INF-4: the Glare Skimmer card: a very tough, long-range anti-armour unit, strong against heavy armour, ground only', () => {
     expect(card('alien', 'Glare Skimmer')).toMatchObject({ cost: 950, role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: true, canAttack: true });
     expect(card('alien', 'Glare Skimmer').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Sentinel', 'Paladin'] }]);

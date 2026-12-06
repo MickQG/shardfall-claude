@@ -1,4 +1,4 @@
-import { buildingDef, DAMAGE_PCT, unitDef, type ArmorType, type WeaponDef } from '../data/defs';
+import { buildingDef, DAMAGE_PCT, mayHit, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
@@ -7,7 +7,7 @@ import { faces } from './facing';
 import { removeBuilding } from './production';
 import { loseCargo } from './carrier';
 import type { Building, GroupRoute, State, Strike, Unit } from './state';
-import { centreDist, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
+import { centreDist, FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
 import { ELITE_REPAIR, gainXp, MAX_RANK, maxHpOf, missileDamage, unitDamage } from './units';
 
 type Entity = Unit | Building;
@@ -43,9 +43,23 @@ function distTo(ax: number, ay: number, e: Entity): number {
   return Math.max(0, isqrt(dx * dx + dy * dy) - unitDef(e.kind).radius);
 }
 
-export function canHit(w: WeaponDef, e: Entity): boolean {
-  return armorOf(e) === 'air' ? w.antiAir : w.antiGround;
+/**
+ * Whether weapon `w` can target `e`: its air or ground reach, and a unit's `hitOnlyBy` limit (SHB-40), which a `hero`'s
+ * weapons may pass.
+ */
+export function canHit(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround'>, e: Entity, hero = false): boolean {
+  if (!(armorOf(e) === 'air' ? w.antiAir : w.antiGround)) return false;
+  return isBuilding(e) || mayHit(w.type, hero, unitDef(e.kind).hitOnlyBy);
 }
+
+/** What a hit came from, for the `hitOnlyBy` limit (SHB-40): its weapon's damage type and whether a hero fired it. */
+type By = { type: DamageType; hero: boolean };
+
+/** Whether damage from `by` may land on `e` (SHB-40); damage with no `by` (a superweapon's strike) always may. */
+const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(by.type, by.hero, unitDef(e.kind).hitOnlyBy);
+
+/** Whether unit `u` is a hero, whose weapons pass the `hitOnlyBy` limit (SHB-40). */
+const heroic = (u?: Unit): boolean => !!u && !!unitDef(u.kind).hero;
 
 /** Base damage scaled by the damage-type/armor matrix; at least 1 unless the matchup is immune. */
 export function damageAgainst(w: Pick<WeaponDef, 'damage' | 'type'>, armor: ArmorType): number {
@@ -68,13 +82,15 @@ export function visibleTo(s: State, owner: number, e: Entity): boolean {
 
 /**
  * Deal `amount` damage to `e`. `attackerId` is who an idle victim may turn on; `credit` is the unit (if any) that earns the
- * damage as veterancy experience, ranking up with its maximum hit points scaled by the same share.
+ * damage as veterancy experience, ranking up with its maximum hit points scaled by the same share. `by` is the weapon it
+ * came from: a unit whose `hitOnlyBy` limit refuses it takes none of it (SHB-40).
  */
-function hurt(s: State, e: Entity, amount: number, attackerId: number, credit?: Entity, from = -1): void {
-  if (amount <= 0) return;
-  // Resonance (SHB-9): a linked unit hurt by an enemy passes part of it to its allies, who do not pass it on again.
+function hurt(s: State, e: Entity, amount: number, attackerId: number, credit?: Entity, from = -1, by?: By): void {
+  if (amount <= 0 || !mayHurt(e, by)) return;
+  // Resonance (SHB-9): a linked unit hurt by an enemy passes part of it to its allies, who do not pass it on again; never to
+  // an ally the hit's weapon could not hit (SHB-40).
   if (from >= 0 && from !== e.owner && !isBuilding(e) && unitDef(e.kind).resonant) {
-    const { keep, parts } = shareOut(s, e, amount);
+    const { keep, parts } = shareOut(s, e, amount, (a) => mayHurt(a, by));
     for (const [ally, part] of parts) take(s, ally, part, -1, credit);
     amount = keep;
   }
@@ -160,11 +176,11 @@ const ownDamage = (s: State, u: Unit): number => boosted(s, u.owner, u.x, u.y, u
  * its centre that the weapon can hit and `owner` can see (ties to the lower id), for PRISM_BOUNCE_PCT of what the weapon
  * would deal it. Buildings neither bounce nor are bounced to.
  */
-function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround'>, credit?: Entity): void {
+function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround'>, credit?: Entity, hero = false): void {
   let best: Unit | undefined;
   let bd = Infinity;
   for (const v of s.units) {
-    if (v === first || v.owner === owner || v.hp <= 0 || !canHit(w as WeaponDef, v)) continue;
+    if (v === first || v.owner === owner || v.hp <= 0 || !canHit(w, v, hero)) continue;
     const dx = v.x - first.x;
     const dy = v.y - first.y;
     if (Math.abs(dx) > PRISM_BOUNCE_RANGE || Math.abs(dy) > PRISM_BOUNCE_RANGE) continue;
@@ -176,7 +192,7 @@ function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<Weapo
   if (!best) return;
   const air = armorOf(best) === 'air';
   s.events.push({ t: 'shot', x: first.x, y: first.y, tx: best.x, ty: best.y, weapon: 'prism', owner, air, flight: 0, src, bounce: true });
-  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner);
+  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner, { type: w.type, hero });
 }
 
 /** Extra fields of a shot event (SHB-13, SHB-14). */
@@ -192,6 +208,8 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
   const air = armorOf(t) === 'air';
   const elite = unit && unit.rank >= MAX_RANK ? { elite: true } : {};
   const prism = w.type === 'prism' ? { hits: { antiAir: w.antiAir, antiGround: w.antiGround } } : {};
+  // A hero's shot passes the `hitOnlyBy` limit wherever it lands (SHB-40).
+  const hero = heroic(unit) ? { hero: true } : {};
   // A volley (SHB-12): `count` shots `gap` ticks apart, each hitting or landing on its own tick.
   if (w.salvo) {
     const { count, gap } = w.salvo;
@@ -199,13 +217,13 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
       const delay = i * gap;
       s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
       if (delay === 0 && (w.flight ?? 0) === 0) strike(s, t, shooter, w, damage, unit);
-      else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism });
+      else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
     }
     return;
   }
   s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra });
   if ((w.flight ?? 0) > 0) {
-    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism });
+    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
   } else {
     strike(s, t, shooter, w, damage, unit);
   }
@@ -213,15 +231,16 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
 
 /** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
-  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner);
-  if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit);
+  const hero = heroic(unit);
+  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero });
+  if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit, hero);
 }
 
 /**
  * The Lens Array's laser (SHB-13) and Focus (SHB-14), for a planted lens `u` ready to fire at `t`. Its group is the planted
  * lenses of its owner firing at `t` in range of it, within FOCUS_RANGE tiles of the lowest-id one of them, at most
  * FOCUS_MAX by id. Alone it fires its own beam. In a group the lowest-id lens leads: it fires the group's beam, the sum of
- * each lens's own damage raised by FOCUS_PCT for each lens that joins it, and the others feed it (a `lensFeed` beam each)
+ * each lens's own damage raised by FOCUS_PCT for each lens that joins it (and FOCUS_HEAVY_PCT more against heavy armour), and the others feed it (a `lensFeed` beam each)
  * and restart their cooldowns with it. A feeder ready before its lead waits for it.
  */
 function channelFire(s: State, u: Unit, w: WeaponDef, t: Entity): void {
@@ -244,7 +263,9 @@ function channelFire(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   if (group[0] !== u) return; // a feeder: the lead fires the joined beam
   let sum = 0;
   for (const g of group) sum += ownDamage(s, g);
-  const damage = Math.floor((sum * (100 + FOCUS_PCT * (group.length - 1))) / 100);
+  // Against heavy armour the joined beam gains FOCUS_HEAVY_PCT more for each lens that joins (owner, 2026-12-06).
+  const pct = FOCUS_PCT + (armorOf(t) === 'heavy' ? FOCUS_HEAVY_PCT : 0);
+  const damage = Math.floor((sum * (100 + pct * (group.length - 1))) / 100);
   fire(s, u, w, t, u, damage, { ...hold, focus: group.length });
   const at = s.units.indexOf(u);
   for (const g of group) {
@@ -261,7 +282,7 @@ function channelFire(s: State, u: Unit, w: WeaponDef, t: Entity): void {
  * the missiles arc over buildings. Nothing random: tick counts and the hit list decide everything.
  */
 function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
-  if (u.cooldown2 > 0 || t.owner === u.owner || !canHit(w, t) || distTo(u.x, u.y, t) > rangeFp(w) || !faces(u, t, w.arc)) return;
+  if (u.cooldown2 > 0 || t.owner === u.owner || !canHit(w, t, heroic(u)) || distTo(u.x, u.y, t) > rangeFp(w) || !faces(u, t, w.arc)) return;
   const tp = pos(t);
   const { count, gap } = w.salvo ?? { count: 1, gap: 0 };
   const air = armorOf(t) === 'air';
@@ -269,14 +290,16 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   for (let i = 0; i < count; i++) {
     const delay = i * gap;
     s.events.push({ t: 'shot', x: u.x, y: u.y, tx: tp.x, ty: tp.y, weapon: 'missile', owner: u.owner, air, flight: w.flight ?? 0, src: u.id, delay, ...(u.rank >= MAX_RANK ? { elite: true } : {}) });
-    s.projectiles.push({ hit: s.tick + delay + Math.max(1, w.flight ?? 1), x: tp.x, y: tp.y, targetId: t.id, owner: u.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: u.id });
+    s.projectiles.push({ hit: s.tick + delay + Math.max(1, w.flight ?? 1), x: tp.x, y: tp.y, targetId: t.id, owner: u.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: u.id, ...(heroic(u) ? { hero: true } : {}) });
   }
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean } }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
+function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
   const credit = p.shooter >= 0 ? (byId.get(p.shooter) ?? riders.get(p.shooter)) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
+  // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
+  const by: By = { type: w.type, hero: !!p.hero };
   if (p.splash > 0) {
     s.events.push({ t: 'boom', x: p.x, y: p.y, r: p.splash });
     const R = Math.round(p.splash * FP);
@@ -285,18 +308,18 @@ function land(s: State, p: { x: number; y: number; targetId: number; owner: numb
       const d = distTo(p.x, p.y, e);
       if (d > R) continue;
       const fall = 100 - Math.floor((50 * d) / R);
-      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e)) * fall) / 100)), -1, credit, p.owner);
+      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e)) * fall) / 100)), -1, credit, p.owner, by);
     }
     // The blast spares aircraft, but a shot aimed at one still hits it (HERO-4: hero shots burst and stay anti-air).
     const aimed = byId.get(p.targetId);
-    if (aimed && armorOf(aimed) === 'air') hurt(s, aimed, damageAgainst(w, 'air'), -1, credit, p.owner);
+    if (aimed && armorOf(aimed) === 'air') hurt(s, aimed, damageAgainst(w, 'air'), -1, credit, p.owner, by);
     return;
   }
   const t = byId.get(p.targetId);
   if (!t) return;
-  hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner);
+  hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner, by);
   // A prism shot landing on a unit bounces (SHB-8).
-  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits }, credit);
+  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits }, credit, by.hero);
 }
 
 /** Which building stands on each tile this tick (its id), or -1: what blocks a line of fire (CMB-14). */
@@ -333,12 +356,12 @@ export function lineOfFire(s: State, occ: Int32Array, x: number, y: number, t: E
   return true;
 }
 
-/** Best visible enemy this weapon can hit within `reach` (fixed-point): armed targets first, then nearest. */
-function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true): number {
+/** Best visible enemy this weapon (a `hero`'s or not, SHB-40) can hit within `reach` (fixed-point): armed targets first, then nearest. */
+function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true, hero = false): number {
   let best = -1;
   let bs = Infinity;
   const consider = (e: Entity, armed: boolean): void => {
-    if (e.owner === owner || !canHit(w, e)) return;
+    if (e.owner === owner || !canHit(w, e, hero)) return;
     const d = distTo(x, y, e);
     // Nothing inside its minimum range (CMB-19).
     if (d > reach || d < minRangeFp(w) || !visibleTo(s, owner, e) || !clear(e)) return;
@@ -380,9 +403,10 @@ const rechase = (s: State, u: Unit, t: Entity): boolean => (u.path.length === 0 
 function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity>, occ: Int32Array): void {
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
   const air = !!unitDef(u.kind).air;
-  if (t && (t.owner === u.owner || !canHit(w, t) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w))) t = undefined;
+  const hero = heroic(u);
+  if (t && (t.owner === u.owner || !canHit(w, t, hero) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w))) t = undefined;
   if (!t && (s.tick + u.id) % 5 === 0) {
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air));
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero);
     t = id >= 0 ? byId.get(id) : undefined;
   }
   u.target = t ? t.id : -1;
@@ -471,8 +495,11 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     return;
   }
 
+  // A hero's weapons pass the `hitOnlyBy` limit (SHB-40), and so does a reach that is never fired (an unarmed carrier's or
+  // escort's): it only follows its target.
+  const pass = !!def.hero || (!own && !u.cargo);
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
-  if (t && (t.owner === u.owner || !canHit(w, t) || !visibleTo(s, u.owner, t))) {
+  if (t && (t.owner === u.owner || !canHit(w, t, pass) || !visibleTo(s, u.owner, t))) {
     t = undefined;
     u.target = -1;
   }
@@ -486,7 +513,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     const bonus = u.mode === 'amove' ? 4 : 2;
     // Targets behind a building are passed over while a clear one is in reach (CMB-14).
     const air = !!def.air;
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air));
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass);
     if (id >= 0) {
       u.target = id;
       t = byId.get(id);

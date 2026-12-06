@@ -33,6 +33,12 @@ export const CHOIR_ESCORT = 3;
 /** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
+/**
+ * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons and heroes' weapons can hit them
+ * (owner, 2026-12-06; SHB-40).
+ */
+export const HIGH_FLYER = { types: ['rocket'], heroes: true } as const;
+
 /** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
 const r = { resonant: true, shatter: SHATTER_PCT } as const;
 
@@ -68,7 +74,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 12, range: 6, cooldown: 24, type: 'rocket', antiAir: true, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
   },
   shb_flicker: {
-    faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'scout', ...r,
+    faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'scout', ...r,
     weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: true, antiGround: true },
   },
   shb_geode: {
@@ -76,7 +82,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
-    faction: f, name: 'Lens Array', speed: 23, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
+    faction: f, name: 'Lens Array', speed: 29, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
     // A continuous laser, direct fire, held on its target in damage ticks: 13 every 10 ticks, the same damage per second
     // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
     // (Focus): a channelled laser (SHB-13, SHB-14). Its `laser` damage burns armour and buildings, little use against
@@ -86,14 +92,16 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
   // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).
   shb_choir: {
-    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, role: 'support', ...r, choir: CHOIR_LINK,
+    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'support', ...r, choir: CHOIR_LINK,
     repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r,
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
-    // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19).
-    weapon: { damage: 34, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
+    // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
+    // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
+    // 2026-12-06: the Monolith's firepower should lead the walkers'; it was 34, 102 a volley).
+    weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r,

@@ -33,6 +33,8 @@ export const FOCUS_RANGE = 4;
 export const FOCUS_MAX = 4;
 /** ...and the joined beam deals the lenses' summed damage raised by this percent for each lens that joins the lead. */
 export const FOCUS_PCT = 25;
+/** ...and against heavy armour by this percent more for each lens that joins (owner, 2026-12-06: a joined beam burns armour). */
+export const FOCUS_HEAVY_PCT = 25;
 
 /** Shatter (SHB-11): how far (tiles, Chebyshev) shards look for open ground when a unit dies where none could stand. */
 export const SHATTER_SPREAD = 2;
@@ -114,10 +116,11 @@ export function resonanceBonus(s: State, u: Unit): number {
 /**
  * How damage `amount` from an enemy to resonant unit `u` is shared (SHB-9): RESONANCE_SHARE_PCT of it, rounded down, goes
  * to up to RESONANCE_SHARE_MAX of its linked allies, nearest first, split evenly with the remainder to the nearest. Returns
- * what `u` keeps and each ally's part; no allies, nothing shared.
+ * what `u` keeps and each ally's part; no allies, nothing shared. Allies `may` refuses (one the damage's weapon could not hit,
+ * SHB-40) take no part.
  */
-export function shareOut(s: State, u: Unit, amount: number): { keep: number; parts: [Unit, number][] } {
-  const allies = linkedAllies(s, u).slice(0, RESONANCE_SHARE_MAX);
+export function shareOut(s: State, u: Unit, amount: number, may: (a: Unit) => boolean = () => true): { keep: number; parts: [Unit, number][] } {
+  const allies = linkedAllies(s, u).filter(may).slice(0, RESONANCE_SHARE_MAX);
   const share = Math.floor((amount * RESONANCE_SHARE_PCT) / 100);
   if (allies.length === 0 || share <= 0) return { keep: amount, parts: [] };
   const each = Math.floor(share / allies.length);
