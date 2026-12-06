@@ -100,10 +100,12 @@ export interface UnitDef {
   /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Choir, SHB-15). */
   boost?: { range: number; pct: number };
   /**
-   * An unarmed escort (the Choir, SHB-15): on an attack-move it travels with the order but holds while any unit of its
-   * owner within this many tiles of it is fighting; it takes attack orders and follows the target at its repair range.
+   * An unarmed escort (the Choir, SHB-15). On an attack-move, while a unit of its owner within `look` tiles of it is
+   * fighting, it keeps `behind` tiles behind the front of that fight; with none fighting it travels with the order, but
+   * holds rather than be the first of its owner's units to meet an enemy it sees within `wait` tiles. It takes attack
+   * orders and follows the target at its repair range.
    */
-  escort?: number;
+  escort?: { look: number; behind: number; wait: number };
   /** Links in Resonance with its owner's other resonant units (SHB-9). */
   resonant?: boolean;
   /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Choir). */

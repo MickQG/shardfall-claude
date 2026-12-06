@@ -704,7 +704,7 @@ describe('High flyers (SHB-40)', () => {
     for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true, highReach: true });
     // The owner's round 5 (2026-12-06): the Scout Buggy shoots up, and is the one `highReach` weapon.
     expect(unitDef('hum_buggy').weapon).toMatchObject({ type: 'pierce', antiAir: true, antiGround: true, highReach: true });
-    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach || d.weapon2?.highReach).map(([k]) => k)).toEqual(['hum_buggy']);
+    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy']);
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
     // The anti-air weapons this leaves out, and those it allows.
     expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
@@ -910,36 +910,82 @@ describe('The Choir (SHB-15)', () => {
     expect(linkedAllies(g.state, geode).length).toBe(3);
   });
 
-  it('SHB-15: a Choir on an attack-move travels with it, but holds while a unit of its owner within 3 tiles is fighting, then goes on', () => {
+  it('SHB-15: on an attack-move a Choir moves up to 2 tiles behind the front of the fight of its army, heal and boost on the front, never past it; a fighting unit at the back does not hold it there (owner, round 5)', () => {
     const g = game([
-      { owner: 0, kind: 'shb_choir', tx: 5, ty: 10 },
-      { owner: 0, kind: 'shb_tumbler', tx: 30, ty: 30 },
+      { owner: 0, kind: 'shb_choir', tx: 5, ty: 11 },
+      { owner: 0, kind: 'shb_lens', tx: 5, ty: 10 }, // fights from the back, 12 tiles off
+      { owner: 0, kind: 'shb_geode', tx: 14, ty: 10 },
+      { owner: 1, kind: 'hum_tank', tx: 18, ty: 10 },
     ]);
     const choir = one(g, 'shb_choir');
-    const ally = one(g, 'shb_tumbler');
-    expect(unitDef('shb_choir').escort).toBe(3);
-    submit(g, { type: 'attackmove', player: 0, units: [choir.id], x: 25 * FP + 128, y: 10 * FP + 128 });
-    run(g, 40);
-    const x0 = choir.x;
-    expect(x0).toBeGreaterThan(5 * FP + 128); // under way
-    // An ally beside it starts fighting: it holds.
-    ally.x = choir.x - 2 * FP;
-    ally.y = choir.y;
-    ally.target = 999999;
-    run(g, 1);
-    const held = choir.x;
-    run(g, 30);
-    expect(choir.x).toBe(held);
+    const geode = one(g, 'shb_geode');
+    const lens = one(g, 'shb_lens');
+    const tank = one(g, 'hum_tank', 1);
+    expect(unitDef('shb_choir').escort).toEqual({ look: 10, behind: 2, wait: 7 });
+    submit(g, { type: 'attackmove', player: 0, units: [choir.id], x: 30 * FP + 128, y: 10 * FP + 128 });
+    let lensFought = false;
+    for (let i = 0; i < 300; i++) {
+      // A fight that goes on: nobody dies and the tank does not shoot.
+      tank.hp = unitDef('hum_tank').hp;
+      tank.cooldown = 99;
+      geode.hp = unitDef('shb_geode').hp;
+      tick(g);
+      if (lens.target === tank.id) lensFought = true;
+      // It never passes the front unit towards the enemy.
+      expect(choir.x).toBeLessThan(geode.x);
+    }
+    expect(lensFought).toBe(true);
+    expect(geode.target).toBe(tank.id);
+    // About 2 tiles behind the Geode, on the side away from the tank: the Geode is in its 3-tile heal and boost.
+    const gap = Math.hypot(choir.x - geode.x, choir.y - geode.y);
+    expect(gap).toBeGreaterThan(1 * FP);
+    expect(gap).toBeLessThanOrEqual(3 * FP);
+    expect(Math.hypot(choir.x - tank.x, choir.y - tank.y)).toBeGreaterThan(Math.hypot(geode.x - tank.x, geode.y - tank.y));
+    expect(boostBonus(g.state, 0, geode.x, geode.y)).toBe(5);
+    expect(choir.mode).toBe('amove');
     expect(choir.target).toBe(-1);
-    // A fighting ally farther than 3 tiles does not hold it.
-    ally.x = choir.x - 4 * FP;
-    run(g, 30);
-    expect(choir.x).toBeGreaterThan(held);
     // The fight is over: it goes on to the point and stops there.
-    ally.target = -1;
-    run(g, 600);
-    expect(Math.floor(choir.x / FP)).toBeGreaterThanOrEqual(24);
+    tank.hp = 0;
+    run(g, 700);
+    expect(Math.floor(choir.x / FP)).toBeGreaterThanOrEqual(29);
     expect(choir.mode).toBe('idle');
+  });
+
+  it('SHB-15: a Choir on an attack-move with no fight near holds rather than lead into an enemy it sees, and goes on once an armed unit of its owner is nearer that enemy', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_choir', tx: 3, ty: 10 },
+      { owner: 1, kind: 'hum_tank', tx: 20, ty: 10 },
+    ]);
+    const choir = one(g, 'shb_choir');
+    const tank = one(g, 'hum_tank', 1);
+    submit(g, { type: 'attackmove', player: 0, units: [choir.id], x: 30 * FP + 128, y: 10 * FP + 128 });
+    const near = (): number => Math.hypot(choir.x - tank.x, choir.y - tank.y);
+    for (let i = 0; i < 500; i++) {
+      tank.cooldown = 99;
+      tick(g);
+      expect(near()).toBeGreaterThan(6 * FP);
+    }
+    expect(choir.mode).toBe('amove');
+    expect(choir.x).toBeGreaterThan(10 * FP); // it travelled until it saw the tank
+    // Its army arrives ahead of it: it is no longer the first to meet the enemy, and moves up behind the fight.
+    const h = game([
+      { owner: 0, kind: 'shb_choir', tx: 3, ty: 10 },
+      { owner: 0, kind: 'shb_geode', tx: 15, ty: 10 },
+      { owner: 1, kind: 'hum_tank', tx: 20, ty: 10 },
+    ]);
+    const c2 = one(h, 'shb_choir');
+    const t2 = one(h, 'hum_tank', 1);
+    const g2 = one(h, 'shb_geode');
+    submit(h, { type: 'attackmove', player: 0, units: [c2.id, g2.id], x: 30 * FP + 128, y: 10 * FP + 128 });
+    for (let i = 0; i < 400; i++) {
+      t2.hp = unitDef('hum_tank').hp;
+      t2.cooldown = 99;
+      g2.hp = unitDef('shb_geode').hp;
+      tick(h);
+    }
+    expect(g2.target).toBe(t2.id);
+    expect(Math.hypot(c2.x - g2.x, c2.y - g2.y)).toBeLessThanOrEqual(3 * FP);
+    expect(c2.x).toBeLessThan(g2.x);
   });
 
   it('SHB-15: an attack order on an enemy makes a Choir follow it at its own range and never stop on it; idle, it never goes after an enemy', () => {

@@ -28,8 +28,11 @@ export const CHOIR_LINK = 5;
 export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
 /** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
 export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
-/** ...and on an attack-move it holds while a unit of its owner within this many tiles of it is fighting. */
-export const CHOIR_ESCORT = 3;
+/**
+ * ...and on an attack-move it keeps 2 tiles behind the front of a fight within 10 tiles of it, or, with none, holds rather
+ * than lead into an enemy within 7 tiles (owner, 2026-12-06, round 5: it should move closer to the front line).
+ */
+export const CHOIR_ESCORT = { look: 10, behind: 2, wait: 7 } as const;
 /** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
