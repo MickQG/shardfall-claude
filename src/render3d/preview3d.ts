@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { UNIT_DEFS, type UnitDef } from '../data/defs';
 import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
-import { chargeDelay, CombatFx, LOOKS, RAIL_CHARGE_MS } from './fx3d';
+import { chargeDelay, CombatFx, focusJunction, LOOKS, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { bodyTurnsToAim, poseRig, previewDraws, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
+import { bodyTurnsToAim, flyExtra, poseRig, previewDraws, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
@@ -32,7 +32,7 @@ export const START_YAW = -0.2;
 /** How high an aircraft flies over the plinth in a preview, tiles: lower than in a match (AIR_Y), so it stays in the picture. */
 const PREVIEW_AIR_Y = 0.5;
 /** An aircraft's lift over the plinth in a preview; nothing else is lifted. */
-const airLift = (def: RigDef): number => (def.move === 'air' ? PREVIEW_AIR_Y : 0);
+const airLift = (def: RigDef): number => (def.move === 'air' ? PREVIEW_AIR_Y + flyExtra(def) * 0.6 : 0);
 
 /** One cycle, ms: moving, coming to a stop, then working (firing, or mining and unloading). */
 export const MOVE_MS = 3400;
@@ -418,7 +418,9 @@ export class UnitPreview {
     if (def.weapon === 'howitzer') s.elev = slew(s.elev, elevTarget(firing, now - Math.max(-1e9, ...s.lastFire)), dt, ELEV_UP_MS, ELEV_DOWN_MS);
     // Harvesting (R3D-19): the cutter turns and the bed fills, then the bed tips and empties.
     if (harvester) {
-      const organic = !!def.organic;
+      const organic = rigStyle(def) === 'organic';
+      // The Tumbler (SHB-19) gathers into the hole in its side and pours out behind it, as in a match.
+      const crystal = rigStyle(def) === 'crystal';
       const mining = beat.act === 'mine';
       const unloading = beat.act === 'unload' && beat.into < UNLOAD_MS;
       s.tip += ((unloading ? 1 : 0) - s.tip) * Math.min(1, dt * (unloading ? 9 : 3));
@@ -428,10 +430,12 @@ export class UnitPreview {
         s.drum += dt * 14;
         s.load = Math.min(1, s.load + (dt * 1000) / MINE_MS);
         if (organic && now - s.lunge > 700) s.lunge = now; // a chomp
-        this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
+        if (crystal) this.fx.harvest(1, this.ahead(h, 0.6, 0.05, this.v), this.ahead(h, 0, 0.55, this.v2), false, false, now);
+        else this.fx.harvest(1, organic ? this.ahead(h, 0.75, 0.06, this.v) : this.ahead(h, 1.2, 0.1, this.v), organic ? this.ahead(h, 0.55, 0.32, this.v2) : this.ahead(h, -0.1, 0.7, this.v2), organic, false, now);
       } else if (unloading) {
         s.load = Math.max(0, s.load - (dt * 1000) / UNLOAD_MS);
-        if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
+        if (s.tip > 0.3 && crystal) this.fx.harvest(1, this.ahead(h, -0.2, 0.6, this.v), this.ahead(h, -0.7, 0.08, this.v2), false, true, now);
+        else if (s.tip > 0.3) this.fx.harvest(1, organic ? this.ahead(h, 0.6, 0.3, this.v) : this.ahead(h, -0.5, 0.45, this.v), organic ? this.ahead(h, 0.95, 0.05, this.v2) : this.ahead(h, -0.42, 0.18, this.v2), organic, true, now);
       }
     }
     // The rig, posed exactly as poseUnit poses it in a match.
@@ -794,7 +798,6 @@ export class UnitPreview {
     this.plinth.visible = false;
     this.rim.visible = false;
     const lead = lenses[0]!;
-    const leadLens = (): THREE.Object3D | undefined => lead.trees[0]?.muzzles[0]?.parent ?? undefined;
     const target = new THREE.Vector3(at.target[0], FOCUS_DUMMY_H * 0.6, at.target[1]);
     // Each lens faces what it fires at, its lens tilted toward it: the lead the dummy, the feeders the lead's lens.
     const pose = (m: Model, now: number, aimAt: THREE.Vector3 | null): void => {
@@ -815,7 +818,9 @@ export class UnitPreview {
     const place = (now: number): void => {
       pose(lead, now, target);
       lead.group.updateMatrixWorld(true);
-      leadLens()?.getWorldPosition(leadAt);
+      // The feeders beam into the Focus junction just in front of the lead lens's face (SHB-19).
+      const m = lead.trees[0]?.muzzles[0];
+      if (m) focusJunction(m, leadAt);
       for (const f of lenses.slice(1)) pose(f, now, leadAt);
       group.updateMatrixWorld(true);
     };
@@ -827,7 +832,8 @@ export class UnitPreview {
     let next = 0;
     const fire = (look: 'lensBeam' | 'focusBeam', muzzle: THREE.Object3D | undefined, to: THREE.Vector3, now: number): void => {
       if (!muzzle) return;
-      muzzle.getWorldPosition(this.v);
+      if (look === 'focusBeam') focusJunction(muzzle, this.v);
+      else muzzle.getWorldPosition(this.v);
       this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
       if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
       this.fx.shot(look, this.v, to, 0, now, false, muzzle);

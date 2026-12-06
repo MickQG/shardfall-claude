@@ -22,7 +22,7 @@ describe('faction balance in full matches', () => {
   it('ROS-4, HAR-11: equal hard AIs on every map, from both sides, and neither faction wins more than three quarters', async () => {
     const { DIFFICULTIES, printTally } = await import('./levels');
     const { MAPS } = await import('../../src/data/maps');
-    const wins = { human: 0, alien: 0 };
+    const wins = { human: 0, alien: 0, crystal: 0 };
     const [k, n] = (env('MATCH_SHARD') || '1/1').split('/').map(Number) as [number, number];
     const games = MAPS.flatMap(({ id: map }) => seeds().flatMap((seed) => ([['human', 'alien'], ['alien', 'human']] as const).map((factions) => ({ seed, map, factions: [...factions] as [Faction, Faction], difficulties: [DIFFICULTIES.hard, DIFFICULTIES.hard] as [Difficulty, Difficulty], maxTicks: 20000, rules: aiRules() })))).filter((_, i) => i % n === k - 1);
     const results = await playMatches(games);

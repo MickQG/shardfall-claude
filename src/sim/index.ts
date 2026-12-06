@@ -2,18 +2,20 @@ import { buildingDef, unitDef } from '../data/defs';
 import { boardUnits, tickCarriers, unloadUnits } from './carrier';
 import { chase, chaseTile, fireSuperweapon, tickCombat } from './combat';
 import { crush, isCrusher } from './crush';
+import { mineRoots, PLANT_TICKS, UNPLANT_TICKS } from './crystal';
 import { dirOf, dirVec, mayWalk, turnUnit } from './facing';
 import { isLowPower, regrow, tickHaulers, updatePower } from './economy';
 import { centerOf, FP, tileOf } from './fixed';
 import { recomputeVisible, SIGHT_LINGER, VISIBLE, type VisionSource } from './fog';
 import { Hasher } from './hash';
-import { clearOrder, groupRoute, orderMove, ringTiles, separate, servePathQueue, stepUnit } from './movement';
+import { clearOrder, groupRoute, orderMove, ringTiles, separate, separateAir, servePathQueue, stepUnit } from './movement';
 import { cancel, enqueue, place, sell, setRally, setRepair, tickProduction } from './production';
 import { createState, Hv, STATS_EVERY, type Building, type State } from './state';
 import type { BuildingSnap, Command, GameConfig, SimEvent, Snapshot, SuperweaponTimer } from './types';
 
 export type { BuildingSnap, BuildingSpawn, Command, GameConfig, MapDef, PlayerSetup, PlayerSnap, PlayerStats, QueueSnap, SimEvent, Snapshot, StrikeTimer, SuperweaponTimer, UnitSnap, UnitSpawn } from './types';
-export { auraBonus, damageAgainst } from './combat';
+export { auraBonus, boostBonus, damageAgainst } from './combat';
+export { FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, RESONANCE_BONUS, RESONANCE_BONUS_MAX, RESONANCE_LINK, RESONANCE_SHARE_MAX, RESONANCE_SHARE_PCT, UNPLANT_TICKS } from './crystal';
 export { isMender, isVehicle, mayCarry, REPAIR_EVERY } from './carrier';
 export { Rng } from './rng';
 export { FP } from './fixed';
@@ -120,8 +122,9 @@ function applyCommand(s: State, cmd: Command): void {
     case 'attack': {
       const target = s.units.find((q) => q.id === cmd.target && q.owner !== cmd.player) ?? s.buildings.find((q) => q.id === cmd.target && q.owner !== cmd.player);
       if (!target) return;
-      // Carriers (the Field Mender) take attack orders too, fought through their passenger (SQD-8).
-      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).carries));
+      // Carriers (the Field Mender) take attack orders too, fought through their passenger (SQD-8); an escort (the Choir)
+      // follows the target at its own range (SHB-15).
+      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).carries || unitDef(u.kind).escort !== undefined));
       const group = groupRoute(s, attackers, chaseTile(s, target));
       for (const u of attackers) {
         u.auto = false;
@@ -203,6 +206,13 @@ function scatterUnits(s: State, player: number, ids: number[]): void {
 function moveUnits(s: State, player: number, ids: number[], x: number, y: number, mode: 'move' | 'amove'): void {
   const mine = s.units.filter((u) => u.owner === player && ids.includes(u.id));
   if (mine.length === 0) return;
+  // A channelled laser that fired within its last cooldown unplants before it walks (SHB-13).
+  for (const u of mine) {
+    const w = unitDef(u.kind).weapon;
+    if (!w?.channel) continue;
+    if (u.fired >= 0 && s.tick - u.fired <= w.cooldown) u.unplant = UNPLANT_TICKS;
+    u.plant = 0;
+  }
   const g = s.grid;
   const air = mine.filter((u) => unitDef(u.kind).air);
   const ground = mine.filter((u) => !unitDef(u.kind).air);
@@ -253,17 +263,23 @@ export function tick(game: Game): void {
   tickCarriers(s);
   servePathQueue(s);
   tickHaulers(s);
+  mineRoots(s);
   const moved = new Set<number>();
   for (const u of s.units) {
     const x = u.x;
     const y = u.y;
     // Slow turners turn first and walk only once they face their way (HERO-5).
     turnUnit(s, u);
-    if (mayWalk(s, u)) stepUnit(s, u);
+    // An unplanting laser stays put until it is done (SHB-13).
+    if (u.unplant > 0) u.unplant--;
+    else if (mayWalk(s, u)) stepUnit(s, u);
     if (isCrusher(u) && (u.x !== x || u.y !== y)) moved.add(u.id);
+    // A channelled laser plants once it has stood still long enough (SHB-13).
+    if (unitDef(u.kind).weapon?.channel) u.plant = u.x !== x || u.y !== y ? 0 : Math.min(PLANT_TICKS, u.plant + 1);
   }
   crush(s, moved);
   separate(s);
+  separateAir(s);
   regrow(s);
   updateFog(s);
   if (s.tick % STATS_EVERY === 0 && !s.over) sampleArmy(s);
@@ -312,6 +328,7 @@ export function snapshot(game: Game, viewer?: number): Snapshot {
       ...(u.hv === Hv.Unload && u.auto ? { dock: u.dock } : {}),
       ...(u.cargo ? { cargo: { id: u.cargo.id, kind: u.cargo.kind, hp: u.cargo.hp, rank: u.cargo.rank } } : {}),
       ...(u.mend >= 0 ? { mend: u.mend } : {}),
+      ...(u.plant >= PLANT_TICKS && unitDef(u.kind).weapon?.channel ? { planted: true as const } : {}),
     })),
     buildings: visibleBuildings.map((b) => buildingSnap(b, god || b.owner === viewer)),
     ghosts: god ? [] : [...(s.players[viewer]?.ghosts.values() ?? [])].filter((g) => !shown.has(g.id)),
@@ -372,6 +389,9 @@ export function hash(game: Game): number {
     if (r) h.int(r.id).int(r.hp).int(r.target).int(r.cooldown).int(r.xp).int(r.rank);
     else h.int(-1);
   }
+  // Shardborn state (SHB-10, SHB-13): only kinds that have it add to the hash, so games without them hash as before.
+  for (const u of s.units) if (u.plant > 0 || u.unplant > 0 || u.fired >= 0) h.int(u.id).int(u.plant).int(u.unplant).int(u.fired);
+  for (const b of s.buildings) if (b.mined > 0) h.int(b.id).int(b.mined);
   for (const b of s.buildings) {
     h.int(b.id).int(b.owner).int(b.tx).int(b.ty).int(b.hp).int(b.pad ? b.pad[1] * s.grid.width + b.pad[0] : -1).int(b.queue.length).int(b.charge).int(b.cooldown).int(b.target);
     for (const q of b.queue) h.int(q.progress).int(q.ready ? 1 : 0);

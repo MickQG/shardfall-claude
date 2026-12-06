@@ -1,6 +1,7 @@
 import { Shape, type V3 } from './kit';
 import { mender } from './mender3d';
 import type { RigDef, RigNode } from './rig';
+import { SHB_UNIT_RIGS } from './shardbornUnits';
 
 /**
  * Procedural unit models (R3D-3) with their moving parts (R3D-10) and muzzle points (R3D-9). Original designs:
@@ -1951,4 +1952,6 @@ export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   ali_gorger: gorger,
   ali_thresher: thresher,
   ali_strider: strider,
+  // The Shardborn (SHB-2, SHB-19), in the crystal style.
+  ...SHB_UNIT_RIGS,
 };

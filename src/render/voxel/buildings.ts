@@ -1,4 +1,5 @@
 import { box, createModel, cylinder, sphere, topLayer, type Material, type VoxelModel } from './model';
+import { CRYSTAL_BUILDING_MODELS } from './crystal';
 
 const mat = (color: number, o: Partial<Material> = {}): Material => ({ color, ...o });
 
@@ -331,6 +332,7 @@ export const BUILDING_MODELS: Readonly<Record<string, () => VoxelModel>> = {
   ali_spire: aliSpire,
   ali_evolver: aliEvolver,
   ali_rift: aliRift,
+  ...CRYSTAL_BUILDING_MODELS,
 };
 
 const heights = new Map<string, number>();

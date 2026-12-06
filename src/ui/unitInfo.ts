@@ -1,4 +1,5 @@
 import { BUILDING_DEFS, DAMAGE_PCT, UNIT_DEFS, type ArmorType, type Faction, type UnitDef, type WeaponDef } from '../data/defs';
+import { defaultEnemy } from './factionPick';
 
 /** Plain-language summary of one unit kind for the main-menu info panel. */
 export interface UnitCard {
@@ -18,7 +19,7 @@ export interface UnitCard {
   aura: string | null;
   /** What a crusher runs over (BAL-1, BAL-10, WLK-4), in plain words, or null for a unit that crushes nothing. */
   crushes: string | null;
-  /** Armour classes the weapon deals full damage or more to, with the enemy kinds of that class. */
+  /** Armour classes the weapon deals full damage or more to, with the kinds of that class in the opposing faction. */
   strong: { armour: string; units: string[] }[];
   /** Enemy kinds that can hit this unit for full damage or more, but those it kites (fires on the move and out-ranges, hurting them). */
   weak: string[];
@@ -47,9 +48,9 @@ export function unitStats(d: UnitDef): UnitStats {
   return { health: d.hp, speed: d.speed, range: d.weapon?.range ?? 0, firepower: firepower(d) };
 }
 
-/** The largest value of each stat across both factions: the full length of a bar (INF-7). */
+/** The largest value of each stat across every faction: the full length of a bar (INF-7). */
 export function statMax(): UnitStats {
-  const all = Object.values(UNIT_DEFS).filter((d) => d.faction === 'human' || d.faction === 'alien').map(unitStats);
+  const all = Object.values(UNIT_DEFS).map(unitStats);
   return { health: Math.max(...all.map((x) => x.health)), speed: Math.max(...all.map((x) => x.speed)), range: Math.max(...all.map((x) => x.range)), firepower: Math.max(...all.map((x) => x.firepower)) };
 }
 
@@ -103,10 +104,14 @@ export function crushesOf(d: UnitDef): string | null {
 /** A unit kind's tech tier (INF-6): the highest tier of the building that trains it and the buildings it requires. */
 export const unitTier = (d: UnitDef): number => Math.max(...[d.builtAt, ...d.requires].map((b) => BUILDING_DEFS[b]?.tier ?? 1));
 
-/** One card per unit kind of `faction`, by tier (INF-6), in definition order within a tier. */
-export function unitCards(faction: Faction): UnitCard[] {
+/**
+ * One card per unit kind of `faction`, by tier (INF-6), in definition order within a tier. With three factions a card's
+ * strengths and weaknesses are written against one opposing faction, `versus`: by default the one `faction` faces unless
+ * another is picked (`defaultEnemy`); the unit sheet lets the player switch it.
+ */
+export function unitCards(faction: Faction, versus: Faction = defaultEnemy(faction)): UnitCard[] {
   const all = Object.entries(UNIT_DEFS);
-  const enemies = all.filter(([, d]) => d.faction !== faction).map(([, d]) => d);
+  const enemies = all.filter(([, d]) => d.faction === versus).map(([, d]) => d);
   return all
     .filter(([, d]) => d.faction === faction)
     .sort(([, a], [, b]) => unitTier(a) - unitTier(b))

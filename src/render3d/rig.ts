@@ -61,8 +61,12 @@ export type Anim =
   /** Organic structures: breathe (scale) with time. */
   | { k: 'breathe'; amp: number; rate: number }
   /** Shown only while the unit carries shards. */
-  /** Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19). */
-  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number }
+  /**
+   * Carried shards: a pile that rises from `pivot` (or, `swell`, a belly that swells) with the load (R3D-19). With
+   * `grow: [from, to]` a crystal grows out of its own base (the node's origin) as the load goes from `from` to `to`, so
+   * crystals sprout one after another and shrink away as it empties (the Tumbler, SHB-2).
+   */
+  | { k: 'cargo'; pivot?: [number, number, number]; swell?: boolean; slide?: number; grow?: readonly [number, number] }
   /** A tipping bed: raised about the hinge at `pivot` by up to `max` radians while unloading (R3D-19). */
   | { k: 'tip'; pivot: [number, number, number]; max: number }
   /** A sliding hatch on a tipping bed: it slides `travel` along `along` (a unit direction in the bed's frame) and is fully open once the bed's tip reaches `by` of its way (R3D-30). */
@@ -102,7 +106,7 @@ export interface RigNode {
 export type Locomotion = 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air' | 'static';
 
 /** How a weapon looks when it fires (chosen by the shooter's kind). */
-export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'crystalBlast';
+export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'shardlets' | 'crystalBlast';
 
 export interface RigDef {
   shapes: Record<string, () => Shape>;
@@ -114,6 +118,8 @@ export interface RigDef {
   radius: number;
   /** Model height for health bars, tiles (before `scale`). */
   height: number;
+  /** An aircraft that flies this much higher than the others, tiles (the Shardborn's, SHB-2): the match view and previews add it to their flying height. */
+  fly?: number;
   /** Tiles per full gait cycle (walkers). */
   stride?: number;
   /** Hull turn rate, radians per second. */
@@ -156,6 +162,9 @@ export const rigStyle = (def: RigDef): RigStyle => def.style ?? (def.organic ? '
 /** A table of rigs, each given the crystal style (SHB-4): the Shardborn's style comes with the faction, not with each model. */
 export const crystalRigs = (rigs: Readonly<Record<string, () => RigDef>>): Readonly<Record<string, () => RigDef>> =>
   Object.fromEntries(Object.entries(rigs).map(([kind, make]) => [kind, (): RigDef => ({ ...make(), style: 'crystal' })]));
+
+/** How much higher than the usual flying height an aircraft flies, tiles (SHB-2): 0 for all but those that set `fly`. */
+export const flyExtra = (def: RigDef): number => (def.move === 'air' ? (def.fly ?? 0) : 0);
 
 /** Whether a unit's whole body turns to face what it shoots (AIM-1): a lone walker does, but not one that aims with its torso (WLK-5). */
 export const bodyTurnsToAim = (def: RigDef): boolean => def.move === 'walker' && !def.torso;
@@ -546,6 +555,12 @@ export function poseRig(tree: RigTree, p: RigPose): void {
         break;
       case 'cargo': {
         const f = Math.max(0, Math.min(1, p.load ?? 1));
+        if (an.grow) {
+          const g = cargoGrow(f, an.grow);
+          obj.scale.setScalar(Math.max(1e-3, g));
+          obj.position.copy(a.pos);
+          break;
+        }
         const [px, py, pz] = an.pivot ?? [0, 0, 0];
         // A belly squeezes rhythmically while it empties.
         const squeeze = an.swell ? 1 - 0.12 * (p.tip ?? 0) * Math.max(0, Math.sin(p.time * 0.012)) : 1;
@@ -559,6 +574,12 @@ export function poseRig(tree: RigTree, p: RigPose): void {
       }
     }
   }
+}
+
+/** How far grown (0..1) a crystal is that grows between loads `range[0]` and `range[1]`, at a load `f` 0..1 (SHB-2). */
+export function cargoGrow(f: number, range: readonly [number, number]): number {
+  const k = Math.max(0, Math.min(1, (f - range[0]) / Math.max(1e-6, range[1] - range[0])));
+  return k * k * (3 - 2 * k);
 }
 
 /** How long a claw blow takes, ms, and how far through it the contact is (R3D-37): the claws land 128 ms after the shot, as the lunge peaked. */

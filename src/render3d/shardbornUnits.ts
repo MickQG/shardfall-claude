@@ -20,7 +20,7 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  *   slab, strut, rock). A node of `root` draws one shape (`geo`) at its `at`/`rot`, and may be animated (`anim`) and have
  *   `kids`. Shapes are built once per team colour, so a shape never changes; things move only through nodes.
  * - Material: the whole table goes through `crystalRigs`, which gives every rig the crystal style (SHB-4): flat-shaded
- *   facets, glossy, slightly transparent, each facet glowing faintly in its own colour (brighter colours glow more). Do
+ *   facets, satin (matte, not glossy), slightly transparent, each facet glowing faintly in its own colour (brighter colours glow more). Do
  *   not set `organic` or `style` yourself. Facets: prefer few-sided pieces (`seg` 3 to 6, `rock` with `detail: 0`), which
  *   read as cut crystal; round, many-sided pieces look like glass beads.
  * - Colours: paint the crystal with the palette's unit colours, teal shards (SHARD, SHARD_LIGHT) dominant with deep
@@ -28,17 +28,17 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  *   and the BRIGHTEST facets with `'team'` (the owner's colour,
  *   owner 0 blue in the mockup), so team colour reads in the brightest facets (SHB-2). `glow: true` pieces are drawn
  *   unlit and bloom: cores, hearts and lens centres.
- * - Movement (`move`): 'hover' floats and banks (Shardling); 'air' flies (Flicker, Choir: the origin is the body's
+ * - Movement (`move`): 'hover' floats and banks (Shardling, Tumbler: the rig holds it off the ground); 'air' flies (Flicker, Choir: the origin is the body's
  *   middle, lifted by the renderer); 'wheeled' with a `{ k: 'wheel', r }` node,
- *   which turns about its Z axis by the distance travelled over `r`, rolls (Tumbler, Geode: there is no rolling
+ *   which turns about its Z axis by the distance travelled over `r`, rolls (Geode: there is no rolling
  *   locomotion, so the shell is a wheel of its own radius); 'walker' walks (Splinter, Lens Array, Monolith, Heartstone),
  *   every one on three planted `stalk` legs a third of a circle apart (`tripodLegs`). `stride` is tiles per gait cycle, `turn` the hull's turn rate (rad/s). Other
  *   useful anims: `body` (takes pitch, roll and bob: put the hull under one), `turret` (turns toward the aim), `aim` or
  *   `elev` (pitch a gun or a lens), `spin` (turning prisms), `flap` (beating wings), `breathe` (a pulsing core), `cargo` (shards shown
- *   with the load) and `tip` (unloading).
+ *   with the load; `grow` grows a crystal out of its base) and `tip` (unloading).
  * - Weapons: armed units need at least one `{ muzzle: true }` node where the shot leaves, its +X along the shot; `weapon`
  *   picks the shot's look (`WeaponLook` in rig.ts, drawn by fx3d.ts): every Shardborn beam is 'prism' (pink), the Lens
- *   Array's laser 'lensBeam', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
+ *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
  *   gap apart, cycling through the muzzles (the Monolith's three spikes).
  *   The Choir has no weapon (it regrows units), and the Tumbler none (it gathers shards).
  * - Check your work: `npx tsx scripts/mockup-shot.ts --out <dir> shb_geode lineup scale` saves pictures of the mockup;
@@ -146,25 +146,43 @@ function shellMesh(g: THREE.BufferGeometry): THREE.Mesh {
   return m;
 }
 
+/** How a crystal leg's joints are shaped; the defaults suit thin legs, a heavy leg needs its joints kept clear (AIM-2). */
+interface KneeOpts {
+  /** The hip knot's radius, in beam radii. */
+  hip?: number;
+  /** How far along the thigh its beam runs before the knee knot takes over, 0..1. */
+  beam?: number;
+  /** How rough the hip and knee knots are, and how finely faceted (rounder knots turn in their sockets without catching). */
+  rough?: number;
+  detail?: number;
+  /** Where the shin's team band starts, as a fraction of the shin below the knee. */
+  band?: number;
+  /** Dark violet and dark teal crystal, the Monolith's tones, instead of the light ones (the Splinter). */
+  dark?: boolean;
+}
+
 /** A crystal thigh along +X from the hip to the knee, `len` long, for a planted (`stalk`) leg. */
-function crystalThigh(len: number, r: number): () => Shape {
+function crystalThigh(len: number, r: number, k: KneeOpts = {}): () => Shape {
   return () => {
     const s = shape();
-    s.rock(r * 1.5, SHARD_DEEP, 5, { detail: 0, rough: 0.2 });
-    gem(s, [0, 0, 0], [len, 0, 0], r, SHARD_DEEP, { base: 0.12, tip: 0.12, seg: 5 });
-    gem(s, [len * 0.2, r * 0.5, 0], [len * 0.75, r * 0.5, 0], r * 0.55, LILAC, { base: 0.25, tip: 0.25, seg: 4, shadow: false });
-    s.rock(r * 1.25, LILAC, 9, { at: [len, 0, 0], detail: 0, rough: 0.2 });
+    const deep = k.dark ? SHARD_DARK : SHARD_DEEP;
+    const lilac = k.dark ? SHELL_DARK : LILAC;
+    s.rock(r * (k.hip ?? 1.5), deep, 5, { detail: k.detail ?? 0, rough: k.rough ?? 0.2 });
+    gem(s, [0, 0, 0], [len * (k.beam ?? 1), 0, 0], r, deep, { base: 0.12, tip: 0.12, seg: 5 });
+    gem(s, [len * 0.2, r * 0.5, 0], [len * 0.75, r * 0.5, 0], r * 0.55, lilac, { base: 0.25, tip: 0.25, seg: 4, shadow: false });
+    s.rock(r * 1.25, lilac, 9, { at: [len, 0, 0], detail: k.detail ?? 0, rough: k.rough ?? 0.2 });
     s.ball(r * 0.5, TEAL, { at: [len, r * 1.05, 0], seg: 4, glow: true });
     return s;
   };
 }
 
 /** A crystal shin along +X from the knee to the point it stands on, `len` long, with a team-coloured band near the knee. */
-function crystalShin(len: number, r: number): () => Shape {
+function crystalShin(len: number, r: number, k: KneeOpts = {}): () => Shape {
   return () => {
     const s = shape();
-    gem(s, [0, 0, 0], [len, 0, 0], r, SHARD, { base: 0.05, tip: 0.3, taper: 0.75, seg: 5 });
-    gem(s, [len * 0.1, 0, 0], [len * 0.4, 0, 0], r * 1.2, 'team', { base: 0.3, tip: 0.3, seg: 5 });
+    gem(s, [0, 0, 0], [len, 0, 0], r, k.dark ? SHELL_DARK : SHARD, { base: 0.05, tip: 0.3, taper: 0.75, seg: 5 });
+    const b = k.band ?? 0.1;
+    gem(s, [len * b, 0, 0], [len * (b + 0.3), 0, 0], r * 1.2, 'team', { base: 0.3, tip: 0.3, seg: 5 });
     return s;
   };
 }
@@ -212,7 +230,8 @@ function tripodLegs(o: LegSpec): RigNode[] {
 /**
  * Shardling: a small floating cluster of three prisms round a glowing core, all pointing ahead like a drone's barrels: the
  * longest, team-coloured, through the core along the line of fire, and two shorter ones flanking it above, which slowly
- * turn round it. Short facets behind the core balance it. Fires a pink prism beam from the longest. A squad of three.
+ * turn round it. Short facets behind the core balance it. Fires volleys of three small, dull crystal chips (the
+ * `shardlets` look) from the longest prism's tip, one after another. A squad of three.
  */
 function shardling(): RigDef {
   const H = 0.3;
@@ -222,7 +241,7 @@ function shardling(): RigDef {
     turn: 10,
     radius: 0.5,
     height: 0.4,
-    weapon: 'prism',
+    weapon: 'shardlets',
     shapes: {
       core: () => {
         const s = shape();
@@ -265,8 +284,9 @@ const SPLINTER: LegSpec = { hipY: 0.2, hipR: 0.05, footR: 0.2, thigh: 0.1, shin:
 
 /**
  * Splinter (`shb_lancer`): a crystalline construct whose body is its weapon, a long jagged team-coloured splinter laid
- * along its back, carried low on three crystal legs. Violet and teal shards rise behind it like a crest round a glowing
- * core. It flings volleys of three real crystal shards (the `shards` look) from the splinter's point, the splinter
+ * along its back, carried low on three crystal legs. Its shell is dark violet and dark teal crystal, the Monolith's tones
+ * (owner, 2026-12-05: told apart from the light teal Shardling at a glance), and dark shards rise behind it like a crest
+ * round a glowing core. It flings volleys of three real crystal shards (the `shards` look) from the splinter's point, the splinter
  * jolting back with each. A squad of three.
  */
 function lancer(): RigDef {
@@ -280,16 +300,16 @@ function lancer(): RigDef {
     height: 0.42,
     weapon: 'shards',
     shapes: {
-      thigh: crystalThigh(SPLINTER.thigh, 0.017),
-      shin: crystalShin(SPLINTER.shin, 0.016),
+      thigh: crystalThigh(SPLINTER.thigh, 0.017, { dark: true }),
+      shin: crystalShin(SPLINTER.shin, 0.016, { dark: true }),
       body: () => {
         const s = shape();
-        s.rock(0.06, SHARD_DEEP, 3, { at: [-0.02, -0.005, 0], detail: 0, rough: 0.2 });
-        s.ball(0.026, CORE, { at: [0.0, 0.045, 0], seg: 5, glow: true });
-        gem(s, [0.02, 0.02, 0], [-0.2, 0.2, 0], 0.034, LILAC, { tip: 0.4, seg: 5 });
+        s.rock(0.06, SHARD_DARK, 3, { at: [-0.02, -0.005, 0], detail: 0, rough: 0.2 });
+        s.ball(0.026, PINK, { at: [0.0, 0.045, 0], seg: 5, glow: true });
+        gem(s, [0.02, 0.02, 0], [-0.2, 0.2, 0], 0.034, SHELL_DARK, { tip: 0.4, seg: 5 });
         for (const z of [1, -1]) {
-          gem(s, [-0.02, 0.02, z * 0.03], [-0.19, 0.12, z * 0.1], 0.024, SHARD, { tip: 0.4, seg: 4 });
-          gem(s, [0.03, 0.02, z * 0.03], [-0.04, 0.13, z * 0.07], 0.02, SHARD_DEEP, { tip: 0.45, seg: 4 });
+          gem(s, [-0.02, 0.02, z * 0.03], [-0.19, 0.12, z * 0.1], 0.024, SHARD_DARK, { tip: 0.4, seg: 4 });
+          gem(s, [0.03, 0.02, z * 0.03], [-0.04, 0.13, z * 0.07], 0.02, SHELL_DARK, { tip: 0.45, seg: 4 });
         }
         return s;
       },
@@ -297,7 +317,7 @@ function lancer(): RigDef {
         const s = shape();
         gem(s, [-0.17, 0, 0], [0.33, 0, 0], 0.034, 'team', { base: 0.25, tip: 0.35, seg: 4 });
         gem(s, [-0.06, 0.026, 0], [0.2, 0.026, 0], 0.008, PINK, { base: 0.2, tip: 0.3, seg: 3, glow: true });
-        for (const z of [1, -1]) gem(s, [0.14, 0, z * 0.02], [0.05, 0.005, z * 0.065], 0.012, SHARD_LIGHT, { tip: 0.5, seg: 4 });
+        for (const z of [1, -1]) gem(s, [0.14, 0, z * 0.02], [0.05, 0.005, z * 0.065], 0.012, SHELL_DARK, { tip: 0.5, seg: 4 });
         return s;
       },
     },
@@ -315,61 +335,106 @@ function lancer(): RigDef {
   };
 }
 
+/** The Tumbler's geode (SHB-2): how high its lowest point floats, its shell's radius, and its shell's middle. */
+export const TUMBLER_FLOAT = 0.2;
+const TUMBLER_R = 0.28;
+const TUMBLER_MID = TUMBLER_FLOAT + TUMBLER_R;
+/** How far up the shell (a fraction of its radius) the opening in its top begins. */
+const TUMBLER_HOLE = 0.3;
+
 /**
- * Tumbler: a rough deep-teal geode sphere that rolls, glowing cracks across its shell and a jagged hole broken in its
- * right side, ringed with crystal teeth; inside, a crystal-lined hollow glows violet, and the shards it has gathered stand
- * out of the hole, more the fuller it is. Unloading, the shards tilt back and pour out behind it as the load runs out.
+ * The crystals a Tumbler grows as it mines, in the order they sprout: [shape, base, lean (radians from upright), heading
+ * (radians about Y from ahead), load range over which it grows]. The first sprout in the shell's opening, later ones
+ * crowd round them and break out through its flanks, the tallest last; unloading, they shrink away in reverse.
+ */
+const TUMBLER_XTALS: readonly (readonly [string, V3, number, number, readonly [number, number]])[] = [
+  ['xtalShort', [0.03, 0.5, 0.01], 0.15, 0.4, [0, 0.2]],
+  ['xtalShort', [-0.07, 0.5, 0.07], 0.4, 2.4, [0.04, 0.24]],
+  ['xtalShort', [0.06, 0.5, -0.08], 0.4, -1.1, [0.08, 0.28]],
+  ['xtalMid', [-0.05, 0.5, -0.05], 0.25, 3.6, [0.14, 0.4]],
+  ['xtalLilac', [0.11, 0.5, 0.06], 0.45, 0.5, [0.2, 0.46]],
+  ['xtalMid', [-0.12, 0.5, -0.1], 0.5, 3.9, [0.26, 0.52]],
+  ['xtalTall', [0, 0.48, 0], 0.05, 0, [0.32, 0.68]],
+  ['xtalLilac', [-0.09, 0.5, 0.12], 0.5, 2.1, [0.4, 0.7]],
+  ['xtalMid', [0.2, 0.5, -0.08], 0.85, -0.35, [0.48, 0.78]],
+  ['xtalShort', [-0.19, 0.5, 0.13], 0.95, 2.5, [0.54, 0.82]],
+  ['xtalMid', [-0.06, 0.5, -0.21], 0.9, -1.7, [0.6, 0.86]],
+  ['xtalTall', [0.09, 0.5, 0.11], 0.35, 0.9, [0.68, 0.94]],
+  ['xtalLilac', [0.13, 0.48, 0.19], 0.95, 1.0, [0.74, 1]],
+  ['xtalMid', [-0.13, 0.5, 0.0], 0.4, 3.1, [0.8, 1]],
+];
+
+/**
+ * Tumbler: a floating geode, hovering a little off the ground over a soft teal glow. Its shell is the Geode's: rough,
+ * faceted deep-teal crystal split by glowing cracks and pitted with cavities of pink crystal, broken open on top, where
+ * deep violet and pink crystal lines it. As it mines, crystals grow up out of the opening, rising and multiplying, and
+ * at last break out through its flanks, as many and as tall as its load; team-coloured ones stand tallest. Unloading at
+ * the Root Spire, it backs onto the intake and tilts back, and its crystals shrink away into it as it empties.
  */
 function tumbler(): RigDef {
-  const r = 0.44;
-  const HOLE = 0.45;
+  const R = TUMBLER_R;
+  const xtal = (len: number, r: number, paint: Paint) => (): Shape => gem(shape(), [0, 0, 0], [0, len, 0], r, paint, { base: 0.08, tip: 0.3, taper: 0.85, seg: 5 });
   return {
-    move: 'wheeled',
-    turn: 4,
-    radius: 0.78,
-    height: 0.95,
+    move: 'hover',
+    turn: 5,
+    radius: 0.7,
+    height: 1.0,
     shapes: {
+      // The geode shell, in its own frame with Z up (the node turns it upright): open on top, lined inside.
       shell: () => {
         const s = shape();
-        const outer = geodeShell(r, 0.05, 7, HOLE);
+        const outer = geodeShell(R, 0.07, 23, TUMBLER_HOLE);
         s.add(outer, SHELL);
-        s.add(geodeShell(r * 0.93, 0.05, 7, HOLE, true), LILAC);
-        s.ball(0.1, VIOLET, { seg: 5, glow: true });
-        // The hole's rim: crystal teeth all round it, growing out of the broken edge.
-        const rho = r * Math.sqrt(1 - HOLE * HOLE);
-        for (let i = 0; i < 9; i++) {
-          const a = (i / 9) * Math.PI * 2 + 0.2;
-          const p: V3 = [rho * 0.9 * Math.cos(a), rho * 0.9 * Math.sin(a), HOLE * r * 0.85];
-          const q: V3 = [rho * 1.05 * Math.cos(a), rho * 1.05 * Math.sin(a), HOLE * r + 0.06 + 0.03 * (i % 3)];
-          gem(s, p, q, 0.04, i % 3 === 0 ? 'team' : i % 2 ? SHARD_LIGHT : SHARD_DEEP, { tip: 0.45, seg: 4 });
-        }
+        s.add(geodeShell(R * 0.94, 0.05, 24, TUMBLER_HOLE, true), SHARD_DEEP);
+        // The bed of the opening: deep violet crystal, pink glowing up through its middle.
+        s.ball(R * 0.75, SHARD_DEEP, { at: [0, 0, R * 0.05], scale: [1, 1, 0.3], seg: 5 });
+        s.ball(R * 0.3, PINK, { at: [0, 0, R * 0.12], scale: [1, 1, 0.4], seg: 5 });
+        const pits: [number, number][] = [[0.1, 0.5], [-0.3, 1.7], [0.2, 2.8], [-0.5, 3.9], [0.05, 5.0], [-0.75, 0.9], [-0.7, 3.0], [-0.2, 5.7]];
+        pits.forEach(([la, lo], i) => cavity(s, R, la, lo, 50 + i, i % 3 === 0));
         const m = shellMesh(outer);
-        crack(s, m, -0.3, 0.3, 7, 0.32, 1, TEAL);
-        crack(s, m, 0.05, 2.6, 6, 0.3, 2, VIOLET);
-        crack(s, m, -0.5, 4.4, 6, 0.3, 3, TEAL);
+        crack(s, m, -0.1, 0.2, 5, 0.32, 8, TEAL);
+        crack(s, m, 0.05, 2.2, 5, 0.32, 9, VIOLET);
+        crack(s, m, -0.35, 4.3, 5, 0.32, 10, TEAL);
+        // Jagged teeth of crystal round the opening's rim, team-coloured in turn.
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2 + 0.2;
+          const c = Math.cos(a) * R * 0.8;
+          const sn = Math.sin(a) * R * 0.8;
+          gem(s, [c * 1.05, sn * 1.05, R * 0.2], [c * 1.15, sn * 1.15, R * (0.5 + 0.08 * (i % 2))], 0.035, i % 3 === 0 ? 'team' : i % 2 ? SHARD_LIGHT : SHARD_DEEP, { tip: 0.5, seg: 4 });
+        }
         return s;
       },
-      shards: () => {
+      // The soft glow it floats on, well below the shell so the shell clears it as it tilts to unload.
+      under: () => {
         const s = shape();
-        const spikes: [V3, V3, Paint][] = [
-          [[0, -0.05, 0.1], [0.02, 0.1, 0.5], 'team'],
-          [[0.06, -0.02, 0.1], [0.2, 0.12, 0.42], SHARD_LIGHT],
-          [[-0.06, -0.02, 0.1], [-0.18, 0.16, 0.44], LILAC],
-          [[0.02, 0.02, 0.1], [0.07, 0.28, 0.36], 'team'],
-          [[-0.04, -0.06, 0.1], [-0.12, -0.06, 0.46], SHARD],
-          [[0.05, -0.07, 0.1], [0.18, -0.04, 0.4], TEAL],
-        ];
-        for (const [a, b, p] of spikes) gem(s, a, b, 0.045, p, { tip: 0.35, seg: 5, glow: p === TEAL });
+        s.ball(0.1, TEAL, { at: [0, TUMBLER_FLOAT - 0.065, 0], scale: [1, 0.25, 1], seg: 6, glow: true });
         return s;
       },
+      xtalTall: xtal(0.62, 0.075, 'team'),
+      xtalMid: xtal(0.44, 0.062, SHARD_LIGHT),
+      xtalShort: xtal(0.3, 0.052, SHARD),
+      xtalLilac: xtal(0.38, 0.05, LILAC),
     },
     root: {
       kids: [
-        { geo: 'shell', at: [0, r, 0], anim: { k: 'wheel', r } },
         {
           anim: { k: 'body' },
-          at: [0, r, 0],
-          kids: [{ anim: { k: 'tip', pivot: [0, -0.05, 0], max: 0.75 }, kids: [{ geo: 'shards', anim: { k: 'cargo', pivot: [0, 0, 0.12] } }] }],
+          kids: [
+            {
+              // Unloading, the whole geode tilts back about its lowest point over the intake as its crystals shrink.
+              anim: { k: 'tip', pivot: [0, TUMBLER_FLOAT, 0], max: 0.35 },
+              kids: [
+                { geo: 'shell', at: [0, TUMBLER_MID, 0], rot: [-Math.PI / 2, 0, 0] },
+                ...TUMBLER_XTALS.map(([geo, at, lean, head, grow]): RigNode => ({
+                  geo,
+                  at,
+                  rot: [lean * Math.sin(head), 0, -lean * Math.cos(head)],
+                  anim: { k: 'cargo', grow },
+                })),
+              ],
+            },
+            { geo: 'under', anim: { k: 'breathe', amp: 0.12, rate: 2.4 } },
+          ],
         },
       ],
     },
@@ -406,7 +471,7 @@ function geode(): RigDef {
   const V = GEODE_VISOR;
   return {
     move: 'wheeled',
-    turn: 3,
+    turn: 5,
     radius: 0.8,
     height: 1.0,
     weapon: 'prism',
@@ -426,9 +491,11 @@ function geode(): RigDef {
       },
       face: () => {
         const s = shape();
-        // The cap: crystal over the front of the shell, its axis ahead.
+        // The cap: crystal over the front of the shell, its axis ahead. It is a thin shell laid as nine facets round its
+        // axis, each a separate piece, so none of them spans the space under the cap where the rolling shell turns.
         const CAP = 0.68;
-        s.add(new THREE.SphereGeometry(V, 9, 4, 0, Math.PI * 2, 0, CAP).rotateZ(-Math.PI / 2), SHARD);
+        const FACETS = 9;
+        for (let i = 0; i < FACETS; i++) s.add(new THREE.SphereGeometry(V, 1, 4, (i / FACETS) * Math.PI * 2, (Math.PI * 2) / FACETS, 0, CAP).rotateZ(-Math.PI / 2), SHARD);
         // The crater in its middle, lit pink, ringed with jagged teeth, and its spikes.
         const cx = Math.sqrt(V * V - 0.19 * 0.19);
         s.cyl(0.17, 0.02, PINK, { at: [cx + 0.005, 0, 0], rot: [0, 0, Math.PI / 2], seg: 7, glow: true });
@@ -438,7 +505,7 @@ function geode(): RigDef {
           const z = Math.cos(a) * 0.19;
           gem(s, [cx - 0.03, y, z], [cx + 0.07 + 0.03 * (i % 2), y * 1.15, z * 1.15], 0.035, i % 2 ? SHARD_LIGHT : SHARD_DEEP, { tip: 0.5, seg: 4 });
         }
-        gem(s, [cx - 0.02, 0, 0], [0.9, 0, 0], 0.065, 'team', { tip: 0.3, seg: 6 });
+        gem(s, [cx, 0, 0], [0.9, 0, 0], 0.065, 'team', { tip: 0.3, seg: 6 });
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2 + 0.3;
           const y = Math.sin(a) * 0.1;
@@ -520,6 +587,9 @@ function lens(): RigDef {
   };
 }
 
+/** How much higher than other aircraft the Shardborn's fly, tiles (SHB-2; owner, 2026-12-05). */
+export const SHB_FLY = 0.55;
+
 /**
  * Flicker: a fast, elegant crystal flyer with a swept, sculpted form. A team-coloured keel runs down its middle under a pale
  * hood over its bright core; from the keel sweep two broad wings, each a fan of slender crystal shards laid side by side,
@@ -544,6 +614,8 @@ function flicker(): RigDef {
   };
   return {
     move: 'air',
+    // It flies higher than the other factions' aircraft (owner, 2026-12-05), clear over the ground fight.
+    fly: SHB_FLY,
     turn: 6,
     radius: 0.55,
     height: 0.3,
@@ -589,6 +661,7 @@ function flicker(): RigDef {
 function choir(): RigDef {
   return {
     move: 'air',
+    fly: SHB_FLY,
     turn: 4,
     scale: 1.25,
     radius: 0.7,
@@ -636,7 +709,11 @@ function choir(): RigDef {
   };
 }
 
-const MONO: LegSpec = { hipY: 0.55, hipR: 0.28, footR: 0.95, thigh: 0.42, shin: 0.62, stride: 1.0, lift: 0.1 };
+/**
+ * The Monolith's legs. A long stride (fewer steps for the ground it covers) and a low lift give it a heavy, steady walk
+ * with planted feet (owner, 2026-12-05: it was too jittery).
+ */
+const MONO: LegSpec = { hipY: 0.55, hipR: 0.28, footR: 0.95, thigh: 0.42, shin: 0.62, stride: 1.25, lift: 0.08 };
 /**
  * The Monolith's three great blade shards, [base, tip] in its crown's frame: centre, left and right, standing nearly
  * upright, leaning a little forward and splayed a little apart (each fires along its own line, so not too far apart).
@@ -653,8 +730,8 @@ const MONO_CHARGE = 380;
 function monoThigh(len: number, r: number): () => Shape {
   return () => {
     const s = shape();
-    s.rock(r * 1.4, SHARD_DARK, 5, { detail: 0, rough: 0.25 });
-    gem(s, [0, 0, 0], [len, 0, 0], r, SHARD_DARK, { base: 0.12, tip: 0.12, seg: 4 });
+    s.rock(r * 1.25, SHARD_DARK, 5, { detail: 0, rough: 0.12 });
+    gem(s, [0, 0, 0], [len * 0.75, 0, 0], r, SHARD_DARK, { base: 0.12, tip: 0.12, seg: 4 });
     s.rock(r * 1.25, SHARD_DARK, 9, { at: [len, 0, 0], detail: 0, rough: 0.3 });
     gem(s, [len * 0.8, r * 0.4, 0], [len * 1.2, r * 3.4, 0], r * 0.55, SHELL_DARK, { tip: 0.65, seg: 4 });
     return s;
@@ -666,7 +743,7 @@ function monoShin(len: number, r: number): () => Shape {
   return () => {
     const s = shape();
     gem(s, [0, 0, 0], [len, 0, 0], r, SHELL_DARK, { base: 0.05, tip: 0.4, taper: 0.6, seg: 4 });
-    gem(s, [len * 0.08, 0, 0], [len * 0.26, 0, 0], r * 1.18, 'team', { base: 0.3, tip: 0.3, seg: 4 });
+    gem(s, [len * 0.24, 0, 0], [len * 0.42, 0, 0], r * 1.18, 'team', { base: 0.3, tip: 0.3, seg: 4 });
     gem(s, [len * 0.35, -r * 0.4, 0], [len * 0.6, -r * 2.4, 0], r * 0.45, SHARD_DARK, { tip: 0.6, seg: 4 });
     return s;
   };
@@ -685,8 +762,9 @@ function monolith(): RigDef {
     move: 'walker',
     torso: true,
     stride: MONO.stride,
-    walk: { bob: 0.012, sway: 0.02, blend: 3, feet: TRIPOD, duty: TRIPOD_DUTY },
-    turn: 2.5,
+    // Barely a bob or a sway with its steps, and a slow, gentle start and stop: it moves as one heavy mass.
+    walk: { bob: 0.004, sway: 0.006, blend: 2, feet: TRIPOD, duty: TRIPOD_DUTY },
+    turn: 3,
     radius: 0.9,
     height: 1.8,
     weapon: 'prism',
@@ -703,7 +781,7 @@ function monolith(): RigDef {
         for (const z of [1, -1]) {
           // A heavy shoulder plate sweeping out and back, and a blade jutting down off each flank.
           gem(s, [0.12, 0.25, z * 0.26], [-0.25, 0.6, z * 0.64], 0.15, SHELL_DARK, { tip: 0.55, seg: 4 });
-          gem(s, [0.15, 0.05, z * 0.33], [0.42, -0.2, z * 0.56], 0.08, SHARD_DARK, { tip: 0.6, seg: 4 });
+          gem(s, [0.15, 0.05, z * 0.33], [0.36, -0.3, z * 0.48], 0.08, SHARD_DARK, { tip: 0.6, seg: 4 });
           // A pink seam burning down each flank.
           gem(s, [0.05, -0.02, z * 0.42], [-0.12, 0.34, z * 0.42], 0.016, PINK, { base: 0.15, tip: 0.15, seg: 3, glow: true });
         }
@@ -716,7 +794,7 @@ function monolith(): RigDef {
       },
       crown: () => {
         const s = shape();
-        s.rock(0.21, SHARD_DARK, 8, { detail: 0, rough: 0.3 });
+        s.rock(0.21, SHARD_DARK, 8, { detail: 0, rough: 0.2 });
         for (const [a, b] of MONO_SHARDS) {
           // A tall team-coloured blade, a dark serrated edge behind it, and the pink charge burning at its root.
           gem(s, a, b, 0.085, 'team', { tip: 0.42, seg: 4 });
@@ -754,6 +832,12 @@ function monolith(): RigDef {
   };
 }
 
+/**
+ * The Heartstone's heavy joints, shaped so its thick legs fold without passing through themselves or its body (SHB-2,
+ * AIM-2): a hip knot no wider than the beam's own sweep, smooth rounded joints, the thigh's beam ending inside its knee
+ * knot and the shin's band a little below the knee.
+ */
+const HEART_KNEE: KneeOpts = { hip: 1.0, beam: 0.7, rough: 0.1, detail: 1, band: 0.15 };
 const HEART: LegSpec = { hipY: 1.0, hipR: 0.45, footR: 1.1, thigh: 0.62, shin: 1.05, stride: 1.5, lift: 0.18, scale: 1.15 };
 
 /**
@@ -769,27 +853,27 @@ function heartstone(): RigDef {
     stride: HEART.stride,
     scale: HEART.scale,
     walk: { bob: 0.025, sway: 0.04, blend: 3.5, feet: TRIPOD, duty: TRIPOD_DUTY },
-    turn: 2,
+    turn: 3,
     radius: 1.1,
     height: 2.8,
     weapon: 'crystalBlast',
     shapes: {
-      thigh: crystalThigh(HEART.thigh, 0.19),
-      shin: crystalShin(HEART.shin, 0.18),
+      thigh: crystalThigh(HEART.thigh, 0.19, HEART_KNEE),
+      shin: crystalShin(HEART.shin, 0.18, HEART_KNEE),
       body: () => {
         const s = shape();
         s.rock(0.55, SHARD_DEEP, 19, { scale: [1.3, 1, 1.15], rough: 0.25, detail: 0 });
         gem(s, [0, -0.15, 0], [0, -0.6, 0], 0.22, LILAC, { tip: 0.6, seg: 5 });
         const great: [V3, V3, number, Paint][] = [
           [[0.0, 0.1, 0], [-0.25, 1.95, 0], 0.27, SHARD],
-          [[-0.25, 0.1, 0], [-0.8, 1.5, 0], 0.22, LILAC],
-          [[-0.5, 0.05, 0], [-1.15, 0.95, 0], 0.16, SHARD_LIGHT],
+          [[-0.22, 0.18, 0], [-0.8, 1.5, 0], 0.22, LILAC],
+          [[-0.4, 0.25, 0], [-1.1, 1.1, 0], 0.16, SHARD_LIGHT],
           [[-0.1, 0.1, 0.3], [-0.35, 1.4, 0.85], 0.2, 'team'],
           [[-0.1, 0.1, -0.3], [-0.35, 1.4, -0.85], 0.2, 'team'],
           [[-0.4, 0.05, 0.25], [-0.85, 0.9, 0.75], 0.14, SHARD],
           [[-0.4, 0.05, -0.25], [-0.85, 0.9, -0.75], 0.14, SHARD],
-          [[0.2, 0.15, 0.25], [0.3, 1.05, 0.6], 0.12, SHARD_LIGHT],
-          [[0.2, 0.15, -0.25], [0.3, 1.05, -0.6], 0.12, LILAC],
+          [[0.15, 0.25, 0.2], [0.3, 1.05, 0.6], 0.12, SHARD_LIGHT],
+          [[0.15, 0.25, -0.2], [0.3, 1.05, -0.6], 0.12, LILAC],
         ];
         for (const [a, b, r, p] of great) gem(s, a, b, r, p, { tip: 0.24, seg: 5 });
         for (const [x, z] of [[0.1, 0.34], [0.1, -0.34], [-0.35, 0.14], [-0.35, -0.14]] as const) gem(s, [x, 0.15, z], [x * 1.3 - 0.05, 0.62, z * 1.3], 0.035, TEAL, { tip: 0.3, seg: 3, glow: true });

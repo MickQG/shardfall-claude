@@ -293,7 +293,7 @@ describe('fog, damage, harvesters and deaths', () => {
     const fine = Array.from({ length: 2000 }, (_, t) => damageLook(0.9, t * 7, 3).tint);
     expect(Math.min(...fine)).toBe(Math.max(...fine));
     const fx = new CombatFx();
-    fx.sparks(new THREE.Vector3(1, 1, 1), false, 0);
+    fx.sparks(new THREE.Vector3(1, 1, 1), 'metal', 0);
     fx.update(16, 0.016);
     expect(fx.particleCount).toBeGreaterThan(3);
   });
@@ -552,11 +552,12 @@ describe('smooth movement', () => {
   });
 
   it('R3D-10: vehicles pivot quickly, and turning on the spot rolls the inside wheels backwards', () => {
+    // Walkers turn a little slower than other units, for weight (WLK-5): the rail walkers and the heavy Shardborn walkers (SHB-19).
+    const HEAVY_WALKERS = ['hum_sentinel', 'ali_thresher', 'shb_lens', 'shb_monolith', 'shb_heartstone'];
     for (const [kind, make] of Object.entries(UNIT_RIGS)) {
       const def = make();
       if (def.move === 'tracked' || def.move === 'wheeled') expect(def.turn, kind).toBeGreaterThanOrEqual(5);
-      // Walkers turn a little slower than other units, for weight (WLK-5).
-      else if (kind === 'hum_sentinel' || kind === 'ali_thresher') expect(def.turn ?? 4, kind).toBeGreaterThanOrEqual(3);
+      else if (HEAVY_WALKERS.includes(kind)) expect(def.turn ?? 4, kind).toBeGreaterThanOrEqual(3);
       else expect(def.turn ?? 4, kind).toBeGreaterThanOrEqual(4);
     }
     // A quarter turn while standing: the heading gets there within a third of a second at the tank's rate.
@@ -730,7 +731,7 @@ describe('effects budget and batching', () => {
     const fx = new CombatFx();
     const from = new THREE.Vector3(2, 0, 2);
     const to = new THREE.Vector3(14, 0, 9);
-    fx.superweaponLaunch(from, 1.4, to, 4, 3000, true, 0);
+    fx.superweaponLaunch(from, 1.4, to, 4, 3000, 'metal', 0);
     fx.update(16, 0.016);
     expect(fx.particleCount).toBeGreaterThan(10); // the launch flash and motes
     expect(fx.warnings).toHaveLength(1);
@@ -740,7 +741,7 @@ describe('effects budget and batching', () => {
     fx.update(3010, 0.016);
     expect(fx.warnings).toHaveLength(0);
     const before = fx.particleCount;
-    fx.superweaponStrike(to, 4, true, 3010);
+    fx.superweaponStrike(to, 4, 'metal', 3010);
     fx.update(3026, 0.016);
     expect(fx.particleCount).toBeGreaterThan(before + 60);
     expect(fx.shake).toBeGreaterThan(0.3);
@@ -755,7 +756,7 @@ describe('effects budget and batching', () => {
     expect(fx.puddles.some((p) => p.mesh.visible)).toBe(true);
     // The Vrax rift adds acid pools.
     const rift = new CombatFx();
-    rift.superweaponStrike(to, 5, false, 0);
+    rift.superweaponStrike(to, 5, 'organic', 0);
     for (let t = 16; t < 600; t += 16) rift.update(t, 0.016);
     expect(rift.puddles.filter((p) => p.mesh.visible).length).toBeGreaterThanOrEqual(3);
   });

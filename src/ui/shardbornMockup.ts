@@ -103,7 +103,7 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 /** The plain facts under a model's name in its card and detail view. */
 function factsOf(kind: string): { name: string; line: string; more: string } {
   if (kind === FOCUS) {
-    return { name: 'Focus', line: 'Three Lens Arrays join their beams', more: 'The two feeding lenses hold beams of light into the lead lens, which holds one thicker, brighter laser on the target: their combined damage plus 25% for each lens that joins, up to three (spec 035).' };
+    return { name: 'Focus', line: 'Three Lens Arrays join their beams', more: 'The two feeding lenses hold beams of light to a point just in front of the lead lens, where the joined beam starts: one thicker, brighter laser on the target: their combined damage plus 25% for each lens that joins, up to three (spec 035).' };
   }
   const u = SHARDBORN_UNITS[kind];
   if (u) {

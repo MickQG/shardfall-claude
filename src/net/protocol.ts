@@ -1,3 +1,4 @@
+import { FACTIONS, type Faction } from '../data/defs';
 import { ONLINE_SPEED, tickMsAt } from '../host/speed';
 import type { Command } from '../sim';
 
@@ -8,7 +9,7 @@ import type { Command } from '../sim';
  */
 
 /** Bumped whenever the protocol or the simulation changes in a way that would desync older clients. */
-export const NET_VERSION = 14;
+export const NET_VERSION = 15;
 /** Ticks per lockstep turn: 125 ms of real time at the online game speed of ×0.8 (UX-3). */
 export const TURN_TICKS = 2;
 export const TURN_MS = TURN_TICKS * tickMsAt(ONLINE_SPEED);
@@ -31,13 +32,13 @@ export const MAX_CMDS_PER_TURN = 32;
 export const MAX_IDS = 200;
 export const MAX_MESSAGE_CHARS = 24_000;
 
-export type Faction = 'human' | 'alien';
+export type { Faction };
 export type MapName = 'crossroads' | 'riverbed' | 'highlands' | 'generated';
 const MAPS: readonly MapName[] = ['crossroads', 'riverbed', 'highlands', 'generated'];
 /** Map seeds run from 0 to 999999 (MAP-7). */
 const MAP_SEED_LIMIT = 1_000_000;
 
-/** The match both players build: the host's choices; the guest plays the other faction. */
+/** The match both players build: the host's choices and its own seat's faction; the guest's faction is its own pick (SHB-18). */
 export interface MatchSetup {
   seed: number;
   map: MapName;
@@ -48,8 +49,8 @@ export interface MatchSetup {
 }
 
 export type NetMsg =
-  /** Guest to host: asks to join, repeated until welcomed. */
-  | { t: 'hello'; v: number }
+  /** Guest to host: asks to join, repeated until welcomed; `faction` is the guest's pick (SHB-18), absent for the host's default. */
+  | { t: 'hello'; v: number; faction?: Faction }
   /** Host to one guest (`to` = its user id): the match, and that it starts now. */
   | { t: 'welcome'; v: number; to: string; setup: MatchSetup }
   /** Host to a would-be guest: the room is taken, or the versions differ. */
@@ -128,10 +129,13 @@ export function sanitizeCommand(raw: unknown, player: number): Command | null {
   }
 }
 
+/** Whether a value from the network is one of the factions (SHB-18). */
+export const isFaction = (v: unknown): v is Faction => FACTIONS.includes(v as Faction);
+
 function parseSetup(x: unknown): MatchSetup | null {
   if (!isObj(x) || !isInt(x.seed, 0, 1_000_000_000) || !MAPS.includes(x.map as MapName) || !Array.isArray(x.factions) || x.factions.length !== 2) return null;
   const [a, b] = x.factions as unknown[];
-  const f = (v: unknown): v is Faction => v === 'human' || v === 'alien';
+  const f = isFaction;
   if (!f(a) || !f(b)) return null;
   if (x.map !== 'generated') return { seed: x.seed, map: x.map as MapName, factions: [a, b] };
   // A generated map needs its seed (NET-6).
@@ -146,7 +150,9 @@ export function parseMessage(data: unknown): NetMsg | null {
   if (!isObj(data)) return null;
   switch (data.t) {
     case 'hello':
-      return isInt(data.v, 0) ? { t: 'hello', v: data.v } : null;
+      if (!isInt(data.v, 0)) return null;
+      if (data.faction === undefined) return { t: 'hello', v: data.v };
+      return isFaction(data.faction) ? { t: 'hello', v: data.v, faction: data.faction } : null;
     case 'welcome': {
       const setup = parseSetup(data.setup);
       return isInt(data.v, 0) && isId(data.to) && setup ? { t: 'welcome', v: data.v, to: data.to, setup } : null;

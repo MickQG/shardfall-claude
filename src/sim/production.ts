@@ -1,11 +1,9 @@
-import { buildingDef, isBuildingKind, trainableAt, unitDef, type Faction } from '../data/defs';
+import { buildingDef, haulerOf, isBuildingKind, trainableAt, unitDef, type Faction } from '../data/defs';
 import { centerOf, tileOf } from './fixed';
 import { isBlocked } from './path';
 import { canPlace, type Footprint } from './placement';
 import { addBuilding, addUnit, buildingById, hasKinds, QUEUE_MAX, rebuildBlocked, type Building, type Player, type State } from './state';
 import { evictFromBlocked, orderMove } from './movement';
-
-const haulerOf = (f: Faction): string => (f === 'human' ? 'hum_hauler' : 'ali_gorger');
 
 /** Whether `kind` may be queued by `owner` at `source` right now (tech tree, faction, credits, queue room). */
 export function canQueue(s: State, owner: number, source: Building, kind: string): boolean {

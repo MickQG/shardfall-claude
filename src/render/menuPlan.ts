@@ -5,9 +5,9 @@ import { structuresOf, UNIT_DEFS, type Faction } from '../data/defs';
  * keys. No three.js here, so these are unit-tested without a GPU.
  */
 
-export type SceneFaction = 'human' | 'alien';
+export type SceneFaction = Faction;
 
-const HQS: Record<SceneFaction, string> = { human: 'hum_hq', alien: 'ali_hq' };
+const HQS: Record<SceneFaction, string> = { human: 'hum_hq', alien: 'ali_hq', crystal: 'shb_core' };
 
 /**
  * Who stands in the picked faction's scene (MENU-10), derived from the unit table so a new unit kind joins by itself: the
@@ -20,7 +20,7 @@ export function sceneCast(f: SceneFaction): { hero: string; others: string[]; ha
   return { hero, others: kinds.filter((k) => k !== hero && k !== hauler), hauler, hq: HQS[f] };
 }
 
-export const SCENE_CAST: Readonly<Record<SceneFaction, { hero: string; others: readonly string[]; hauler: string; hq: string }>> = { human: sceneCast('human'), alien: sceneCast('alien') };
+export const SCENE_CAST: Readonly<Record<SceneFaction, { hero: string; others: readonly string[]; hauler: string; hq: string }>> = { human: sceneCast('human'), alien: sceneCast('alien'), crystal: sceneCast('crystal') };
 
 /** Every kind drawn in a faction's scene, hero first, then the others, the hauler and the HQ last. */
 export const sceneKinds = (f: SceneFaction): string[] => [SCENE_CAST[f].hero, ...SCENE_CAST[f].others, SCENE_CAST[f].hauler, SCENE_CAST[f].hq];
@@ -107,7 +107,7 @@ export interface ShardSpot {
 export const SHARD_FIELD_COUNT = 32;
 export const SHARD_LOOSE_COUNT = 7;
 /** Seed of each faction's placement (pure, so a scene looks the same on every visit). */
-export const SHARD_SEEDS: Readonly<Record<SceneFaction, number>> = { human: 0x5ad1, alien: 0x7e0b };
+export const SHARD_SEEDS: Readonly<Record<SceneFaction, number>> = { human: 0x5ad1, alien: 0x7e0b, crystal: 0x3c9f };
 /** The shard field's reach from the HQ, tiles. */
 export const FIELD_INNER = 3.4;
 export const FIELD_OUTER = 8.2;
