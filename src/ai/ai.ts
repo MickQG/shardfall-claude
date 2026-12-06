@@ -993,8 +993,6 @@ export class AI {
   /** Its detachment answering a small threat (AI-49), and when it last saw one. */
   private detachment: { ids: Set<number>; last: number } | null = null;
   private lastThreat = -100000;
-  /** Tick it last saw a small threat to its base (AI-49). */
-  private lastSmall = -100000;
   private idle = new Map<number, { x: number; y: number; n: number }>();
   private staging: { tx: number; ty: number } | null = null;
   private home: { tx: number; ty: number } | null = null;
@@ -2589,14 +2587,14 @@ export class AI {
       this.detachHome(c, out);
       return;
     }
-    // A small threat counts as an attack (for its defences, AI-14), but does not hold its waves back (AI-49).
-    if (c.tick - Math.max(this.lastThreat, this.lastSmall) > 600) this.attacks++;
+    // A small threat is an attack like any other for its defences (AI-14) and holds its next wave back; only the units
+    // sent differ (AI-49).
+    if (c.tick - this.lastThreat > 600) this.attacks++;
+    this.lastThreat = c.tick;
     if (this.smallThreat(c, threats, power)) {
-      this.lastSmall = c.tick;
       this.detach(c, threats, power, out);
       return;
     }
-    this.lastThreat = c.tick;
     const cx = threats.reduce((s, u) => s + u.x, 0) / threats.length;
     const cy = threats.reduce((s, u) => s + u.y, 0) / threats.length;
     const moved = dist(cx / FP, cy / FP, this.defend.x / FP, this.defend.y / FP) > 5;
