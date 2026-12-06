@@ -23,6 +23,8 @@ export const MENDER_DONE = 0.9;
 /** A Mender's tank group (AI-29): the tanks within this many tiles of the tank nearest it. */
 export const TANK_GROUP_R = 6;
 export const MENDER_LEASH = 3;
+/** An escort with its group fighting is ordered at the enemy again only when its order and place are this many tiles from the fighting unit (SHB-15). */
+export const ESCORT_ORDER_R = 6;
 /** Ticks before a board order that has not landed is given again to another squad, and before a Mender that let its squad out takes another. */
 export const BOARD_PATIENCE = 20 * 20;
 export const RELOAD_AFTER = 20 * 30;
@@ -165,6 +167,16 @@ export class MenderPlan {
         if (waited.has(m.id) || (tick + m.id) % 20 >= 10) continue;
         const near = rest.slice().sort((a, b) => d2(a, m) - d2(b, m) || a.id - b.id)[0]!;
         const group = lead.length > 0 ? rest.filter((u) => d2(u, near) <= (TANK_GROUP_R * FP) ** 2) : rest;
+        // An escort (the Choir, SHB-15) with a unit of its group fighting attack-moves at that unit's target, so the
+        // simulation's escort keeps it 2 tiles behind the front of the fight; it is given the order again only once it
+        // has neither such an order nor a place near the fighting unit.
+        const fighting = unitDef(m.kind).escort ? group.find((u) => u.target >= 0 && foes.some((f) => f.id === u.target)) : undefined;
+        if (fighting) {
+          const foe = foes.find((f) => f.id === fighting.target)!;
+          const placed = m.dest !== null ? Math.hypot(m.dest[0] - tile(fighting.x), m.dest[1] - tile(fighting.y)) <= ESCORT_ORDER_R : d2(m, fighting) <= (ESCORT_ORDER_R * FP) ** 2;
+          if (!placed) orders.push({ type: 'attackmove', player: this.player, units: [m.id], x: foe.x, y: foe.y });
+          continue;
+        }
         const centre = { x: Math.round(group.reduce((s, u) => s + u.x, 0) / group.length), y: Math.round(group.reduce((s, u) => s + u.y, 0) / group.length) };
         if (d2(m, centre) > (MENDER_LEASH * FP) ** 2) orders.push(this.move([m.id], centre));
       }
