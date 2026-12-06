@@ -673,8 +673,8 @@ describe('High flyers (SHB-40)', () => {
   const HIGH = ['shb_flicker', 'shb_choir'];
   const armed = [...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.antiAir);
   const hero = (k: string): boolean => !!UNIT_DEFS[k]?.hero;
-  const excluded = armed.filter(([k, d]) => d.weapon!.type !== 'rocket' && !hero(k)).map(([k]) => k);
-  const allowed = armed.filter(([k, d]) => d.weapon!.type === 'rocket' || hero(k)).map(([k]) => k);
+  const excluded = armed.filter(([k, d]) => d.weapon!.type !== 'rocket' && !hero(k) && !d.weapon!.highReach).map(([k]) => k);
+  const allowed = armed.filter(([k, d]) => d.weapon!.type === 'rocket' || hero(k) || !!d.weapon!.highReach).map(([k]) => k);
 
   /** `shooter` (a unit, or a powered building) of player 0 against `target` of player 1, 3 to 4 tiles off, for `n` ticks. */
   const duel = (shooter: string, target: string, order: boolean, n = 200): { lost: number; aimed: boolean } => {
@@ -700,12 +700,15 @@ describe('High flyers (SHB-40)', () => {
     return { lost: unitDef(target).hp - foe.hp, aimed };
   };
 
-  it('SHB-40: the Flicker and Choir are hit only by rocket weapons and heroes, as data; no Aegis or Vrax kind has such a limit', () => {
-    for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true });
+  it('SHB-40: the Flicker and Choir are hit only by rocket weapons, heroes and `highReach` weapons (the Scout Buggy weapon), as data; no Aegis or Vrax kind has such a limit', () => {
+    for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true, highReach: true });
+    // The owner's round 5 (2026-12-06): the Scout Buggy shoots up, and is the one `highReach` weapon.
+    expect(unitDef('hum_buggy').weapon).toMatchObject({ type: 'pierce', antiAir: true, antiGround: true, highReach: true });
+    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach || d.weapon2?.highReach).map(([k]) => k)).toEqual(['hum_buggy']);
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
     // The anti-air weapons this leaves out, and those it allows.
     expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
-    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone']));
+    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy']));
   });
 
   it('SHB-40: every other anti-air weapon (the Rifleman, Pulse Turret, Refractor and Flicker) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
@@ -729,7 +732,7 @@ describe('High flyers (SHB-40)', () => {
     }
   });
 
-  it('SHB-40: rocket weapons and heroes target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider and Heartstone)', () => {
+  it('SHB-40: rocket weapons, heroes and the Scout Buggy target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider, Heartstone and Scout Buggy)', () => {
     for (const k of allowed) {
       for (const t of HIGH) {
         expect(duel(k, t, true).lost, `${k} on ${t}, ordered`).toBeGreaterThan(0);

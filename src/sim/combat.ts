@@ -47,16 +47,19 @@ function distTo(ax: number, ay: number, e: Entity): number {
  * Whether weapon `w` can target `e`: its air or ground reach, and a unit's `hitOnlyBy` limit (SHB-40), which a `hero`'s
  * weapons may pass.
  */
-export function canHit(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround'>, e: Entity, hero = false): boolean {
+export function canHit(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'highReach'>, e: Entity, hero = false): boolean {
   if (!(armorOf(e) === 'air' ? w.antiAir : w.antiGround)) return false;
-  return isBuilding(e) || mayHit(w.type, hero, unitDef(e.kind).hitOnlyBy);
+  return isBuilding(e) || mayHit(w.type, hero, unitDef(e.kind).hitOnlyBy, !!w.highReach);
 }
 
-/** What a hit came from, for the `hitOnlyBy` limit (SHB-40): its weapon's damage type and whether a hero fired it. */
-type By = { type: DamageType; hero: boolean };
+/**
+ * What a hit came from, for the `hitOnlyBy` limit (SHB-40): its weapon's damage type, whether a hero fired it, and whether
+ * the weapon reaches high flyers (`highReach`).
+ */
+type By = { type: DamageType; hero: boolean; high?: boolean };
 
 /** Whether damage from `by` may land on `e` (SHB-40); damage with no `by` (a superweapon's strike) always may. */
-const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(by.type, by.hero, unitDef(e.kind).hitOnlyBy);
+const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(by.type, by.hero, unitDef(e.kind).hitOnlyBy, !!by.high);
 
 /** Whether unit `u` is a hero, whose weapons pass the `hitOnlyBy` limit (SHB-40). */
 const heroic = (u?: Unit): boolean => !!u && !!unitDef(u.kind).hero;
@@ -176,7 +179,7 @@ const ownDamage = (s: State, u: Unit): number => boosted(s, u.owner, u.x, u.y, u
  * its centre that the weapon can hit and `owner` can see (ties to the lower id), for PRISM_BOUNCE_PCT of what the weapon
  * would deal it. Buildings neither bounce nor are bounced to.
  */
-function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround'>, credit?: Entity, hero = false): void {
+function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround' | 'highReach'>, credit?: Entity, hero = false): void {
   let best: Unit | undefined;
   let bd = Infinity;
   for (const v of s.units) {
@@ -192,7 +195,7 @@ function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<Weapo
   if (!best) return;
   const air = armorOf(best) === 'air';
   s.events.push({ t: 'shot', x: first.x, y: first.y, tx: best.x, ty: best.y, weapon: 'prism', owner, air, flight: 0, src, bounce: true });
-  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner, { type: w.type, hero });
+  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner, { type: w.type, hero, high: !!w.highReach });
 }
 
 /** Extra fields of a shot event (SHB-13, SHB-14). */
@@ -208,8 +211,8 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
   const air = armorOf(t) === 'air';
   const elite = unit && unit.rank >= MAX_RANK ? { elite: true } : {};
   const prism = w.type === 'prism' ? { hits: { antiAir: w.antiAir, antiGround: w.antiGround } } : {};
-  // A hero's shot passes the `hitOnlyBy` limit wherever it lands (SHB-40).
-  const hero = heroic(unit) ? { hero: true } : {};
+  // A hero's shot, and a `highReach` weapon's, pass the `hitOnlyBy` limit wherever they land (SHB-40).
+  const hero = { ...(heroic(unit) ? { hero: true } : {}), ...(w.highReach ? { high: true } : {}) };
   // A volley (SHB-12): `count` shots `gap` ticks apart, each hitting or landing on its own tick.
   if (w.salvo) {
     const { count, gap } = w.salvo;
@@ -232,7 +235,7 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
 /** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
   const hero = heroic(unit);
-  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero });
+  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
   if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit, hero);
 }
 
@@ -295,11 +298,11 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
+function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean; high?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
   const credit = p.shooter >= 0 ? (byId.get(p.shooter) ?? riders.get(p.shooter)) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
   // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
-  const by: By = { type: w.type, hero: !!p.hero };
+  const by: By = { type: w.type, hero: !!p.hero, high: !!p.high };
   if (p.splash > 0) {
     s.events.push({ t: 'boom', x: p.x, y: p.y, r: p.splash });
     const R = Math.round(p.splash * FP);
@@ -319,7 +322,7 @@ function land(s: State, p: { x: number; y: number; targetId: number; owner: numb
   if (!t) return;
   hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner, by);
   // A prism shot landing on a unit bounces (SHB-8).
-  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits }, credit, by.hero);
+  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits, highReach: by.high }, credit, by.hero);
 }
 
 /** Which building stands on each tile this tick (its id), or -1: what blocks a line of fire (CMB-14). */

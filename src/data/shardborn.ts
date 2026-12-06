@@ -34,10 +34,10 @@ export const CHOIR_ESCORT = 3;
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
 /**
- * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons and heroes' weapons can hit them
- * (owner, 2026-12-06; SHB-40).
+ * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons, heroes' weapons (owner,
+ * 2026-12-06; SHB-40) and weapons marked `highReach`, the Scout Buggy's (owner, 2026-12-06, round 5), can hit them.
  */
-export const HIGH_FLYER = { types: ['rocket'], heroes: true } as const;
+export const HIGH_FLYER = { types: ['rocket'], heroes: true, highReach: true } as const;
 
 /** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
 const r = { resonant: true, shatter: SHATTER_PCT } as const;

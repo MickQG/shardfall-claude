@@ -292,7 +292,7 @@ export function chooseUnitKind(cands: readonly string[], counts: Readonly<Record
     if (r === 'scout' && counts.scout >= scoutCap) score -= 5;
     // Enemy aircraft: anti-air capable units are worth a premium until we have a few.
     // Aircraft under a `hitOnlyBy` limit (SHB-40) count only for weapons that may hit them.
-    const air = d.weapon && intel.warded && !mayHit(d.weapon.type, !!d.hero, intel.warded.limit) ? intel.air - intel.warded.share : intel.air;
+    const air = d.weapon && intel.warded && !mayHit(d.weapon.type, !!d.hero, intel.warded.limit, !!d.weapon.highReach) ? intel.air - intel.warded.share : intel.air;
     if (intel.total >= 2 && air > 0.12 && d.weapon?.antiAir) score += 1.5 + 4 * air;
     if (score > bs || (score === bs && best !== null && d.cost < unitDef(best).cost)) {
       bs = score;

@@ -41,6 +41,11 @@ export interface WeaponDef {
   channel?: boolean;
   /** Half-width of the firing cone in facing steps for a slow turner (default FIRE_ARC); the Paladin pods fire in a wide cone (HERO-8). */
   arc?: number;
+  /**
+   * Reaches high flyers (SHB-40): passes a unit's `hitOnlyBy` limit when that limit takes `highReach` weapons. The Scout
+   * Buggy's gun (owner, 2026-12-06, round 5: "Aegis scout buggy car can shoot up").
+   */
+  highReach?: boolean;
 }
 
 export interface UnitDef {
@@ -108,19 +113,22 @@ export interface UnitDef {
   /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
   carries?: readonly string[];
   /**
-   * Only these may target or damage it (SHB-40): weapons of one of `types`, and, with `heroes`, any hero's weapons. Every
-   * other weapon passes it over, its splash and bounces included; superweapon strikes still hit it. Unset: no limit.
+   * Only these may target or damage it (SHB-40): weapons of one of `types`; with `heroes`, any hero's weapons; and with
+   * `highReach`, any weapon marked `highReach`. Every other weapon passes it over, its splash and bounces included;
+   * superweapon strikes still hit it. Unset: no limit.
    */
-  hitOnlyBy?: { types: readonly DamageType[]; heroes: boolean };
+  hitOnlyBy?: { types: readonly DamageType[]; heroes: boolean; highReach?: boolean };
   /** Role hint used by the AI for composition. */
   role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker';
 }
 
 /**
- * Whether a weapon of damage type `type`, fired by a hero or not, may target or damage a unit under the `hitOnlyBy` limit
- * `only` (SHB-40); no limit, it may. Air or ground is the weapon's own `antiAir` and `antiGround`, checked apart from this.
+ * Whether a weapon of damage type `type`, fired by a hero or not, and reaching high or not (`highReach`), may target or
+ * damage a unit under the `hitOnlyBy` limit `only` (SHB-40); no limit, it may. Air or ground is the weapon's own `antiAir`
+ * and `antiGround`, checked apart from this.
  */
-export const mayHit = (type: DamageType, hero: boolean, only: UnitDef['hitOnlyBy']): boolean => !only || only.types.includes(type) || (only.heroes && hero);
+export const mayHit = (type: DamageType, hero: boolean, only: UnitDef['hitOnlyBy'], highReach = false): boolean =>
+  !only || only.types.includes(type) || (only.heroes && hero) || (!!only.highReach && highReach);
 
 export interface BuildingDef {
   faction: Faction;
@@ -225,7 +233,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   hum_buggy: {
     faction: 'human', name: 'Scout Buggy', speed: 70, hp: 160, radius: 80, vision: 11, cost: 250, buildTime: 220, builtAt: 'hum_factory', requires: [], armor: 'light', role: 'scout',
-    weapon: { damage: 7, range: 4.5, cooldown: 8, type: 'pierce', antiAir: false, antiGround: true },
+    // Shoots up, and reaches the Shardborn's high flyers (owner, 2026-12-06, round 5; SHB-40), as the Flicker, a scout, hits air.
+    weapon: { damage: 7, range: 4.5, cooldown: 8, type: 'pierce', antiAir: true, antiGround: true, highReach: true },
   },
   hum_tank: {
     faction: 'human', name: 'Bulwark Tank', speed: 42, hp: 550, radius: 104, vision: 7, cost: 800, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', crusher: true, role: 'tank',

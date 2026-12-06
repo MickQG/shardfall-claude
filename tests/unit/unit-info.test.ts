@@ -57,6 +57,9 @@ describe('unit info cards', () => {
     // The Rifleman's pierce does full damage to aircraft, but may not hit these: no air row.
     expect(air(vs('human', 'crystal', 'Rifleman'))).toEqual([]);
     expect(air(vs('human', 'crystal', 'Rocketeer'))).toEqual(['Flicker', 'Choir']);
+    // The Scout Buggy shoots up and reaches them (owner, 2026-12-06, round 5).
+    expect(air(vs('human', 'crystal', 'Scout Buggy'))).toEqual(['Flicker', 'Choir']);
+    expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Scout Buggy']));
     expect(air(vs('alien', 'crystal', 'Spitter'))).toEqual(['Flicker', 'Choir']);
     expect(vs('crystal', 'human', 'Flicker').weak).not.toContain('Rifleman');
     expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Rocketeer']));

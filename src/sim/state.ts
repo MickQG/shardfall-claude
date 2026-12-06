@@ -107,6 +107,8 @@ export interface Projectile {
   hits?: { antiAir: boolean; antiGround: boolean };
   /** Fired by a hero, whose shots pass a unit's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */
   hero?: boolean;
+  /** Fired by a `highReach` weapon, which passes a high flyer's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */
+  high?: boolean;
 }
 
 export interface Strike {
