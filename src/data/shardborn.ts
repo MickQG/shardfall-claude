@@ -82,8 +82,10 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'scout', ...r,
     weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: true, antiGround: true },
   },
+  // Cost 790 (was 820) since the owner's round 5 (2026-12-06): once AI-49 held back the next wave against a small threat,
+  // the Shardborn with the Choir's heal at 2 won 4 of 12 against Vrax on the CI series (SHB-35: 35%).
   shb_geode: {
-    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
+    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 790, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
     weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
