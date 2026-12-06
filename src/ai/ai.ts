@@ -665,6 +665,8 @@ export interface AiStats {
     peakArmy: number;
     /** Kite orders its crushers were given (HAR-7). */
     kites: number;
+    /** Decisions at which, its base not under threat, its army had the launch size and crushers (HAR-5): it then launches. */
+    ready: number;
   };
   /** Units it sent scouting (of any kind) that died while scouting (AI-21). */
   scoutsLost: number;

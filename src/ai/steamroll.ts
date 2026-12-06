@@ -181,7 +181,7 @@ export class SteamrollAI extends AI {
     const rifle = (this.rifle = rifleOf(faction));
     const at = (this.antiArmour = antiArmourOf(faction));
     const hauler = this.kit.hauler;
-    this.stats.steamroll = { launches: [], peakRefineries: 0, peakBarracks: 0, peakFactories: 0, peakHaulers: 0, peakArmy: 0, kites: 0 };
+    this.stats.steamroll = { launches: [], peakRefineries: 0, peakBarracks: 0, peakFactories: 0, peakHaulers: 0, peakArmy: 0, kites: 0, ready: 0 };
     // Field Menders in its army by the AI's own count, loaded the same way (AI-29), unless its tuning says none; the Vrax have none.
     const mender = tuning.menders ? this.menders.kind : null;
     this.doctrine = {
@@ -192,7 +192,9 @@ export class SteamrollAI extends AI {
       place: (kind) => this.place(kind),
       launch: (value, crushers) => {
         this.lastLaunch = { value: Math.round(value), crushers };
-        return value >= tuning.launch && crushers >= tuning.crushers;
+        const ready = value >= tuning.launch && crushers >= tuning.crushers;
+        if (ready && this.stats.steamroll) this.stats.steamroll.ready++;
+        return ready;
       },
       ...(tuning.queue > 0 ? { depth: () => tuning.queue } : {}),
       scouts: false,
