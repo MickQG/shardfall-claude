@@ -1667,33 +1667,35 @@ export class CombatFx {
     const r = this.rng;
     const rich = this.quality.rich;
     const s = Math.max(0.6, size);
+    // The size of the blast round the body: the Heartstone's in full, the Monolith's smaller (plan.burst).
+    const b = s * plan.burst;
     const shake = this.shake;
     const hero = plan.hero;
     const floor = this.groundAt(at.x, at.z);
     // The flash: a white core, a teal blast round it, and a violet glow that hangs over the place.
-    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: 300, size0: 2 * s, size1: 4.2 * s, color0: 0xffffff, color1: SHATTER_COLORS[3], alpha: 2 }, now);
-    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: 700, size0: 1.4 * s, size1: 3.2 * s, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 1.2 }, now);
-    this.glow.emit({ x: at.x, y: at.y + 0.4 * s, z: at.z, life: hero ? 4200 : 2600, size0: 1.8 * s, size1: 2.6 * s, color0: SHATTER_COLORS[1], color1: SHATTER_COLORS[2], alpha: 0.4 }, now);
-    this.light(mid.x, mid.y + 0.5, mid.z, SHATTER_COLORS[1], hero ? 80 : 55, hero ? 1400 : 950, now, 8 + s * 3);
+    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: plan.flashMs, size0: 2 * b, size1: 4.2 * b, color0: 0xffffff, color1: SHATTER_COLORS[3], alpha: 2 }, now);
+    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: 700 * plan.burst, size0: 1.4 * b, size1: 3.2 * b, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 1.2 }, now);
+    this.glow.emit({ x: at.x, y: at.y + 0.4 * b, z: at.z, life: hero ? 4200 : 2000, size0: 1.8 * b, size1: 2.6 * b, color0: SHATTER_COLORS[1], color1: SHATTER_COLORS[2], alpha: 0.4 }, now);
+    this.light(mid.x, mid.y + 0.5, mid.z, SHATTER_COLORS[1], 80 * plan.burst, hero ? 1400 : 700, now, 8 * plan.burst + b * 3);
     // Shockwaves: white, then teal, violet and pink, rolling out wider and wider.
     const ringColors = [0xffffff, SHATTER_COLORS[1], SHATTER_COLORS[2], PRISM_PINK] as const;
-    for (let i = 0; i < plan.rings; i++) this.after(now + i * 90, (t) => this.ring(at, s * (2 + i * 1.1), 520 + i * 160, t, ringColors[i % 4]!));
+    for (let i = 0; i < plan.rings; i++) this.after(now + i * 90, (t) => this.ring(at, b * (2 + i * 1.1), (520 + i * 160) * (0.5 + 0.5 * plan.burst), t, ringColors[i % 4]!));
     // A low wall of light thrown out along the ground with the first ring.
-    const wall = rich ? 22 : 10;
+    const wall = Math.round((rich ? 22 : 10) * plan.burst);
     for (let i = 0; i < wall; i++) {
       const a = (i / wall) * Math.PI * 2 + r.range(-0.12, 0.12);
-      const sp = r.range(3.5, 5.5) * (hero ? 1.25 : 1);
-      this.glow.emit({ x: at.x, y: at.y + 0.12, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.05, 0.4), vz: Math.sin(a) * sp, life: r.range(320, 480), size0: 0.35 * s, size1: 0.6 * s, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 0.8, drag: 3 }, now);
+      const sp = r.range(3.5, 5.5) * (hero ? 1.25 : 0.8);
+      this.glow.emit({ x: at.x, y: at.y + 0.12, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.05, 0.4), vz: Math.sin(a) * sp, life: r.range(320, 480), size0: 0.35 * b, size1: 0.6 * b, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 0.8, drag: 3 }, now);
     }
     // The heart of it bursts, and a second burst higher up.
-    this.shatter(mid, s * 1.5, team, now);
-    this.shatter(this.v.copy(mid).setY(mid.y + s * 0.6), s * 0.9, team, now);
+    this.shatter(mid, Math.max(s, b * 1.5), team, now);
+    if (hero) this.shatter(this.v.copy(mid).setY(mid.y + s * 0.6), s * 0.9, team, now);
     // Large shards thrown out on arcs, to tumble, land and lie a while.
     const n = rich ? plan.shards : Math.round(plan.shards * 0.45);
     const [z0, z1] = plan.shardSize;
     for (let i = 0; i < n; i++) {
       const a = r.range(0, Math.PI * 2);
-      const sp = r.range(1.4, 4.2) * (hero ? 1.15 : 1);
+      const sp = r.range(1.4, 4.2) * (hero ? 1.15 : 0.8);
       const len = r.range(z0, i % 4 === 0 ? z1 : (z0 + z1) / 2);
       this.fragments.push({
         at: new THREE.Vector3(mid.x + Math.cos(a) * s * 0.3, mid.y + r.range(-0.2, 0.4) * s, mid.z + Math.sin(a) * s * 0.3),
@@ -1710,22 +1712,22 @@ export class CombatFx {
     crown.forEach((c, i) => {
       const a = Math.atan2(c.z - mid.z, c.x - mid.x) + r.range(-0.4, 0.4);
       const sp = r.range(1.6, 2.6);
-      const len = 0.85 * s;
+      const len = 0.6 * s;
       this.fragments.push({ at: c.clone(), vel: new THREE.Vector3(Math.cos(a) * sp, r.range(3.2, 4.6), Math.sin(a) * sp), born: now, life: r.range(plan.shardLife[0], plan.shardLife[1]) + 400, size: len, color: team, spin: (i % 2 ? 1 : -1) * r.range(3, 5), thick: 0.2, floor: floor + len * 0.06, glow: 1.8 });
     });
     // Glitter drifting down over the place, and new crystal glinting where it fell.
-    for (let i = 0; i < (rich ? 34 : 12) * (hero ? 1.4 : 1); i++) {
+    for (let i = 0; i < (rich ? 34 : 12) * (hero ? 1.4 : 0.6); i++) {
       const a = r.range(0, Math.PI * 2);
       const sp = r.range(0.5, 2.6);
       this.glow.emit({ x: mid.x, y: mid.y + r.range(0, 0.6) * s, z: mid.z, vx: Math.cos(a) * sp, vy: r.range(1.5, 4), vz: Math.sin(a) * sp, life: r.range(1200, 2200), size0: 0.06, size1: 0.02, color0: SHATTER_COLORS[i % 4]!, color1: SHATTER_COLORS[1], alpha: 1.1, gravity: 1.6, drag: 1.4, delay: r.range(0, 250) }, now);
     }
-    for (let i = 0; i < (rich ? 8 : 3); i++) {
+    for (let i = 0; i < (rich ? (hero ? 8 : 5) : 3); i++) {
       const a = r.range(0, Math.PI * 2);
-      const d = r.range(0.3, 1.6) * s;
+      const d = r.range(0.3, 1.6) * b;
       const p = new THREE.Vector3(at.x + Math.cos(a) * d, at.y + 0.05, at.z + Math.sin(a) * d);
       this.after(now + 250 + i * 260, (t) => this.glint(p, t));
     }
-    this.puddle(at, s * 1.3, now, SHATTER_COLORS[1], hero ? 6500 : 3200);
+    this.puddle(at, b * 1.3, now, SHATTER_COLORS[1], hero ? 6500 : 2600);
     if (hero) {
       // A hero falling: a slow pulse of light rolling outward, a second after it, and a crystal stump left standing.
       this.after(now + 260, (t) => this.ring(at, s * 7, plan.pulseMs, t, SHATTER_COLORS[1]));

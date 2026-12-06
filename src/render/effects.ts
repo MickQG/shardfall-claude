@@ -32,11 +32,15 @@ const RAIL_VRAX = 0x9dff3c;
 const LANCE_MS = 420;
 /**
  * A Monolith's or Heartstone's death in the classic view (SHB-39): how long it cracks with light before it shatters, ms,
- * how many crystal cubes it throws (the Heartstone ten more), and how long they last, ms, against the 600 to 870 of an
+ * how many crystal cubes the Monolith throws and the Heartstone (the Monolith's was halved toward the owner's
+ * round 5, 2026-12-06: "monolith explosion could be smaller"), and how long they last, ms, against the 600 to 870 of an
  * ordinary death's.
  */
 export const COLOSSUS_CRACK_2D = 500;
-export const COLOSSUS_FRAGMENTS_2D = 28;
+export const COLOSSUS_FRAGMENTS_2D = 18;
+export const HEARTSTONE_FRAGMENTS_2D = 38;
+/** How big the Monolith's and Heartstone's classic shatter is drawn (a scale on the flash, rings and throw). */
+export const COLOSSUS_SCALE_2D = { monolith: 1.7, heartstone: 3 } as const;
 export const COLOSSUS_FRAGMENT_MS = 2200;
 /** Shots fired by top-rank (elite) units, in both renderers (BAL-7). */
 export const ELITE_SHOT_2D = 0xd36bff;
@@ -247,7 +251,7 @@ export class Effects {
    */
   private colossus(e: Extract<SimEvent, { t: 'die' }>, p: { x: number; y: number }, now: number): void {
     const hero = !!UNIT_DEFS[e.kind]?.hero;
-    const sc = hero ? 3 : 2.5;
+    const sc = hero ? COLOSSUS_SCALE_2D.heartstone : COLOSSUS_SCALE_2D.monolith;
     const team = OWNER_COLORS[e.owner] ?? 0xffffff;
     const burst = now + COLOSSUS_CRACK_2D;
     // The crack: an inner glow swelling, its facets flickering, until it bursts.
@@ -262,7 +266,7 @@ export class Effects {
       }
     }, p.y);
     // The flash and two shockwave rings.
-    this.add(900, burst, (k, g) => {
+    this.add(hero ? 900 : 600, burst, (k, g) => {
       g.clear();
       g.circle(p.x, p.y - 12 * sc, 22 * sc * (0.4 + k)).fill({ color: CRYSTAL_TEAL, alpha: (1 - k) * 0.8 });
       g.circle(p.x, p.y - 12 * sc, 11 * sc * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
@@ -271,7 +275,7 @@ export class Effects {
     this.add(1200, burst + 120, (k, g) => g.clear().ellipse(p.x, p.y + 2, 56 * sc * k, 24 * sc * k).stroke({ color: CRYSTAL_FRAGMENTS[2]!, width: 3, alpha: (1 - k) * 0.7 }), p.y);
     if (hero) this.add(2600, burst + 250, (k, g) => g.clear().ellipse(p.x, p.y + 2, 90 * sc * k, 38 * sc * k).stroke({ color: CRYSTAL_TEAL, width: 6 * (1 - k) + 1, alpha: (1 - k) * 0.55 }), p.y);
     // Crystal cubes thrown out on arcs; they land, lie a while and fade.
-    const n = hero ? COLOSSUS_FRAGMENTS_2D + 10 : COLOSSUS_FRAGMENTS_2D;
+    const n = hero ? HEARTSTONE_FRAGMENTS_2D : COLOSSUS_FRAGMENTS_2D;
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2 + (e.x % 7);
       const sp = (24 + ((i * 37 + e.x) % 34)) * sc;
@@ -292,7 +296,7 @@ export class Effects {
       }, p.y);
     }
     // Glitter drifting down.
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < (hero ? 12 : 8); i++) {
       const ox = (((i * 29 + e.x) % 41) - 20) * sc;
       this.add(1400, burst + (i % 4) * 60, (k, g) => g.clear().circle(p.x + ox, p.y - 40 * sc * (1 - k) - 6, 1.6).fill({ color: CRYSTAL_FRAGMENTS[i % 3]!, alpha: 1 - k }), p.y + 1);
     }
@@ -308,7 +312,7 @@ export class Effects {
           g.poly([p.x + dx - w, p.y, p.x + dx, p.y - h, p.x + dx + w, p.y, p.x + dx, p.y + w * 0.4]).fill({ color: col, alpha: a });
         }
       }, p.y);
-    this.shake = Math.max(this.shake, hero ? 10 : 8);
+    this.shake = Math.max(this.shake, hero ? 10 : 5);
   }
 
   /** A dying walker's thrown parts (WLK-11): a leg and its gun tumble out, trailing smoke (Aegis) or ichor (Vrax). */
