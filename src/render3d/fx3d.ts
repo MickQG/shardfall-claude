@@ -36,6 +36,15 @@ interface Look {
   rail?: number;
   /** The Thresher's rail (WLK-10): a bone spike flung along the streak. */
   spike?: boolean;
+  /** Shardborn weapons (spec 035): they strike in a spray of glowing crystal splinters of their own colour, no fire or smoke. */
+  crystal?: boolean;
+  /**
+   * A continuous beam (the Lens Array's laser, spec 035): each new shot from the same muzzle while its beam is still
+   * held renews that beam (new end, held longer) instead of starting another, so the beam stays on without pulsing.
+   */
+  hold?: boolean;
+  /** A flying crystal (spec 035): the shot is drawn as a faceted, glowing shard this long, tiles, tumbling along its path. */
+  shard?: number;
 }
 
 /** Vrax bioluminescence: body glow and the deep green it fades to. */
@@ -73,6 +82,16 @@ export const WALKER_BURST_MS = 650;
 export const WELD_SPARKS_PER_S = 120;
 export const WELD_G = 7;
 
+/**
+ * How long a Shardborn prism beam is held on the target, and how long a Lens Array's continuous laser lasts after its
+ * latest damage tick, ms (spec 035): longer than the 500 ms between ticks, so the beam stays on from tick to tick.
+ */
+export const PRISM_BEAM_MS = 280;
+export const LENS_BEAM_MS = 700;
+/** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
+export const PRISM_PINK = 0xff5fd0;
+const PRISM_HOT = 0xffc2f0;
+
 export const LOOKS: Record<WeaponLook, Look> = {
   rifle: { color: 0xffe2a0, intensity: 1.3, speed: 38, len: 0.26, width: 0.0065, arc: 0, flash: 0.09, flashColor: 0xffd27a, smokeTrail: false, hit: 'spark', shake: 0 },
   mg: { color: 0xffcf80, intensity: 1.35, speed: 42, len: 0.29, width: 0.008, arc: 0, flash: 0.11, flashColor: 0xffc070, smokeTrail: false, hit: 'spark', shake: 0 },
@@ -102,6 +121,20 @@ export const LOOKS: Record<WeaponLook, Look> = {
   // it hits; the Sentinel's blue-white and electric, the Thresher's green ichor with a bone spike flung along it.
   rail: { color: RAIL_BLUE, intensity: 2.6, speed: 0, len: 0, width: 0.032, arc: 0, flash: 0.32, flashColor: RAIL_WHITE, smokeTrail: false, hit: 'rail', shake: 0.03, rail: RAIL_FADE_MS },
   railSpike: { color: 0x9dff3c, intensity: 2.6, speed: 0, len: 0.3, width: 0.036, arc: 0, flash: 0.3, flashColor: 0xc8ff70, smokeTrail: false, hit: 'rail', shake: 0.03, bio: true, rail: RAIL_FADE_MS, spike: true },
+  // Shardborn weapons (spec 035). Prism: every Shardborn beam (units and the Refractor), a pink crystal beam held a moment
+  // on the target, striking in a spray of pink splinters.
+  prism: { color: PRISM_PINK, intensity: 2.4, speed: 0, len: 0, width: 0.03, arc: 0, flash: 0.2, flashColor: PRISM_HOT, smokeTrail: false, hit: 'spark', shake: 0, beam: PRISM_BEAM_MS, crystal: true },
+  // The Lens Array's laser: a thick white-teal beam held longer, with a hard flash at the lens and where it burns.
+  // Held for as long as it fires (a continuous laser): each damage tick renews it.
+  lensBeam: { color: 0x9ffff0, intensity: 2.2, speed: 0, len: 0, width: 0.07, arc: 0, flash: 0.45, flashColor: 0xeafffb, smokeTrail: false, hit: 'spark', shake: 0.03, beam: LENS_BEAM_MS, crystal: true, hold: true },
+  // Focus (spec 035): the lead lens's joined beam, twice as thick as one lens's and as bright as any shot may be (R3D-12).
+  focusBeam: { color: 0xc8fff6, intensity: 2.6, speed: 0, len: 0, width: 0.15, arc: 0, flash: 0.6, flashColor: 0xffffff, smokeTrail: false, hit: 'spark', shake: 0.04, beam: LENS_BEAM_MS, crystal: true, hold: true },
+  // The Splinter's shards: real crystal shards flung on a shallow arc, each landing on its own in a spray of splinters.
+  // Each shard strikes on its own in a few crystal chips, with no area burst.
+  shards: { color: 0xc8fff2, intensity: 2.2, speed: 0, len: 0.16, width: 0.022, arc: 0.07, flash: 0.14, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.22 },
+  // The Heartstone's crystal blasts: great glowing violet crystals hurled on an arc, each bursting where it lands in a
+  // flash, a shock ring and a spray of crystal fragments over the splash area.
+  crystalBlast: { color: 0xd6b4ff, intensity: 2.4, speed: 0, len: 0.45, width: 0.06, arc: 0.16, flash: 0.5, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0.05, crystal: true, shard: 0.85 },
 };
 
 /** How long a weapon look gathers a charge before its shot is drawn, ms: only the rail does (WLK-10). */
@@ -242,6 +275,108 @@ class Streaks {
   }
 }
 
+/**
+ * A plain crystal shard, unit-long along +X: an elongated hexagonal bipyramid pointed alike at both ends (points at
+ * -0.5 and +0.5), its girdle a little irregular (radius about 1, a touch off-centre), so it reads as a broken crystal and
+ * never as an arrow. Flat-faceted: each face carries its own fixed brightness in its vertex colours, so the shard reads
+ * cut and glowing without lights.
+ */
+function shardGeometry(): THREE.BufferGeometry {
+  const ring: THREE.Vector3[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const k = [1, 0.82, 1.08, 0.9, 1.04, 0.86][i]!;
+    ring.push(new THREE.Vector3([0.04, -0.03, 0.02, -0.05, 0.03, -0.01][i]!, Math.cos(a) * k, Math.sin(a) * k));
+  }
+  const tips = [new THREE.Vector3(0.5, 0.05, 0), new THREE.Vector3(-0.5, -0.04, 0.03)];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const light = new THREE.Vector3(0.35, 0.8, 0.45).normalize();
+  const n = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  for (const [t, tip] of tips.entries()) {
+    for (let i = 0; i < 6; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % 6]!;
+      const tri = t === 0 ? [tip, a, b] : [tip, b, a];
+      n.crossVectors(e1.subVectors(tri[1]!, tri[0]!), e2.subVectors(tri[2]!, tri[0]!)).normalize();
+      const k = 0.5 + 0.5 * Math.abs(n.dot(light));
+      for (const v of tri) {
+        pos.push(v.x, v.y, v.z);
+        col.push(k, k, k);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Flying crystals (spec 035): Shardborn shard shots and the fragments their bursts throw, drawn bright and unlit. */
+class CrystalShards {
+  readonly mesh: THREE.InstancedMesh;
+  private n = 0;
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private r = new THREE.Quaternion();
+  private s = new THREE.Vector3();
+  private c = new THREE.Color();
+  private static X = new THREE.Vector3(1, 0, 0);
+
+  constructor(private readonly cap: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
+    this.mesh = new THREE.InstancedMesh(shardGeometry(), mat, cap);
+    this.mesh.setColorAt(0, this.c.setRGB(1, 1, 1));
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.renderOrder = 6;
+  }
+
+  begin(): void {
+    this.n = 0;
+  }
+
+  /** A crystal at `at` pointing along unit `dir`, `len` long and `thick` across, turned `roll` about its length. */
+  add(at: Vec, dir: Vec, len: number, thick: number, roll: number, color: number, intensity: number): void {
+    if (this.n >= this.cap) return;
+    this.q.setFromUnitVectors(CrystalShards.X, dir);
+    this.r.setFromAxisAngle(CrystalShards.X, roll);
+    this.m.compose(at, this.q.multiply(this.r), this.s.set(len, thick, thick));
+    this.mesh.setMatrixAt(this.n, this.m);
+    this.mesh.setColorAt(this.n, this.c.setHex(color).multiplyScalar(intensity));
+    this.n++;
+  }
+
+  end(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** Crystal fragments thrown by a Shardborn hit, falling under gravity and shrinking away. */
+interface Fragment {
+  at: Vec;
+  vel: Vec;
+  born: number;
+  life: number;
+  size: number;
+  color: number;
+  spin: number;
+}
+const FRAGMENT_G = 9;
+/** How brightly a flying crystal glows: enough to bloom at its brightest facets while its body keeps its colour. */
+const CRYSTAL_SHOT_GLOW = 1.35;
+
+/** Whether `o` still hangs under a scene. */
+function inScene(o: THREE.Object3D): boolean {
+  let p: THREE.Object3D | null = o;
+  while (p.parent) p = p.parent;
+  return (p as THREE.Scene).isScene === true;
+}
+
 interface Shot {
   look: Look;
   from: Vec;
@@ -257,6 +392,8 @@ interface Shot {
   color: number;
   /** A held beam (SKM-4): drawn whole, its hit flashed when it starts rather than when it ends. */
   beam?: boolean;
+  /** The muzzle a held beam leaves from: the beam's start follows it while held, so it never comes away from the gun. */
+  source?: THREE.Object3D;
   /** A rail streak (WLK-10): drawn whole at once and fading, its hit flashed when it starts. */
   rail?: boolean;
 }
@@ -290,6 +427,8 @@ export class CombatFx {
   /** The clock of the latest update, for the busy signal and counts. */
   private clock = 0;
   private streaks = new Streaks(512);
+  private crystals = new CrystalShards(160);
+  private fragments: Fragment[] = [];
   private shots: Shot[] = [];
   private lights: { light: THREE.PointLight; until: number; power: number; born: number }[] = [];
   private rings: Flash[] = [];
@@ -323,7 +462,7 @@ export class CombatFx {
   constructor() {
     this.glow = new GpuParticleLayer(BUDGET.high.glow, true);
     this.smoke = new GpuParticleLayer(BUDGET.high.smoke, false);
-    this.root.add(this.smoke.points, this.glow.points, this.streaks.mesh);
+    this.root.add(this.smoke.points, this.glow.points, this.streaks.mesh, this.crystals.mesh);
     for (let i = 0; i < LIGHT_POOL; i++) {
       const light = new THREE.PointLight(0xffa050, 0, 7, 1.6);
       this.root.add(light);
@@ -364,6 +503,7 @@ export class CombatFx {
     this.glow.warm(on);
     this.smoke.warm(on);
     this.streaks.mesh.count = on ? 1 : 0;
+    this.crystals.mesh.count = on ? 1 : 0;
   }
 
   /** Pixels per world unit at distance 1, for particle sizing. */
@@ -456,6 +596,19 @@ export class CombatFx {
   }
 
   /**
+   * A shard charging to fire (the Monolith's, spec 035), `k` 0..1 of the way to its shot: a glow in the look's colour
+   * gathers along the shard behind its point at `at` (pointing along `dir`) and swells at the point, brighter as it nears
+   * the shot. Drawing only.
+   */
+  shardCharge(look: WeaponLook, at: Vec, dir: Vec, length: number, k: number, now: number): void {
+    const L = LOOKS[look];
+    const c = Math.max(0, Math.min(1, k));
+    for (const f of [0.25, 0.55, 0.85]) this.glow.emit({ x: at.x - dir.x * length * f, y: at.y - dir.y * length * f, z: at.z - dir.z * length * f, life: 60, size0: 0.08 + 0.14 * c, size1: 0.06, color0: L.flashColor, color1: L.color, alpha: 0.35 + 0.9 * c }, now);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 60, size0: 0.05 + 0.22 * c, size1: 0.06 + 0.12 * c, color0: 0xffffff, color1: L.color, alpha: 0.5 + 1.0 * c }, now);
+    if (c > 0.6) this.light(at.x, at.y, at.z, L.color, 3 * c, 60, now);
+  }
+
+  /**
    * Extra blast for the Paladin's cannons (HERO-1): jets of fire to both sides from the muzzle brake, a ring of
    * pressure thrown out from the muzzle, and a thick cloud of gun smoke that rolls forward and lingers.
    */
@@ -523,8 +676,11 @@ export class CombatFx {
     if (L.shake > 0) this.shake = Math.max(this.shake, L.shake);
   }
 
-  /** A shot from `from` to `to`: straight tracers fly at their look's speed; others take `flightMs` (from the sim). */
-  shot(look: WeaponLook, from: Vec, to: Vec, flightMs: number, now: number, elite = false): void {
+  /**
+   * A shot from `from` to `to`: straight tracers fly at their look's speed; others take `flightMs` (from the sim). A held
+   * beam given its `source` muzzle keeps its start on that muzzle as the shooter turns and moves while it is held.
+   */
+  shot(look: WeaponLook, from: Vec, to: Vec, flightMs: number, now: number, elite = false, source?: THREE.Object3D): void {
     const L = LOOKS[look];
     if (look === 'claw') {
       this.impact(L, to, now, 0);
@@ -537,14 +693,31 @@ export class CombatFx {
       return;
     }
     if (L.beam) {
+      // A continuous beam still held from this muzzle is renewed, not restarted: it now ends at `to` and stays on.
+      const held = L.hold && source ? this.heldBeam(source, L) : undefined;
+      if (held) {
+        held.to.copy(to);
+        held.dur = now - held.born + L.beam;
+        return;
+      }
       // The lance burns at once (SKM-4): the hit flashes as the beam lands, and the beam is held for a moment.
       this.impact(L, to, now, 0);
       this.glow.emit({ x: to.x, y: to.y, z: to.z, life: 140, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: L.flashColor, alpha: 1.4 }, now);
-      this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: L.beam, straight: true, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color, beam: true });
+      this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: L.beam, straight: true, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color, beam: true, source });
       return;
     }
     const straight = L.speed > 0;
     this.shots.push({ look: L, from: from.clone(), to: to.clone(), born: now, dur: shotDuration(look, from.distanceTo(to), flightMs), straight, splash: 0, lastTrail: now, color: elite ? ELITE_SHOT : L.color });
+  }
+
+  /** The continuous beam of look `L` that `source` is holding, if any. */
+  private heldBeam(source: THREE.Object3D, L: Look): Shot | undefined {
+    return this.shots.find((s) => s.beam && s.source === source && s.look === L && this.clock - s.born < s.dur);
+  }
+
+  /** Whether `source` is holding a continuous beam of `look` (spec 035), so its muzzle flash is not repeated each tick. */
+  holding(source: THREE.Object3D | undefined, look: WeaponLook): boolean {
+    return !!source && !!LOOKS[look].hold && this.heldBeam(source, LOOKS[look]) !== undefined;
   }
 
   /** The simulation's splash explosion at `at`: drawn by a projectile landing there, else on its own. */
@@ -559,6 +732,12 @@ export class CombatFx {
     const landed = this.landed.find((l) => now - l.at < 250 && l.to.distanceTo(at) < 0.9);
     if (landed) this.impact(landed.look, at, now, Math.max(0.5, r));
     else this.explosion(at, 0.4 + r * 0.4, now, 0xffa040);
+  }
+
+  /** Have the projectile just fired at `to` burst over radius `r` where it lands (the preview's stand-in for the simulation's splash). */
+  landSplash(to: Vec, r: number): void {
+    const s = this.shots[this.shots.length - 1];
+    if (s && !s.straight && !s.beam && !s.rail && s.to.distanceTo(to) < 1e-3) s.splash = Math.max(0.5, r);
   }
 
   /** Projectiles that landed without a splash in the last moments, so a late splash explosion can still match them. */
@@ -748,6 +927,10 @@ export class CombatFx {
 
   private impact(L: Look, at: Vec, now: number, splash: number): void {
     const r = this.rng;
+    if (L.crystal) {
+      this.crystalBurst(L, at, splash, now);
+      return;
+    }
     if (L.hit === 'rail') {
       // A rail strike (WLK-10): a hard flash and a sharp burst of fast sparks, blue-white, or green ichor for the Thresher.
       this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 110, size0: 0.42, size1: 0.14, color0: 0xffffff, color1: L.flashColor, alpha: 1.6 }, now);
@@ -816,6 +999,50 @@ export class CombatFx {
       this.light(at.x, at.y + 0.15, at.z, BIO, 1.2, 120, now);
     }
     if (this.quality.rich) this.smoke.emit({ x: at.x, y: at.y, z: at.z, vy: 0.3, life: 450, size0: 0.06, size1: 0.22, color0: 0x8a7a5e, alpha: 0.35, drag: 2 }, now);
+  }
+
+  /**
+   * A Shardborn hit (spec 035): a flash and a spray of glowing crystal splinters in the weapon's own colours; with `splash`,
+   * a wide burst over the area with a ring of light and a ring of splinters thrown out to its edge.
+   */
+  private crystalBurst(L: Look, at: Vec, splash: number, now: number): void {
+    const r = this.rng;
+    const big = splash > 0;
+    this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, life: big ? 220 : 120, size0: big ? 0.5 + splash * 0.5 : 0.26, size1: big ? 0.9 + splash * 0.6 : 0.1, color0: 0xffffff, color1: L.color, alpha: big ? 1.6 : 1.3 }, now);
+    const n = (big ? 14 : 6) * (this.quality.rich ? 1 : 0.5);
+    for (let i = 0; i < n; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = big ? r.range(1.5, 2.5) * splash : r.range(0.8, 2.2);
+      this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.8, 2.6), vz: Math.sin(a) * sp, life: r.range(220, 460), size0: 0.045, size1: 0.015, color0: i % 2 ? L.color : L.flashColor, color1: L.color, alpha: 1.3, gravity: 7, drag: 1 }, now);
+    }
+    if (big) {
+      this.ring(at, 1.2 + splash * 1.4, 460, now, L.color);
+      this.shake = Math.max(this.shake, Math.max(0.04, L.shake));
+    }
+    if (L.shard) {
+      // Real crystal fragments: a few small chips where a shard strikes, a wide spray of them where a blast bursts.
+      const count = big ? (this.quality.rich ? 14 : 7) : 3;
+      for (let i = 0; i < count; i++) {
+        const a = r.range(0, Math.PI * 2);
+        const sp = big ? r.range(1.2, 2.6) * Math.max(1, splash) : r.range(0.6, 1.4);
+        this.fragments.push({
+          at: at.clone().setY(at.y + 0.05),
+          vel: new THREE.Vector3(Math.cos(a) * sp, r.range(1.5, big ? 4 : 2.4), Math.sin(a) * sp),
+          born: now,
+          life: r.range(big ? 500 : 260, big ? 850 : 420),
+          size: big ? L.shard * r.range(0.18, 0.34) : L.shard * r.range(0.25, 0.4),
+          color: i % 3 === 0 ? L.flashColor : L.color,
+          spin: r.range(-12, 12),
+        });
+      }
+      if (this.fragments.length > 120) this.fragments.splice(0, this.fragments.length - 120);
+    }
+    this.light(at.x, at.y + 0.2, at.z, L.color, big ? 6 + splash * 4 : 1.6, big ? 300 : 140, now);
+  }
+
+  /** A Shardborn shot's area burst at `at` (spec 035), drawn by the preview where the simulation would report the splash. */
+  burst(look: WeaponLook, at: Vec, radius: number, now: number): void {
+    this.impact(LOOKS[look], at, now, radius);
   }
 
   private flashes: { tail: Vec; head: Vec; born: number }[] = [];
@@ -1141,6 +1368,18 @@ export class CombatFx {
       for (const l of due) l.fn(now);
     }
     this.streaks.begin();
+    this.crystals.begin();
+    this.fragments = this.fragments.filter((f) => {
+      const t = (now - f.born) / 1000;
+      const k = (now - f.born) / f.life;
+      if (k >= 1) return false;
+      this.v.copy(f.at).addScaledVector(f.vel, t);
+      this.v.y = Math.max(this.groundAt(this.v.x, this.v.z) + 0.02, this.v.y - 0.5 * FRAGMENT_G * t * t);
+      this.w.copy(f.vel).setY(f.vel.y - FRAGMENT_G * t).normalize();
+      const size = f.size * (1 - k * k);
+      this.crystals.add(this.v, this.w, size, size * 0.4, f.spin * t, f.color, 1.6);
+      return true;
+    });
     this.beams = this.beams.filter((b) => {
       const k = (now - b.born) / b.life;
       if (k >= 1) return false;
@@ -1213,13 +1452,15 @@ export class CombatFx {
         // A held lance beam (SKM-4): a flickering glow along its whole length with a white-hot core, fading at the end,
         // and motes thrown off where it burns into the target.
         const fade = k < 0.7 ? 1 : (1 - k) / 0.3;
+        // Only while the shooter is still on the map: a removed one's matrices no longer place it in the world.
+        if (s.source && inScene(s.source)) s.source.getWorldPosition(s.from);
         const flicker = 0.85 + 0.15 * Math.sin(now / 18 + s.born);
         this.streaks.add(s.from, s.to, L.width * flicker * fade, s.color, L.intensity * fade);
         this.streaks.add(s.from, s.to, L.width * 0.35 * fade, 0xffffff, L.intensity * fade);
         if (now - s.lastTrail > 45) {
           s.lastTrail = now;
           const r = this.rng;
-          this.glow.emit({ x: s.to.x, y: s.to.y, z: s.to.z, vx: r.range(-0.8, 0.8), vy: r.range(0.4, 1.4), vz: r.range(-0.8, 0.8), life: r.range(160, 300), size0: 0.06, size1: 0.02, color0: L.flashColor, color1: BIO_DEEP, alpha: 1.2 * fade, gravity: 5 }, now);
+          this.glow.emit({ x: s.to.x, y: s.to.y, z: s.to.z, vx: r.range(-0.8, 0.8), vy: r.range(0.4, 1.4), vz: r.range(-0.8, 0.8), life: r.range(160, 300), size0: 0.06, size1: 0.02, color0: L.flashColor, color1: L.bio ? BIO_DEEP : L.color, alpha: 1.2 * fade, gravity: 5 }, now);
         }
       } else if (s.straight) {
         // Tracer: a bright bolt whose tail never starts behind the muzzle.
@@ -1232,10 +1473,19 @@ export class CombatFx {
           this.glow.emit({ x: this.w.x, y: this.w.y, z: this.w.z, vy: 0.15, life: 260, size0: L.width * 4, size1: L.width, color0: BIO, color1: BIO_DEEP, alpha: 0.8 }, now);
         }
       } else {
+        if (L.shard) {
+          // The crystal itself, pointing along its path and turning slowly about its length as it flies (spec 035).
+          this.pathAt(s, Math.max(0, k - 0.02), this.w);
+          this.w.subVectors(this.v, this.w);
+          if (this.w.lengthSq() < 1e-10) this.w.subVectors(s.to, s.from);
+          this.w.normalize();
+          this.crystals.add(this.v, this.w, L.shard, L.shard * 0.3, (now - s.born) / 90, s.color, CRYSTAL_SHOT_GLOW);
+        }
         this.pathAt(s, Math.max(0, k - 0.04), this.w);
         const d = this.v.distanceTo(this.w);
         if (d > 1e-4) this.w.sub(this.v).multiplyScalar(L.len / d).add(this.v);
-        this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
+        // A flying crystal leaves only its glowing motes: no streak behind it, so it never reads as an arrow's shaft.
+        if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
         if (now - s.lastTrail > 16) {
           s.lastTrail = now;
           if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);
@@ -1259,6 +1509,7 @@ export class CombatFx {
       return true;
     });
     this.streaks.end();
+    this.crystals.end();
     this.glow.update(now);
     this.smoke.update(now);
     for (const l of this.lights) l.light.intensity = now < l.until ? l.power * (1 - (now - l.born) / Math.max(1, l.until - l.born)) ** 1.5 : 0;

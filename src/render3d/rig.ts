@@ -102,7 +102,7 @@ export interface RigNode {
 export type Locomotion = 'tracked' | 'wheeled' | 'walker' | 'hover' | 'air' | 'static';
 
 /** How a weapon looks when it fires (chosen by the shooter's kind). */
-export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike';
+export type WeaponLook = 'rifle' | 'mg' | 'cannon' | 'heroCannon' | 'rocket' | 'howitzer' | 'chaingun' | 'pulse' | 'claw' | 'acid' | 'acidBig' | 'heroAcid' | 'missile' | 'sting' | 'spine' | 'lance' | 'rail' | 'railSpike' | 'prism' | 'lensBeam' | 'focusBeam' | 'shards' | 'crystalBlast';
 
 export interface RigDef {
   shapes: Record<string, () => Shape>;
@@ -122,6 +122,8 @@ export interface RigDef {
   walk?: WalkStyle;
   /** Shiny chitin instead of painted metal. */
   organic?: boolean;
+  /** The material style (SHB-4): painted metal (Aegis), chitin (Vrax; also what `organic` means) or crystal (Shardborn). */
+  style?: RigStyle;
   weapon?: WeaponLook;
   /** A fast ride: how much the body bobs, pitches and rolls at speed (R3D-33). */
   ride?: number;
@@ -136,9 +138,24 @@ export interface RigDef {
   torso?: boolean;
   /** Parts a dying walker throws out as it bursts (WLK-11): the first drawn node of each of these shapes. */
   thrown?: readonly string[];
+  /**
+   * How long each shot charges before it leaves, ms (the Monolith's shards, spec 035): its muzzle's shard glows brighter
+   * and brighter, then fires; a salvo charges and fires its muzzles one after another.
+   */
+  charge?: number;
   /** Where a rail's coils sit along its barrel, model units behind the muzzle: they light up as it charges (WLK-10). */
   coils?: readonly number[];
 }
+
+/** The factions' three material styles (SHB-4). */
+export type RigStyle = 'metal' | 'organic' | 'crystal';
+
+/** A rig's material style: its own `style`, else chitin for an `organic` rig, else painted metal (SHB-4). */
+export const rigStyle = (def: RigDef): RigStyle => def.style ?? (def.organic ? 'organic' : 'metal');
+
+/** A table of rigs, each given the crystal style (SHB-4): the Shardborn's style comes with the faction, not with each model. */
+export const crystalRigs = (rigs: Readonly<Record<string, () => RigDef>>): Readonly<Record<string, () => RigDef>> =>
+  Object.fromEntries(Object.entries(rigs).map(([kind, make]) => [kind, (): RigDef => ({ ...make(), style: 'crystal' })]));
 
 /** Whether a unit's whole body turns to face what it shoots (AIM-1): a lone walker does, but not one that aims with its torso (WLK-5). */
 export const bodyTurnsToAim = (def: RigDef): boolean => def.move === 'walker' && !def.torso;

@@ -1043,8 +1043,9 @@ export class View3D {
       if (muzzle) {
         muzzle.getWorldPosition(this.v);
         this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
-        this.fx.muzzle(look, this.v, this.v2, now);
-        this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true);
+        // A continuous beam flashes when it starts, not on every damage tick (spec 035).
+        if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
+        this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true, muzzle);
       } else if (p.carrier) {
         // Out of the carrier's roof hatch (R3D-38).
         const c = p.carrier;
