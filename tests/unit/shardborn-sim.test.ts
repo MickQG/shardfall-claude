@@ -128,7 +128,8 @@ describe('Refraction (SHB-8)', () => {
     try {
       const b = setup();
       const ev = fire(b);
-      expect(b.low.hp).toBeLessThan(unitDef('hum_hauler').hp);
+      // The bounce goes to the lower id (the enemy Choir may already have regrown what it took).
+      expect(shots(ev).filter((e) => e.bounce).map((e) => [e.tx, e.ty])).toEqual([[b.low.x, b.low.y]]);
       expect(b.high.hp).toBe(unitDef('hum_hauler').hp);
       expect(b.choir.hp).toBe(unitDef('shb_choir').hp);
       expect(b.g.state.buildings[0]!.hp).toBe(buildingDef('hum_barracks').hp);
@@ -828,9 +829,9 @@ describe('High flyers (SHB-40)', () => {
 });
 
 describe('The Choir (SHB-15)', () => {
-  it('SHB-15: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 4 hit points; it carries nothing', () => {
+  it('SHB-15: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 2 hit points (4 before round 5); it carries nothing', () => {
     const d = unitDef('shb_choir');
-    expect(d.repair).toMatchObject({ rate: 4, range: 3, area: true });
+    expect(d.repair).toMatchObject({ rate: 2, range: 3, area: true });
     expect(d.carries).toBeUndefined();
     expect(d.air).toBe(true);
     const g = game([

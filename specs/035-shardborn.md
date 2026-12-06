@@ -178,12 +178,12 @@ The owner passed the mockup on 2026-12-05 and asked for the playable faction. Ev
   - The other lenses feed it: they do not fire at the target, and their cooldowns restart with the lead's.
   - The lead's `shot` event says how many lenses it joins. Each feeder has a `shot` event, weapon `lensFeed`, from the feeder to the lead.
 - **SHB-15**: The Choir heals an area, lifts its army's damage and escorts it from behind (owner, 2026-12-05). It carries nothing.
-  - Every second, each damaged unit of its owner whose centre is within 3 tiles of the Choir's regrows 4 hit points: every kind, infantry squads, vehicles, aircraft, heroes, other Choirs and the Choir itself. It does not mend one unit at a time, as the Field Mender does. A `mend` event, marked `area`, goes with each unit regrown. Two Choirs regrow a unit near both twice.
+  - Every second, each damaged unit of its owner whose centre is within 3 tiles of the Choir's regrows 2 hit points (owner's round 5, 2026-12-06: 4 until then; halved to hold SHB-34 once the Choir escorts the front line): every kind, infantry squads, vehicles, aircraft, heroes, other Choirs and the Choir itself. It does not mend one unit at a time, as the Field Mender does. A `mend` event, marked `area`, goes with each unit regrown. Two Choirs regrow a unit near both twice.
   - Units of its owner within 3 tiles of a Choir deal 5% more damage. This adds to a hero's aura (HERO-9) and to Resonance (SHB-9), as they add to each other. Several Choirs do not stack: a unit gets one 5% at most.
   - On an attack-move it follows its army up to the front line (owner, 2026-12-06, round 5: "Choir stays too back when ordering attack move it should move closer to the front line with the units"; until then it held wherever it was while a unit within 3 tiles of it fought, so a Lens Array firing from 13 tiles held it far back).
     - While any other unit of its owner within 10 tiles of it is fighting (has a living target), it takes the *front* of that fight: of those units, the one nearest its target (ties to the lower id). It moves to 2 tiles behind the front unit, on the side away from that unit's target, and holds there while it is within a tile of that spot. The front unit and those beside it stay within its 3-tile heal and boost, and it never goes past the front towards the enemy nor stops on top of an enemy. Other Choirs are never the front.
     - With no fight within 10 tiles, it travels with the order, but holds rather than be the first of its owner's units to meet an enemy: it waits while an armed enemy unit or building it can see is within 7 tiles of it and no armed unit of its owner is as near that enemy. Then it goes on to the point.
-    - It never goes after an enemy on its own. The rule holds for a player's attack-move and for the AI's waves alike (SHB-28).
+    - It never goes after an enemy on its own. The rule holds for a player's attack-move and for the AI alike: the AI moves its Choir with its tanks as it moves a Field Mender (AI-29), and when a tank of the Choir's group is fighting it attack-moves the Choir at that tank's target, so this rule places it (SHB-28).
   - An attack order on an enemy makes it follow that enemy at its own range (3 tiles) and never stop on top of it. It does not fire.
   - All of it is data, not a kind check: an area `repair`, a `boost` and an `escort` on the Choir's definition.
 - **SHB-16**: The Starfall Engine's strike leaves a shard patch. Each tile within 1.5 tiles of the impact where a ground unit could stand gains 120 shards. These shards never regrow.
@@ -365,6 +365,36 @@ Riverbed is still the Shardborn's weak map (11 of 32 games won in run 4757837913
 | SHB-38 | 47695090631 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 18 of 20). Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4, tech share 0.767 against 0.652 (the mean of the seven shards that reported it), 1 222 Shardlings trained, struck in 6 games, Doomsday 5 - Balanced 2 | as SHB-38 |
 
 The Aegis and Vrax series (AI-25, AI-32, AI-14, AI-15) were not played again: no Aegis or Vrax number changed, and SHB-6's state hash holds.
+
+## Owner's round 5, measured (2026-12-06)
+
+The owner's round 5 changed the Shardborn's play three ways: the Choir escorts the front of a fight (SHB-15; the AI now attack-moves its Choir at the enemy its tanks are fighting, so the rule runs in AI games too), the AI trains at most two Choirs, one per seven armed heavy-armour units (SHB-28), and every AI answers a small threat to its base with a detachment (AI-49, spec 033). The Scout Buggy now hits the Flicker and Choir (SHB-40). Balance workflow, every map, both sides, the shards' tallies summed; "won" is the Shardborn's wins; seeds 1-8 is 48 games a pairing.
+
+| Variant (run) | Aegis - Shardborn | Vrax - Shardborn | Shardborn's share |
+|---|---|---|---|
+| fewer Choirs and AI-49, the escort rule not yet used by the AI (47707634772) | 13 - 33, 2 undecided | 18 - 29, 1 undecided | 62 of 94 (66%) |
+| the same, AI-49 off (47708204206) | 19 - 27, 2 undecided | 16 - 32 | 59 of 94 (63%) |
+| the same, the old Choir rule (one per three Geodes, no cap) (47708196088) | 14 - 33, 1 undecided | 23 - 25 | 58 of 95 (61%) |
+| the AI's Choir escorting the front, Choir heal 4 (47709630212) | 10 - 37, 1 undecided | 18 - 30 | 67 of 95 (71%) |
+| the AI's escort, with only the Lens Array at 1000 (47709644915) | 12 - 35, 1 undecided | 17 - 31 | 66 of 95 (69%) |
+| the AI's escort, with only the Geode at 880 (47709637665) | 19 - 28, 1 undecided | 21 - 27 | 55 of 95 (58%) |
+| the AI's escort, with only the Geode at 590 hit points (47709652567) | 22 - 26 | 24 - 23, 1 undecided | 49 of 95 (52%) |
+| the AI's escort, with only the Choir's heal at 2 a second (47710974598) | 21 - 25, 2 undecided | 23 - 24, 1 undecided | 49 of 93 (53%) |
+
+The escort rule, once the AI used it, was worth about five points on its own: a Choir 2 tiles behind the front heals and boosts the units doing the fighting. The Geode at 590 hit points centred SHB-34 but cost Raider its steamroll mark (SHB-36: Raider 13 of 32, run 47710408226; Raider trains no Choir), so the Choir's own heal pays for its better place instead: 2 hit points a second, from 4 (SHB-15). The Aegis-Vrax games are the same in every variant (23 - 23, 2 undecided), as SHB-6's hash says they must be once AI-49 is in. Final state (the Choir's heal at 2, branch `exp/r5-i`, the same code as this round's last commit), every mark:
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | 47711665763 | Aegis 5 - Vrax 6, 1 undecided; Aegis 6 - Shardborn 6; Vrax 7 - Shardborn 5. Totals: Aegis 11 of 23 (48%), Vrax 13 of 23 (57%), Shardborn 11 of 24 (46%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47710974598 | Aegis 23 - Vrax 23, 2 undecided; Aegis 21 - Shardborn 25, 2 undecided; Vrax 23 - Shardborn 24, 1 undecided. Totals: Aegis 44 of 92 (48%), Vrax 46 of 93 (49%), Shardborn 49 of 93 (53%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47711679862 | against Aegis 6 of 12 (50%), against Vrax 5 of 12 (42%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47710974598 | against Aegis 25 of 46 (54%), against Vrax 24 of 47 (51%) | at least 35% each |
+| SHB-28, SHB-21 series | 47711679862 | a Choir in 21 of the 21 games running at minute 10; 48 Choirs trained in 24 games (two a game; before round 5 one per three Geodes, with no cap) | at least half |
+| SHB-36 | 47711669439 (all checks green) | Raider 21, Balanced 18, Doomsday 8 of 32 (against the Aegis opponent 25 of 48, the Vrax one 22 of 48) | 16, 7, 6 |
+| SHB-37 | 47711672620 | without Menders 10 / 16 / 14, with them 5 / 15 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47711676301 | Raider's first waves 1.3 to 2.3 min, 25 of 26 early waves at the economy (a Shardborn Balanced 20 of 23), won 2 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.7 to 9.0 or never, tech share 0.751 against 0.672, at least 34 Shardlings trained in every game, struck in 4 games, Doomsday 4 - Balanced 4 | as SHB-38 |
+
+The steamroll check that its opponent attacks in every game lasting 15 minutes (HAR-5) now leaves out a game in which its army never reached the launch size: on seed 7 a Shardborn Raider raided the Aegis opponent so hard that its army peaked at 11 964 credits, under the 14 000 it launches at, and it lost at 15.8 minutes (run 47707657363). No mark changed.
 
 ## Presentation feedback (2026-12-06)
 
