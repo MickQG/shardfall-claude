@@ -14,9 +14,10 @@ export const DEBRIS_CAP = { high: 96, low: 24 } as const;
 
 /**
  * What threw the debris: metal chunks and plates, the chitin shards of an organic body, or the crystal shards of a
- * Shardborn unit or building (SHB-19), pale, teal and violet.
+ * Shardborn unit or building (SHB-19), pale, teal and violet; a Monolith or Heartstone (SHB-39) throws more and larger
+ * shards than any other crystal body, which lie on the ground longer.
  */
-export type DebrisKind = 'vehicle' | 'building' | 'organic' | 'crystal' | 'crystalBuilding';
+export type DebrisKind = 'vehicle' | 'building' | 'organic' | 'crystal' | 'crystalBuilding' | 'crystalColossus';
 
 /** The colours of crystal debris (SHB-19): pale crystal, teal, violet; one shard in three takes the team colour. */
 export const CRYSTAL_DEBRIS = [0xd6eef6, 0x5ff2e0, 0xb98cff] as const;
@@ -33,6 +34,9 @@ const FRICTION = 0.6;
 const MAX_BOUNCES = 2;
 const LIFE_MIN = 3000;
 const LIFE_MAX = 3600;
+/** A fallen colossus's shards lie a while longer before they sink (SHB-39). */
+const COLOSSUS_LIFE_MIN = 4200;
+const COLOSSUS_LIFE_MAX = 5200;
 /** How long a chunk takes to shrink and sink at the end of its life, ms. */
 const SINK_MS = 900;
 
@@ -65,13 +69,24 @@ export function newChunk(): Chunk {
   return { active: false, shape: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, scale: 0.1, born: 0, life: 1, bounces: 0, settled: false, color: 0xffffff };
 }
 
-/** How many chunks a death throws: a vehicle 4 to 7, a building 8 to 14 growing with its size (tiles across), shards 4 to 6. */
+/**
+ * How many chunks a death throws: a vehicle 4 to 7, a building 8 to 14 growing with its size (tiles across), shards 4 to
+ * 6, a crystal colossus (SHB-39) 12 to 15.
+ */
 export function chunkCount(kind: DebrisKind, seed: number, size: number): number {
   const h = Math.abs(Math.imul(seed | 0, 2654435761) >>> 16);
   if (kind === 'vehicle') return 4 + (h % 4);
+  if (kind === 'crystalColossus') return 12 + (h % 4);
   if (kind === 'organic' || kind === 'crystal') return 4 + (h % 3);
   const base = 8 + Math.max(0, Math.min(5, Math.round((size - 2) * 1.5)));
   return Math.min(14, base + (h % 2));
+}
+
+/** The size range of a chunk, tiles: building chunks and a colossus's shards (SHB-39) are the largest. */
+export function chunkScale(kind: DebrisKind): readonly [number, number] {
+  if (kind === 'crystalColossus') return [0.2, 0.42];
+  if (kind === 'building' || kind === 'crystalBuilding') return [0.16, 0.34];
+  return kind === 'organic' ? [0.12, 0.24] : [0.1, 0.22];
 }
 
 /** Advance one chunk by `dt` seconds over ground at height `groundY`: ballistic flight, damped bounces, then it lies still. */
@@ -214,14 +229,16 @@ export class Debris {
     if (this.cap <= 0) return;
     const r = new Rng(Math.imul(seed | 0, 2654435761) ^ 0x5bd1e995);
     const n = chunkCount(kind, seed, size);
-    const big = kind === 'building' || kind === 'crystalBuilding';
-    const crystal = kind === 'crystal' || kind === 'crystalBuilding';
+    const colossus = kind === 'crystalColossus';
+    const big = kind === 'building' || kind === 'crystalBuilding' || colossus;
+    const crystal = kind === 'crystal' || kind === 'crystalBuilding' || colossus;
+    const [s0, s1] = chunkScale(kind);
     const team = this.c.setHex(color).multiplyScalar(0.55).getHex();
     for (let i = 0; i < n; i++) {
       const c = this.chunks[this.next]!;
       this.next = (this.next + 1) % this.cap;
       const a = r.range(0, Math.PI * 2);
-      const sp = r.range(1.3, 3.2) * (big ? 1.15 : 1);
+      const sp = r.range(1.3, 3.2) * (colossus ? 1.35 : big ? 1.15 : 1);
       c.active = true;
       c.shape = crystal ? SHARD : kind === 'organic' ? (i % 3 === 0 ? 0 : SHARD) : i % 4 === 3 ? PLATE : i % 3;
       const spread = big ? size * 0.3 : size * 0.4;
@@ -230,16 +247,16 @@ export class Debris {
       c.y = at.y + (big ? 0.5 : 0.3) + r.range(0, 0.2);
       c.vx = Math.cos(a) * sp;
       c.vz = Math.sin(a) * sp;
-      c.vy = r.range(4, 7.2);
+      c.vy = r.range(4, 7.2) * (colossus ? 1.15 : 1);
       c.rx = r.range(0, 6.28);
       c.ry = r.range(0, 6.28);
       c.rz = r.range(0, 6.28);
       c.wx = r.range(-9, 9);
       c.wy = r.range(-9, 9);
       c.wz = r.range(-9, 9);
-      c.scale = big ? r.range(0.16, 0.34) : kind === 'organic' ? r.range(0.12, 0.24) : r.range(0.1, 0.22);
+      c.scale = r.range(s0, s1);
       c.born = now;
-      c.life = r.range(LIFE_MIN, LIFE_MAX);
+      c.life = colossus ? r.range(COLOSSUS_LIFE_MIN, COLOSSUS_LIFE_MAX) : r.range(LIFE_MIN, LIFE_MAX);
       c.bounces = 0;
       c.settled = false;
       c.color = crystal ? (i % 3 === 2 ? color : CRYSTAL_DEBRIS[i % 3]!) : kind === 'organic' ? (i % 2 ? 0x3d2a45 : 0x6b5a3a) : i % 2 ? team : DARK;

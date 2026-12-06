@@ -13,13 +13,13 @@ export type CommonName = 'zap' | 'rocket' | 'cannon' | 'slash' | 'laser' | 'lanc
  * World sounds only the Shardborn make (SHB-32): a prism beam's bounce, the Lens Arrays' joined Focus beam, Shatter's shard
  * patch, a building growing out of the ground and a Root Spire drawing shards up.
  */
-export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine';
+export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine' | 'colossus';
 export type WorldName = CommonName | CrystalName;
 export type UiName = 'hover' | 'click' | 'built' | 'ready' | 'alert' | 'deny' | 'ack' | 'ackAttack';
 export type SoundName = WorldName | UiName;
 
 export const WORLD_SOUNDS: readonly CommonName[] = ['zap', 'rocket', 'cannon', 'slash', 'laser', 'lance', 'rail', 'boom', 'pop', 'bigboom', 'crunch', 'sw_launch', 'sw_strike', 'weld', 'clunk'];
-export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine'];
+export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus'];
 /** Every world sound of the crystal palette (SHB-32). */
 export const CRYSTAL_SOUNDS: readonly WorldName[] = [...WORLD_SOUNDS, ...CRYSTAL_ONLY];
 export const UI_SOUNDS: readonly UiName[] = ['hover', 'click', 'built', 'ready', 'alert', 'deny', 'ack', 'ackAttack'];
@@ -160,6 +160,12 @@ const cShards = (fs: readonly number[], gain: number, at = 0, gap = 0.025): Laye
 /** Fine fragments settling: noise through one high-pass, with a soft attack (no formants, no click). */
 const cDust = (f: number, at: number, dur: number, gain: number): Layer => noise('tail', [hp(f)], at, dur, gain, { attack: 0.004 });
 
+/**
+ * When a colossus's death sound shatters, s after it starts: the end of its crack, as the 3D view's COLOSSUS_CRACK_MS
+ * (SHB-39).
+ */
+export const COLOSSUS_BURST = 0.5;
+
 const CRYSTAL: Record<WorldName, Recipe> = {
   // The Shardling's shard volley (SHB-12): a flicked chip of glass.
   zap: { layers: [cPing(3200, 0.035), osc('body', 'sine', 1800, 1300, 0.002, 0.05, 0.025, { ratios: GLASS, attack: 0.004 }), cRing(2400, undefined, 0.12, 0.014, 0.006)] },
@@ -175,6 +181,21 @@ const CRYSTAL: Record<WorldName, Recipe> = {
   rocket: { layers: [cPing(2000, 0.04), osc('body', 'triangle', 900, 500, 0.004, 0.2, 0.035, { ratios: [1, 2], attack: 0.02 }), ...cBeat(1400, 0.25, 0.016, 0.01)] },
   // The Heartstone's blast leaving (spec 035): a deep resonant thump under a sung glass.
   cannon: { layers: [cPing(1500, 0.06), cThump(120, 55, 0.25, 0.2), cBow(330, 220, 0.3, 0.04, 0.005, 'body', 0.1), ...cBeat(660, 0.5, 0.025, 0.01)] },
+  // A Monolith or Heartstone falling (SHB-39): the body cracks with light, a bowed glass swelling and rising under a faint
+  // shimmer, then, as it shatters (COLOSSUS_BURST), a great shatter, deeper and longer than any other death: a deep fall,
+  // fragments raining a long while, and two low glasses ringing on.
+  colossus: {
+    layers: [
+      cPing(2600, 0.03),
+      cBow(110, 196, COLOSSUS_BURST, 0.05, 0, 'body', 0.9),
+      cBow(880, 1320, COLOSSUS_BURST, 0.02, 0.05, 'body', 0.9),
+      cPing(1800, 0.14, COLOSSUS_BURST),
+      cThump(55, 18, 1.8, 0.5, COLOSSUS_BURST),
+      noise('tail', [lp(2200, 200)], COLOSSUS_BURST + 0.02, 2, 0.18, { attack: 0.01 }),
+      ...cShards([3300, 2500, 4100, 2900, 3700, 2200, 3500], 0.06, COLOSSUS_BURST + 0.02, 0.06),
+      ...cBeat(220, 2.2, 0.05, COLOSSUS_BURST + 0.04),
+    ],
+  },
   // A crystal blast bursting: a low thump, a spray of glass and a long ring.
   boom: { layers: [cPing(2400, 0.08), cThump(90, 35, 0.45, 0.26), ...cShards([3100, 4200, 2700, 3600], 0.045, 0.01), cDust(4000, 0.005, 0.25, 0.04), ...cBeat(880, 0.6, 0.03, 0.02)] },
   // A small death: the unit shatters.

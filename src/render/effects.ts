@@ -30,6 +30,14 @@ export const RAIL_FADE_2D = 500;
 const RAIL_VRAX = 0x9dff3c;
 /** How long the classic view holds a lance beam, ms (SKM-4). */
 const LANCE_MS = 420;
+/**
+ * A Monolith's or Heartstone's death in the classic view (SHB-39): how long it cracks with light before it shatters, ms,
+ * how many crystal cubes it throws (the Heartstone ten more), and how long they last, ms, against the 600 to 870 of an
+ * ordinary death's.
+ */
+export const COLOSSUS_CRACK_2D = 500;
+export const COLOSSUS_FRAGMENTS_2D = 28;
+export const COLOSSUS_FRAGMENT_MS = 2200;
 /** Shots fired by top-rank (elite) units, in both renderers (BAL-7). */
 export const ELITE_SHOT_2D = 0xd36bff;
 
@@ -191,6 +199,7 @@ export class Effects {
     // A walker (WLK-11) goes up bigger than a tank and throws out a leg and its gun.
     const crystal = isCrystal(e.kind);
     const walker = !!UNIT_DEFS[e.kind]?.walker;
+    if (crystal && (walker || UNIT_DEFS[e.kind]?.hero)) return this.colossus(e, p, now);
     if (walker) this.walkerParts(e, p, now);
     const n = walker ? 20 : e.big ? 16 : 7;
     const sc = walker ? 2.3 : e.big ? 1.8 : 1;
@@ -227,6 +236,79 @@ export class Effects {
       }
     }
     this.shake = Math.max(this.shake, e.big ? 6 : 1.5);
+  }
+
+  /**
+   * A Monolith or Heartstone falling (SHB-39): its body cracks with light, a teal glow swelling with a white core and
+   * flickering facets, for COLOSSUS_CRACK_2D ms; then a great voxel shatter, bigger and longer than any other death: a
+   * flash, two shockwave rings, a spray of crystal cubes in its colours and the team colour that fly on arcs, land and lie
+   * a while before they fade, glitter, and the ground glowing where it stood. The Heartstone's is the biggest, with a
+   * slow ring of light rolling out and a crystal stump left glowing.
+   */
+  private colossus(e: Extract<SimEvent, { t: 'die' }>, p: { x: number; y: number }, now: number): void {
+    const hero = !!UNIT_DEFS[e.kind]?.hero;
+    const sc = hero ? 3 : 2.5;
+    const team = OWNER_COLORS[e.owner] ?? 0xffffff;
+    const burst = now + COLOSSUS_CRACK_2D;
+    // The crack: an inner glow swelling, its facets flickering, until it bursts.
+    this.add(COLOSSUS_CRACK_2D, now, (k, g) => {
+      g.clear();
+      g.circle(p.x, p.y - 14 * sc, 6 * sc * (0.4 + k)).fill({ color: CRYSTAL_TEAL, alpha: 0.25 + 0.5 * k });
+      g.circle(p.x, p.y - 14 * sc, 3 * sc * (0.3 + k)).fill({ color: 0xffffff, alpha: 0.4 + 0.6 * k });
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + k * 3;
+        const r = 8 * sc * (0.5 + 0.5 * ((i * 0.37 + k * 5) % 1));
+        g.circle(p.x + Math.cos(a) * r, p.y - 14 * sc + Math.sin(a) * r * 0.7, 1.5 + 2.5 * k).fill({ color: i % 3 === 2 ? team : CRYSTAL_FRAGMENTS[i % 3]!, alpha: k });
+      }
+    }, p.y);
+    // The flash and two shockwave rings.
+    this.add(900, burst, (k, g) => {
+      g.clear();
+      g.circle(p.x, p.y - 12 * sc, 22 * sc * (0.4 + k)).fill({ color: CRYSTAL_TEAL, alpha: (1 - k) * 0.8 });
+      g.circle(p.x, p.y - 12 * sc, 11 * sc * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
+      g.ellipse(p.x, p.y + 2, 40 * sc * k, 17 * sc * k).stroke({ color: 0xffffff, width: 3, alpha: (1 - k) * 0.85 });
+    }, p.y);
+    this.add(1200, burst + 120, (k, g) => g.clear().ellipse(p.x, p.y + 2, 56 * sc * k, 24 * sc * k).stroke({ color: CRYSTAL_FRAGMENTS[2]!, width: 3, alpha: (1 - k) * 0.7 }), p.y);
+    if (hero) this.add(2600, burst + 250, (k, g) => g.clear().ellipse(p.x, p.y + 2, 90 * sc * k, 38 * sc * k).stroke({ color: CRYSTAL_TEAL, width: 6 * (1 - k) + 1, alpha: (1 - k) * 0.55 }), p.y);
+    // Crystal cubes thrown out on arcs; they land, lie a while and fade.
+    const n = hero ? COLOSSUS_FRAGMENTS_2D + 10 : COLOSSUS_FRAGMENTS_2D;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (e.x % 7);
+      const sp = (24 + ((i * 37 + e.x) % 34)) * sc;
+      const up = (30 + ((i * 53 + e.y) % 30)) * sc * 0.5;
+      const col = i % 4 === 3 ? team : CRYSTAL_FRAGMENTS[i % 3]!;
+      const big = i % 3 === 0 ? 1.6 : 1;
+      this.add(COLOSSUS_FRAGMENT_MS + (i % 5) * 120, burst, (k, g) => {
+        // Flight over the first third of its life, then it lies where it landed, fading at the end.
+        const f = Math.min(1, k * 3);
+        const cx = p.x + Math.cos(ang) * sp * f;
+        const cy = p.y - 10 + Math.sin(ang) * sp * 0.5 * f - up * 4 * f * (1 - f);
+        const s = (2.5 + 1.5 * big) * (k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25) + 0.5;
+        const c = shadeCube(col);
+        g.clear();
+        g.poly([cx, cy - s, cx + s, cy - s / 2, cx, cy, cx - s, cy - s / 2]).fill({ color: c.top, alpha: 1 });
+        g.poly([cx - s, cy - s / 2, cx, cy, cx, cy + s, cx - s, cy + s / 2]).fill({ color: c.left, alpha: 1 });
+        g.poly([cx + s, cy - s / 2, cx, cy, cx, cy + s, cx + s, cy + s / 2]).fill({ color: c.right, alpha: 1 });
+      }, p.y);
+    }
+    // Glitter drifting down.
+    for (let i = 0; i < 12; i++) {
+      const ox = (((i * 29 + e.x) % 41) - 20) * sc;
+      this.add(1400, burst + (i % 4) * 60, (k, g) => g.clear().circle(p.x + ox, p.y - 40 * sc * (1 - k) - 6, 1.6).fill({ color: CRYSTAL_FRAGMENTS[i % 3]!, alpha: 1 - k }), p.y + 1);
+    }
+    // The ground glows where it stood; the Heartstone leaves a crystal stump glowing a while.
+    this.add(this.decor ? 6000 : 3000, burst, (k, g) => g.clear().ellipse(p.x, p.y + 2, 18 * sc, 8 * sc).fill({ color: 0x3b4a7a, alpha: 0.5 * (1 - k) }), -1e6);
+    if (hero)
+      this.add(7000, burst, (k, g) => {
+        const a = k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2;
+        g.clear();
+        g.ellipse(p.x, p.y, 16, 7).fill({ color: CRYSTAL_TEAL, alpha: 0.35 * a });
+        for (const [dx, h, w, c] of [[0, 30, 7, 0], [-9, 20, 5, 2], [9, 22, 5, 1], [4, 14, 4, 3]] as const) {
+          const col = c === 3 ? team : CRYSTAL_FRAGMENTS[c]!;
+          g.poly([p.x + dx - w, p.y, p.x + dx, p.y - h, p.x + dx + w, p.y, p.x + dx, p.y + w * 0.4]).fill({ color: col, alpha: a });
+        }
+      }, p.y);
+    this.shake = Math.max(this.shake, hero ? 10 : 8);
   }
 
   /** A dying walker's thrown parts (WLK-11): a leg and its gun tumble out, trailing smoke (Aegis) or ichor (Vrax). */

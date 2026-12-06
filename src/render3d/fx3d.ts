@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { valueNoise } from '../render/terrainNext';
 import { MISSILE_ARC } from './motion';
 import { BUDGET, GpuParticleLayer, type HideUniforms } from './gpuParticles';
+import type { CrystalDeathPlan } from './crystalDeath';
 import type { RigStyle, WeaponLook } from './rig';
 
 /**
@@ -213,6 +214,18 @@ const METEOR_SHARDS: readonly (readonly [number, number, number, number, 0 | 1 |
   [-0.2, 0.2, 0.95, 1.3, 1],
   [0.6, 0.55, -0.35, 1.1, 2],
   [-0.5, -0.3, -0.7, 1.0, 2],
+];
+/**
+ * The crystal stump a fallen Heartstone leaves (SHB-39): offset from where it stood (in its size), how far each crystal
+ * leans out, its length (in its size) and colour (an index into SHATTER_COLORS, 3 the team colour).
+ */
+const STUMP: readonly (readonly [number, number, number, number, 0 | 1 | 2 | 3])[] = [
+  [0, 0, 0, 1.0, 0],
+  [0.32, 0.1, 0.5, 0.75, 1],
+  [-0.25, 0.28, 0.6, 0.65, 3],
+  [-0.2, -0.3, 0.55, 0.7, 2],
+  [0.15, -0.35, 0.7, 0.5, 1],
+  [-0.4, -0.02, 0.8, 0.45, 3],
 ];
 const METEOR_V = new THREE.Vector3();
 const METEOR_T = new THREE.Vector3();
@@ -431,6 +444,17 @@ interface Fragment {
   size: number;
   color: number;
   spin: number;
+  /** Thickness against length (default 0.4): a Monolith's crown blade is slimmer. */
+  thick?: number;
+  /**
+   * A colossus's shard (SHB-39): it lands on the ground at this height, lies there still, and shrinks away only over the
+   * last part of its life, rather than sliding as it shrinks.
+   */
+  floor?: number;
+  /** A standing crystal (the Heartstone's stump, SHB-39): it stays at `at` pointing along this, and sinks at the end. */
+  stand?: Vec;
+  /** How brightly it glows (default 1.6). */
+  glow?: number;
 }
 const FRAGMENT_G = 9;
 /** The most crystal fragments in flight at once (SHB-19): room for a Starfall strike's chunks and bursts together. */
@@ -1598,6 +1622,133 @@ export class CombatFx {
   }
 
   /**
+   * A crystal colossus cracking with light before it shatters (SHB-39): over `plan.crackMs` its inner glow flares through
+   * the facets, brighter and quicker as the shatter nears: flares on the body's faces in teal, violet, white and the team
+   * colour, a few rays of light leaking out of the cracks, a core that swells, and a light that climbs. `mid` is the
+   * body's middle, `size` about its radius. Particles only, all emitted now with delays; no smoke or fire.
+   */
+  colossusCrack(mid: Vec, size: number, team: number, plan: CrystalDeathPlan, now: number): void {
+    const r = this.rng;
+    const rich = this.quality.rich;
+    const s = Math.max(0.5, size);
+    const crack = Math.max(1, plan.crackMs);
+    const colors = [SHATTER_COLORS[1], SHATTER_COLORS[2], SHATTER_COLORS[3], team] as const;
+    // The core swells: a run of glows, each bigger and brighter than the last.
+    for (let i = 0; i < 6; i++) {
+      const k = i / 5;
+      this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: crack / 5 + 120, size0: (0.35 + 0.9 * k) * s, size1: (0.5 + 1.1 * k) * s, color0: 0xffffff, color1: SHATTER_COLORS[1], alpha: 0.35 + 0.75 * k, delay: (crack * i) / 6 }, now);
+    }
+    // Light flaring through the facets, more of it as the shatter nears.
+    const flares = Math.round((rich ? 30 : 12) * (plan.hero ? 1.3 : 1));
+    for (let i = 0; i < flares; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const d = r.range(0.25, 0.85) * s;
+      this.glow.emit({ x: mid.x + Math.cos(a) * d, y: mid.y + r.range(-0.55, 0.75) * s, z: mid.z + Math.sin(a) * d, life: r.range(110, 220), size0: r.range(0.1, 0.28) * s, size1: 0.05 * s, color0: colors[i % 4]!, color1: SHATTER_COLORS[1], alpha: 1.3, delay: crack * Math.sqrt(r.next()) }, now);
+    }
+    // Rays of light leaking out of the cracks.
+    for (let i = 0; i < (rich ? 10 : 4); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(3, 6);
+      this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, vx: Math.cos(a) * sp, vy: r.range(-0.5, 2.5), vz: Math.sin(a) * sp, life: r.range(120, 200), size0: 0.12 * s, size1: 0.04, color0: 0xffffff, color1: i % 2 ? SHATTER_COLORS[1] : SHATTER_COLORS[2], alpha: 1.2, drag: 2, delay: crack * (0.35 + 0.65 * r.next()) }, now);
+    }
+    // A light that climbs as the glow builds.
+    for (let i = 0; i < 4; i++) this.after(now + (crack * i) / 4, (t) => this.light(mid.x, mid.y, mid.z, SHATTER_COLORS[1], 4 + 7 * i, crack / 4 + 80, t, 5 + s * 2));
+  }
+
+  /**
+   * A crystal colossus shattering (SHB-39), when its crack has built up: a white flash and a teal blast that lingers in
+   * violet, shockwave rings rolling out over the ground and a low wall of light, a burst of crystal at its heart, large
+   * shards in its colours and the team colour thrown out on arcs to tumble, land and lie a while before they shrink away,
+   * glitter drifting down, and the ground glowing where it stood. A Monolith's three crown blades (`crown`, their middles)
+   * fly off and topple; the Heartstone, a hero falling, adds a slow pulse of light rolling outward and a crystal stump
+   * that lingers. `at` is the ground under it, `mid` its middle; the camera shakes only when `onScreen`.
+   */
+  colossusBurst(at: Vec, mid: Vec, size: number, team: number, plan: CrystalDeathPlan, crown: readonly Vec[], now: number, onScreen: boolean): void {
+    const r = this.rng;
+    const rich = this.quality.rich;
+    const s = Math.max(0.6, size);
+    const shake = this.shake;
+    const hero = plan.hero;
+    const floor = this.groundAt(at.x, at.z);
+    // The flash: a white core, a teal blast round it, and a violet glow that hangs over the place.
+    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: 300, size0: 2 * s, size1: 4.2 * s, color0: 0xffffff, color1: SHATTER_COLORS[3], alpha: 2 }, now);
+    this.glow.emit({ x: mid.x, y: mid.y, z: mid.z, life: 700, size0: 1.4 * s, size1: 3.2 * s, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 1.2 }, now);
+    this.glow.emit({ x: at.x, y: at.y + 0.4 * s, z: at.z, life: hero ? 4200 : 2600, size0: 1.8 * s, size1: 2.6 * s, color0: SHATTER_COLORS[1], color1: SHATTER_COLORS[2], alpha: 0.4 }, now);
+    this.light(mid.x, mid.y + 0.5, mid.z, SHATTER_COLORS[1], hero ? 80 : 55, hero ? 1400 : 950, now, 8 + s * 3);
+    // Shockwaves: white, then teal, violet and pink, rolling out wider and wider.
+    const ringColors = [0xffffff, SHATTER_COLORS[1], SHATTER_COLORS[2], PRISM_PINK] as const;
+    for (let i = 0; i < plan.rings; i++) this.after(now + i * 90, (t) => this.ring(at, s * (2 + i * 1.1), 520 + i * 160, t, ringColors[i % 4]!));
+    // A low wall of light thrown out along the ground with the first ring.
+    const wall = rich ? 22 : 10;
+    for (let i = 0; i < wall; i++) {
+      const a = (i / wall) * Math.PI * 2 + r.range(-0.12, 0.12);
+      const sp = r.range(3.5, 5.5) * (hero ? 1.25 : 1);
+      this.glow.emit({ x: at.x, y: at.y + 0.12, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.05, 0.4), vz: Math.sin(a) * sp, life: r.range(320, 480), size0: 0.35 * s, size1: 0.6 * s, color0: SHATTER_COLORS[3], color1: SHATTER_COLORS[1], alpha: 0.8, drag: 3 }, now);
+    }
+    // The heart of it bursts, and a second burst higher up.
+    this.shatter(mid, s * 1.5, team, now);
+    this.shatter(this.v.copy(mid).setY(mid.y + s * 0.6), s * 0.9, team, now);
+    // Large shards thrown out on arcs, to tumble, land and lie a while.
+    const n = rich ? plan.shards : Math.round(plan.shards * 0.45);
+    const [z0, z1] = plan.shardSize;
+    for (let i = 0; i < n; i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(1.4, 4.2) * (hero ? 1.15 : 1);
+      const len = r.range(z0, i % 4 === 0 ? z1 : (z0 + z1) / 2);
+      this.fragments.push({
+        at: new THREE.Vector3(mid.x + Math.cos(a) * s * 0.3, mid.y + r.range(-0.2, 0.4) * s, mid.z + Math.sin(a) * s * 0.3),
+        vel: new THREE.Vector3(Math.cos(a) * sp, r.range(2.8, 6.5), Math.sin(a) * sp),
+        born: now,
+        life: r.range(plan.shardLife[0], plan.shardLife[1]),
+        size: len,
+        color: i % 4 === 3 ? team : SHATTER_COLORS[i % 3]!,
+        spin: r.range(-7, 7),
+        floor: floor + len * 0.12,
+      });
+    }
+    // The Monolith's crown blades fly off and topple, end over end.
+    crown.forEach((c, i) => {
+      const a = Math.atan2(c.z - mid.z, c.x - mid.x) + r.range(-0.4, 0.4);
+      const sp = r.range(1.6, 2.6);
+      const len = 0.85 * s;
+      this.fragments.push({ at: c.clone(), vel: new THREE.Vector3(Math.cos(a) * sp, r.range(3.2, 4.6), Math.sin(a) * sp), born: now, life: r.range(plan.shardLife[0], plan.shardLife[1]) + 400, size: len, color: team, spin: (i % 2 ? 1 : -1) * r.range(3, 5), thick: 0.2, floor: floor + len * 0.06, glow: 1.8 });
+    });
+    // Glitter drifting down over the place, and new crystal glinting where it fell.
+    for (let i = 0; i < (rich ? 34 : 12) * (hero ? 1.4 : 1); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const sp = r.range(0.5, 2.6);
+      this.glow.emit({ x: mid.x, y: mid.y + r.range(0, 0.6) * s, z: mid.z, vx: Math.cos(a) * sp, vy: r.range(1.5, 4), vz: Math.sin(a) * sp, life: r.range(1200, 2200), size0: 0.06, size1: 0.02, color0: SHATTER_COLORS[i % 4]!, color1: SHATTER_COLORS[1], alpha: 1.1, gravity: 1.6, drag: 1.4, delay: r.range(0, 250) }, now);
+    }
+    for (let i = 0; i < (rich ? 8 : 3); i++) {
+      const a = r.range(0, Math.PI * 2);
+      const d = r.range(0.3, 1.6) * s;
+      const p = new THREE.Vector3(at.x + Math.cos(a) * d, at.y + 0.05, at.z + Math.sin(a) * d);
+      this.after(now + 250 + i * 260, (t) => this.glint(p, t));
+    }
+    this.puddle(at, s * 1.3, now, SHATTER_COLORS[1], hero ? 6500 : 3200);
+    if (hero) {
+      // A hero falling: a slow pulse of light rolling outward, a second after it, and a crystal stump left standing.
+      this.after(now + 260, (t) => this.ring(at, s * 7, plan.pulseMs, t, SHATTER_COLORS[1]));
+      this.after(now + 900, (t) => this.ring(at, s * 5, plan.pulseMs, t, SHATTER_COLORS[2]));
+      this.after(now + 260, (t) => this.glow.emit({ x: at.x, y: at.y + 0.2, z: at.z, life: plan.pulseMs, size0: 1.5 * s, size1: 6 * s, color0: SHATTER_COLORS[1], color1: SHATTER_COLORS[2], alpha: 0.35 }, t));
+      this.puddle(at, s * 0.7, now, SHATTER_COLORS[2], plan.stumpMs);
+      STUMP.forEach(([ox, oz, lean, len, c], i) => {
+        const dir = new THREE.Vector3(ox * lean, 1, oz * lean).normalize();
+        const L = len * s;
+        this.fragments.push({ at: new THREE.Vector3(at.x + ox * s, floor + L * 0.4, at.z + oz * s), vel: new THREE.Vector3(), born: now, life: plan.stumpMs + i * 120, size: L, color: c === 3 ? team : SHATTER_COLORS[c], spin: i * 1.3, thick: 0.32, stand: dir, glow: c === 3 ? 1.3 : 1.1 });
+      });
+      for (let i = 0; i < (rich ? 10 : 4); i++) {
+        const a = r.range(0, Math.PI * 2);
+        const p = new THREE.Vector3(at.x + Math.cos(a) * 0.4 * s, at.y + 0.3, at.z + Math.sin(a) * 0.4 * s);
+        this.after(now + 1200 + i * ((plan.stumpMs - 2000) / 10), (t) => this.glint(p, t));
+      }
+    }
+    if (this.fragments.length > FRAGMENT_CAP) this.fragments.splice(0, this.fragments.length - FRAGMENT_CAP);
+    // A mild shake, only when the death is on screen.
+    this.shake = onScreen ? Math.max(shake, plan.shake) : shake;
+  }
+
+  /**
    * A unit healed by a Choir's regrowing light (SHB-15, SHB-19), at its middle `at`, `size` about its radius: a soft teal
    * glow over it and two or three crystal motes rising off it. Cheap (three or four particles, no light), as a Choir heals
    * many at once.
@@ -1669,14 +1820,39 @@ export class CombatFx {
     this.streaks.begin();
     this.crystals.begin();
     this.fragments = this.fragments.filter((f) => {
-      const t = (now - f.born) / 1000;
+      let t = (now - f.born) / 1000;
       const k = (now - f.born) / f.life;
       if (k >= 1) return false;
+      if (k < 0) return true;
+      const thick = f.thick ?? 0.4;
+      if (f.stand) {
+        // A standing crystal: still, glowing, sinking into the ground over the last quarter of its life.
+        const sink = k > 0.75 ? (k - 0.75) / 0.25 : 0;
+        this.v.copy(f.at).setY(f.at.y - sink * sink * f.size * 0.6);
+        this.crystals.add(this.v, f.stand, f.size, f.size * thick, f.spin, f.color, (f.glow ?? 1.6) * (1 - 0.4 * sink));
+        return true;
+      }
+      if (f.floor !== undefined) {
+        // A colossus's shard flies, lands and lies still on its side, then shrinks away over the last 30% of its life.
+        const drop = Math.max(0, f.at.y - f.floor);
+        const land = (f.vel.y + Math.sqrt(f.vel.y * f.vel.y + 2 * FRAGMENT_G * drop)) / FRAGMENT_G;
+        const lying = t >= land;
+        if (lying) t = land;
+        this.v.copy(f.at).addScaledVector(f.vel, t);
+        this.v.y = lying ? f.floor : f.at.y + f.vel.y * t - 0.5 * FRAGMENT_G * t * t;
+        this.w.copy(f.vel).setY(f.vel.y - FRAGMENT_G * t);
+        if (lying) this.w.y *= 0.12;
+        this.w.normalize();
+        const fade = k < 0.7 ? 1 : 1 - ((k - 0.7) / 0.3) ** 2;
+        const size = f.size * fade;
+        this.crystals.add(this.v, this.w, size, size * thick, f.spin * t, f.color, (f.glow ?? 1.6) * (lying ? 0.75 : 1));
+        return true;
+      }
       this.v.copy(f.at).addScaledVector(f.vel, t);
       this.v.y = Math.max(this.groundAt(this.v.x, this.v.z) + 0.02, this.v.y - 0.5 * FRAGMENT_G * t * t);
       this.w.copy(f.vel).setY(f.vel.y - FRAGMENT_G * t).normalize();
       const size = f.size * (1 - k * k);
-      this.crystals.add(this.v, this.w, size, size * 0.4, f.spin * t, f.color, 1.6);
+      this.crystals.add(this.v, this.w, size, size * thick, f.spin * t, f.color, f.glow ?? 1.6);
       return true;
     });
     this.beams = this.beams.filter((b) => {

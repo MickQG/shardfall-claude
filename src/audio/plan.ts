@@ -1,4 +1,4 @@
-import type { Faction } from '../data/defs';
+import { UNIT_DEFS, type Faction } from '../data/defs';
 import { FP, Rng, type SimEvent } from '../sim';
 import { explosionSize, factionOfKind, type WorldName } from './recipes';
 
@@ -86,8 +86,13 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
     }
     case 'boom':
       return { ...base, at, size: explosionSize(e.r), faction: who.boomFaction(at.x, at.y) };
-    case 'die':
-      return { ...base, at, size: 1, faction: factionOfKind(e.kind) };
+    case 'die': {
+      const faction = factionOfKind(e.kind);
+      // A Monolith or Heartstone falls with a great shatter of its own (SHB-39); one run over still crunches.
+      const d = UNIT_DEFS[e.kind];
+      if (faction === 'crystal' && !e.crushed && (d?.walker || d?.hero)) return { name: 'colossus', gain: 0.95, at, size: 1, faction };
+      return { ...base, at, size: 1, faction };
+    }
     case 'launch':
     case 'strike':
       return { ...base, at, size: 1, faction: e.kind ? factionOfKind(e.kind) : who.factionOf(e.owner) };
