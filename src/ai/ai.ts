@@ -4,7 +4,7 @@ import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, 
 import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
-import { isTank, MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted } from './menders';
+import { MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted, supportRule } from './menders';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
 
@@ -558,6 +558,18 @@ export const SCREEN_PER = 3;
 export const PICKET_ALONG = 0.3;
 export const PICKET_SIDE = 6;
 /**
+ * A proportionate defence (AI-49; owner, 2026-12-06, round 5: "Ai should not move all its army against one attacking
+ * scout"). A threat to the base of at most SMALL_THREAT_UNITS armed units worth at most SMALL_THREAT_POWER, with no more
+ * enemy power known near it, is answered by a detachment of its standing units worth DETACH_RATIO times the threat, the
+ * quickest to reach it first; a wave or strike group out carries on. A detachment with no small threat left for
+ * DETACH_RETURN ticks goes back to the staging point.
+ */
+export const SMALL_THREAT_UNITS = 3;
+export const SMALL_THREAT_POWER = 750;
+export const DETACH_RATIO = 2;
+export const DETACH_RETURN = 20 * 8;
+
+/**
  * Standing units answer an attack as a group (AI-34). Its units not out on a wave, raid or strike group that lost health
  * since its last decision, with the armed enemy units it sees within RESPONSE_R tiles of them, call in its other such
  * units within RESPONSE_R tiles. A counter-attack goes no farther than RESPONSE_LEASH tiles from where the group stood and
@@ -695,6 +707,9 @@ export interface AiStats {
   /** Groups of its standing units that answered an attack (AI-34): by counter-attacking together, and by retreating. */
   counters: number;
   withdrawals: number;
+  /** Small threats to its base answered by a detachment (AI-49), and the units sent, summed. */
+  detachments: number;
+  detached: number;
 }
 
 /** Options of an AI beyond difficulty and personality. */
@@ -789,6 +804,8 @@ export interface AiRules {
   picketAlong: number;
   /** (AI-34) Its standing units answer an attack as a group; off: each hit unit retaliates alone (the simulation's own rule). */
   groupResponse: boolean;
+  /** (AI-49) A small threat to the base draws a detachment worth twice it; off: the whole standing army, and the wave comes home (AI-7). */
+  proportionate: boolean;
   /** (AI-43, AI-44) Ideal hauler counts per mined field and the building crawl to new fields; off: three haulers a refinery, at most eight, and a third refinery at most (AI-18). */
   expand: boolean;
 }
@@ -832,6 +849,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   twoScouts: false,
   picketAlong: PICKET_ALONG,
   groupResponse: true,
+  proportionate: true,
   expand: true,
 };
 
@@ -910,7 +928,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0, instead: {} } };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0, instead: {} }, detachments: 0, detached: 0 };
   /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
   protected readonly menders: MenderPlan;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -971,7 +989,11 @@ export class AI {
   /** Tick it last saw an armed enemy unit, or -1 (AI-21). */
   private lastArmedSeen = -1;
   private defend = { tick: -1000, x: 0, y: 0 };
+  /** Its detachment answering a small threat (AI-49), and when it last saw one. */
+  private detachment: { ids: Set<number>; last: number } | null = null;
   private lastThreat = -100000;
+  /** Tick it last saw a small threat to its base (AI-49). */
+  private lastSmall = -100000;
   private idle = new Map<number, { x: number; y: number; n: number }>();
   private staging: { tx: number; ty: number } | null = null;
   private home: { tx: number; ty: number } | null = null;
@@ -2337,16 +2359,20 @@ export class AI {
     return unitDef(kind).requires.every((r) => c.buildings.some((b) => b.kind === r)) && c.buildings.some((b) => b.kind === unitDef(kind).builtAt) ? kind : null;
   }
 
-  /** How many more Field Menders it wants (AI-29): one per three of its tanks, alive and queued, less those it has or has queued. */
+  /**
+   * How many more Field Menders it wants (AI-29): one per three of its tanks, alive and queued, less those it has or has
+   * queued. The Shardborn's Choir: one per seven armed heavy-armour units, at most two (SHB-28).
+   */
   private menderWant(c: Ctx, queued: ReadonlyMap<string, number>): number {
     const kind = this.menders.kind;
     // The steamroll opponent keeps its own build and ignores the rules (HAR-5).
     if (!kind || (!this.rules.menders && this.doctrine.pick === undefined)) return 0;
     // Raider's fast, cheap raiding army has no place for a slow Mender: none while it plays Raider (AI-14, AI-29).
     if (this.plan === 'raider' && this.doctrine.pick === undefined) return 0;
-    let tanks = c.own.filter((u) => isTank(u.kind)).length;
-    for (const [k, n] of queued) if (isTank(k)) tanks += n;
-    return mendersWanted(tanks, c.own.filter((u) => u.kind === kind).length + (queued.get(kind) ?? 0));
+    const rule = supportRule(kind);
+    let tanks = c.own.filter((u) => rule.counts(u.kind)).length;
+    for (const [k, n] of queued) if (rule.counts(k)) tanks += n;
+    return mendersWanted(tanks, c.own.filter((u) => u.kind === kind).length + (queued.get(kind) ?? 0), rule.per, rule.max);
   }
 
   private haulerTarget(c: Ctx): number {
@@ -2557,10 +2583,18 @@ export class AI {
 
   private defendBase(c: Ctx, out: Command[]): void {
     const threats = c.foes.filter((u) => unitDef(u.kind).weapon && c.buildings.some((b) => dist(tileOf(u.x), tileOf(u.y), b.tx, b.ty) <= 16));
-    if (threats.length === 0) return;
     const power = this.armyPower(threats);
-    if (power < 180 && threats.length < 2) return;
-    if (c.tick - this.lastThreat > 600) this.attacks++;
+    if (threats.length === 0 || (power < 180 && threats.length < 2)) {
+      this.detachHome(c, out);
+      return;
+    }
+    // A small threat counts as an attack (for its defences, AI-14), but does not hold its waves back (AI-49).
+    if (c.tick - Math.max(this.lastThreat, this.lastSmall) > 600) this.attacks++;
+    if (this.smallThreat(c, threats, power)) {
+      this.lastSmall = c.tick;
+      this.detach(c, threats, power, out);
+      return;
+    }
     this.lastThreat = c.tick;
     const cx = threats.reduce((s, u) => s + u.x, 0) / threats.length;
     const cy = threats.reduce((s, u) => s + u.y, 0) / threats.length;
@@ -2625,6 +2659,74 @@ export class AI {
     const d = dist(m.x, m.y, t.x, t.y);
     if (d <= CONCAVE_R && this.formUp(c, units, toward(m, t, Math.max(0, d - CONCAVE_STANDOFF)), t, 'attackmove', 40)) return;
     out.push({ type: 'attackmove', player: this.player, units: units.map((u) => u.id), x: Math.round(cx), y: Math.round(cy) });
+  }
+
+  /**
+   * Whether these threats to its base are a small one (AI-49): at most SMALL_THREAT_UNITS armed units worth at most
+   * SMALL_THREAT_POWER, and the enemy power it has seen lately near them no more than that. The steamroll opponent keeps
+   * the old defence (HAR-5).
+   */
+  private smallThreat(c: Ctx, threats: readonly UnitSnap[], power: number): boolean {
+    if (!this.rules.proportionate || !this.doctrine.retreats) return false;
+    if (threats.length > SMALL_THREAT_UNITS || power > SMALL_THREAT_POWER) return false;
+    const cx = threats.reduce((s, u) => s + u.x, 0) / threats.length / FP;
+    const cy = threats.reduce((s, u) => s + u.y, 0) / threats.length / FP;
+    return freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, cx, cy, OVERWHELM_R) <= SMALL_THREAT_POWER;
+  }
+
+  /**
+   * A detachment answers a small threat (AI-49): of its standing units (none out on a wave or strike group) that can hit one
+   * of the threats, the quickest to reach them, by distance over speed (ties to the lower id), until they are worth
+   * DETACH_RATIO times the threat. They attack-move to the threats' middle, the order renewed as the base defence's is
+   * (AI-7); the rest of its army, and any wave or strike group out, carry on.
+   */
+  private detach(c: Ctx, threats: readonly UnitSnap[], power: number, out: Command[]): void {
+    const cx = threats.reduce((s, u) => s + u.x, 0) / threats.length;
+    const cy = threats.reduce((s, u) => s + u.y, 0) / threats.length;
+    const kept = this.detachment !== null && this.detachment.ids.size > 0;
+    this.detachment = { ids: this.detachment?.ids ?? new Set(), last: c.tick };
+    const moved = dist(cx / FP, cy / FP, this.defend.x / FP, this.defend.y / FP) > 5;
+    if (kept && c.tick - this.defend.tick < 40 && !moved) return;
+    this.defend = { tick: c.tick, x: cx, y: cy };
+    const out_ = new Set([...(this.wave?.members ?? []), ...this.squads.flatMap((s) => [...s.members])]);
+    const reaches = (u: UnitSnap): boolean => {
+      const d = unitDef(u.kind);
+      const w = d.weapon;
+      return !!w && threats.some((f) => {
+        const fd = unitDef(f.kind);
+        return (fd.armor === 'air' ? w.antiAir : w.antiGround) && mayHit(w.type, !!d.hero, fd.hitOnlyBy, !!w.highReach);
+      });
+    };
+    const eta = (u: UnitSnap): number => dist(u.x, u.y, cx, cy) / Math.max(1, unitDef(u.kind).speed);
+    const cands = c.army.filter((u) => !out_.has(u.id) && reaches(u)).sort((a, b) => eta(a) - eta(b) || a.id - b.id);
+    const sent: UnitSnap[] = [];
+    let worth = 0;
+    for (const u of cands) {
+      if (worth >= DETACH_RATIO * power) break;
+      sent.push(u);
+      worth += this.armyPower([u]);
+    }
+    if (sent.length === 0) return;
+    this.stats.detachments++;
+    this.stats.detached += sent.length;
+    this.detachment.ids = new Set(sent.map((u) => u.id));
+    out.push({ type: 'attackmove', player: this.player, units: sent.map((u) => u.id), x: Math.round(cx), y: Math.round(cy) });
+  }
+
+  /** With no small threat left for DETACH_RETURN ticks, its detachment goes back to the staging point (AI-49). */
+  private detachHome(c: Ctx, out: Command[]): void {
+    const d = this.detachment;
+    if (!d || c.tick - d.last < DETACH_RETURN) return;
+    this.detachment = null;
+    const busy = new Set([...(this.wave?.members ?? []), ...this.squads.flatMap((s) => [...s.members])]);
+    const ids = c.army.filter((u) => d.ids.has(u.id) && !busy.has(u.id)).map((u) => u.id);
+    const at = this.staging;
+    if (ids.length > 0 && at) out.push({ type: 'attackmove', player: this.player, units: ids, x: at.tx * FP + FP / 2, y: at.ty * FP + FP / 2 });
+  }
+
+  /** Its detachment answering a small threat (AI-49): for tests only. */
+  get detached(): ReadonlySet<number> {
+    return this.detachment?.ids ?? new Set();
   }
 
   private nearestEnemyBuilding(c: Ctx, tx: number, ty: number): BuildingSnap | null {

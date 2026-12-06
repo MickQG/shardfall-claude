@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI, chooseUnitKind, DIFFICULTIES, roleOf, walkerShare, type Intel, type Role } from '../../src/ai/ai';
 import { kitOf } from '../../src/ai/kit';
+import { CHOIR_MAX, CHOIR_PER, menderOf, mendersWanted, supportRule } from '../../src/ai/menders';
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { HIGH_FLYER } from '../../src/data/shardborn';
@@ -116,4 +117,22 @@ describe('SHB-23: rooted expansion', () => {
       expect(under).toBeGreaterThan(0);
     }
   }, 120_000);
+});
+
+describe('Choirs (SHB-28)', () => {
+  it('SHB-28: the AI wants one Choir per seven armed heavy-armour units, at most two alive and queued, so its money goes to fighting units (owner, round 5); the Field Mender keeps one per three tanks', () => {
+    expect(menderOf('crystal')).toBe('shb_choir');
+    const choir = supportRule('shb_choir');
+    expect([choir.per, choir.max]).toEqual([CHOIR_PER, CHOIR_MAX]);
+    expect([CHOIR_PER, CHOIR_MAX]).toEqual([7, 2]);
+    // What counts: the Geode, Lens Array and Monolith; not the Tumbler, the Shardling, the Choir or the hero.
+    expect(['shb_geode', 'shb_lens', 'shb_monolith'].every(choir.counts)).toBe(true);
+    expect(['shb_tumbler', 'shb_shardling', 'shb_lancer', 'shb_choir', 'shb_heartstone'].some(choir.counts)).toBe(false);
+    expect([3, 6, 7, 13, 14, 21, 40].map((t) => mendersWanted(t, 0, choir.per, choir.max))).toEqual([0, 0, 1, 1, 2, 2, 2]);
+    expect(mendersWanted(40, 2, choir.per, choir.max)).toBe(0);
+    // The Aegis Field Mender is unchanged (AI-29).
+    const mender = supportRule('hum_mender');
+    expect([mender.per, mender.max]).toEqual([3, Infinity]);
+    expect([3, 9].map((t) => mendersWanted(t, 0, mender.per, mender.max))).toEqual([1, 3]);
+  });
 });

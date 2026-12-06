@@ -76,6 +76,15 @@ The first version of this discipline was taken out of milestone 33 because it ti
   - It comes after the overwhelm test (AI-36): an overwhelmed group still retreats.
 - **AI-46**: **Turning on sight.** A main wave on the move turns back before contact (AI-36, AI-37) when the armed enemy units it sees within 14 tiles of its centre are worth at least 1.5× its power (with its own defences there), and none of them is firing yet. Raids and strike groups (AI-27, AI-31) carry on as before: when they turned on sight too, every turn in equal-AI games was a Vrax raid or strike group getting away, and it cost Aegis games.
 
+## Proportionate defence (owner's round 5)
+
+- **AI-49**: **A small threat draws a detachment, not the army.** Requested by the owner on 2026-12-06: "Ai should not move all its army against one attacking scout." It amends the base defence (AI-7) and the wave's recall by it (AI-23 c is unchanged: that recall needs a force worth half the army).
+  - A threat to the base (the armed enemy units it sees within 16 tiles of its buildings) is **small** when it is at most 3 units worth at most 750 (cost scaled by health, AI-35), and the enemy power it has seen lately within 11 tiles of them (AI-35) is no more than that: a scout, or a small, cheap raiding party, not the head of an army.
+  - A small threat is answered by a **detachment**: of its standing units (none out on a wave, raid or strike group) whose weapon can hit one of the threats (air or ground, and a high flyer's limit, SHB-40), the quickest to reach them (distance over speed, ties to the lower id), added until they are worth at least twice the threat. They attack-move to the threats' middle, the order renewed every 40 ticks or when the threats move 5 tiles, as AI-7's is. With no small threat left for 8 seconds the detachment attack-moves back to the staging point.
+  - The rest of its standing army stays on its task, and a wave or strike group out carries on: a small threat neither calls them home nor holds back its next wave. It still counts as an attack on the base for the defences it builds.
+  - A bigger threat is answered as before: the whole standing army (AI-7), cover from proven harassers (AI-45), or a retreat when overwhelmed (AI-36). Units hit by a small threat still answer as a group (AI-34). The steamroll opponent keeps the old defence (HAR-5).
+  - Switchable for measurement (`rules.proportionate`, on). It changes how Aegis and Vrax play, so SHB-6's Aegis-against-Vrax state hash is re-recorded with it (1684311258 to 1489038820).
+
 ## Army ball and concave
 
 - **AI-41**: While travelling or idle, an AI army holds an **army ball**.

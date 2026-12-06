@@ -142,7 +142,8 @@ describe('army behaviour', () => {
   it('AI-7: enemy gunmen near its buildings pull its army to the threat', () => {
     const { cfg, ai } = setup({}, 'hard');
     const riflemen = Array.from({ length: 6 }, (_, i) => ({ owner: 0, kind: 'hum_rifleman', tx: 20 + (i % 3), ty: 22 + Math.floor(i / 3) }));
-    const raiders = Array.from({ length: 3 }, (_, i) => ({ owner: 1, kind: 'hum_rifleman', tx: 18 + i, ty: 13 }));
+    // Four squads: more than a small threat, which draws only a detachment (AI-49).
+    const raiders = Array.from({ length: 4 }, (_, i) => ({ owner: 1, kind: 'hum_rifleman', tx: 17 + i, ty: 13 }));
     const g = createGame({ ...cfg, units: [...(cfg.units ?? []), ...riflemen, ...raiders] });
     const army = g.state.units.filter((u) => u.owner === 0 && u.kind === 'hum_rifleman').map((u) => u.id);
     const cmds = ai.think(snapshot(g, 0));

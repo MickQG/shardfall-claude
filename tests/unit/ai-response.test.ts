@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, DIFFICULTIES, HOLD_REACH, RESPONSE_LEASH, type AiRules } from '../../src/ai/ai';
+import { AI, DETACH_RATIO, DIFFICULTIES, HOLD_REACH, RESPONSE_LEASH, type AiRules } from '../../src/ai/ai';
 import { buildingDef, unitDef } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, FP, snapshot, submit, tick, type BuildingSnap, type Command, type Game } from '../../src/sim';
@@ -186,8 +186,8 @@ describe('standing units answer an attack as a group (AI-34)', () => {
   it('AI-34: the base defence answers a threat near its buildings; no group answers meanwhile', () => {
     const { g, who, ids } = standing(many('hum_rifleman', 6));
     hurt(g, ids[2]!);
-    // Spitters by its refinery: the base defence (AI-7) pulls the army to them.
-    run(g, who, 8, with_([{ kind: 'ali_spitter', tx: 18, ty: 14 }, { kind: 'ali_spitter', tx: 19, ty: 14 }]));
+    // Spitters by its refinery: the base defence (AI-7) pulls the army to them. Four, more than a small threat (AI-49).
+    run(g, who, 8, with_([18, 19, 20, 21].map((tx) => ({ kind: 'ali_spitter', tx, ty: 14 }))));
     expect(who.stats.defends).toBe(1);
     expect(who.stats.counters + who.stats.withdrawals).toBe(0);
   });
@@ -220,5 +220,49 @@ describe('standing units answer an attack as a group (AI-34)', () => {
     // Without the rule only the squad it hits goes for it (the simulation's retaliation); with it, all of them.
     expect(play({ groupResponse: false }).moved).toBeLessThanOrEqual(2);
     expect(play().moved).toBeGreaterThanOrEqual(5);
+  }, LONG);
+});
+
+describe('a proportionate base defence (AI-49)', () => {
+  /** Every unit given a move or attack-move order in `log`. */
+  const ordered = (log: readonly Command[]): Set<number> => new Set(log.flatMap((c) => (c.type === 'move' || c.type === 'attackmove' ? c.units : [])));
+  const army = [...many('hum_rifleman', 6), ...many('hum_rocketeer', 4), ...many('hum_tank', 3), 'hum_buggy'];
+
+  it('AI-49: a lone scout in its base draws a detachment worth about twice it, the quickest to reach it; the rest of the army stays put', () => {
+    const { g, who, ids } = standing(army);
+    // A Stalker (220) beside its refinery, within 16 tiles of its buildings.
+    const log = run(g, who, 8, with_([{ kind: 'ali_stalker', tx: 18, ty: 12 }]));
+    const sent = [...who.detached];
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.length).toBeLessThanOrEqual(4);
+    const worth = sent.reduce((s, id) => s + unitDef(g.state.units.find((u) => u.id === id)!.kind).cost, 0);
+    expect(worth).toBeGreaterThanOrEqual(DETACH_RATIO * unitDef('ali_stalker').cost);
+    expect(worth).toBeLessThan(DETACH_RATIO * unitDef('ali_stalker').cost + 800);
+    // Only the detachment moved, toward the scout.
+    const moved = ordered(log);
+    expect([...moved].every((id) => who.detached.has(id))).toBe(true);
+    expect(ids.filter((id) => !moved.has(id)).length).toBeGreaterThanOrEqual(ids.length - 4);
+    const go = orders(log, 'attackmove', sent)[0]!;
+    expect(Math.hypot(tile(go.x) - 18.5, tile(go.y) - 12.5)).toBeLessThanOrEqual(1);
+    expect(who.stats.detachments).toBeGreaterThan(0);
+    // The scout is gone: after a while the detachment goes back to the staging point.
+    const back = run(g, who, 200, FOG);
+    expect(orders(back, 'attackmove', sent).length).toBeGreaterThan(0);
+  }, LONG);
+
+  it('AI-49: a real attack on its base still pulls its whole standing army, as before (AI-7)', () => {
+    const { g, who, ids } = standing(army);
+    const raid = [...Array(6)].map((_, i) => ({ kind: 'ali_brute', tx: 17 + (i % 3), ty: 11 + Math.floor(i / 3) }));
+    const log = run(g, who, 8, with_(raid));
+    const moved = ordered(log);
+    expect(ids.every((id) => moved.has(id))).toBe(true);
+    expect(who.detached.size).toBe(0);
+  }, LONG);
+
+  it('AI-49: switched off, a lone scout pulls the whole standing army (the old rule)', () => {
+    const { g, who, ids } = standing(army, { proportionate: false });
+    const log = run(g, who, 8, with_([{ kind: 'ali_stalker', tx: 18, ty: 12 }]));
+    const moved = ordered(log);
+    expect(ids.every((id) => moved.has(id))).toBe(true);
   }, LONG);
 });

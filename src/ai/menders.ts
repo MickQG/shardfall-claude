@@ -37,9 +37,25 @@ const frac = (u: UnitSnap): number => u.hp / maxHpOf(u.kind, u.rank);
 /** Whether a unit counts as a tank for the Mender count and the fallback (AI-29): a tank that is not a hero. */
 export const isTank = (kind: string): boolean => unitDef(kind).role === 'tank' && !unitDef(kind).hero;
 
-/** How many more Menders an AI wants (AI-29): one per MENDER_PER tanks, those alive and queued, less those it has or has queued. */
-export function mendersWanted(tanks: number, menders: number): number {
-  return Math.max(0, Math.floor(tanks / MENDER_PER) - menders);
+/** How many more Menders an AI wants (AI-29): one per `per` tanks, those alive and queued, at most `max`, less those it has or has queued. */
+export function mendersWanted(tanks: number, menders: number, per = MENDER_PER, max = Infinity): number {
+  return Math.max(0, Math.min(max, Math.floor(tanks / per)) - menders);
+}
+
+/**
+ * Armed armour per Choir, and the most Choirs, alive and queued, an AI keeps (SHB-28; owner, 2026-12-06, round 5: "Shardborn
+ * ai is building too many choirs more effort on attacking units"). It counts its armed heavy-armour units, heroes aside.
+ */
+export const CHOIR_PER = 7;
+export const CHOIR_MAX = 2;
+
+/**
+ * The support rule for the faction's support kind: a Field Mender follows AI-29 (one per MENDER_PER tanks); an area healer
+ * (`repair.area`, the Choir) one per CHOIR_PER armed heavy-armour units, walkers included, at most CHOIR_MAX (SHB-28).
+ */
+export function supportRule(kind: string): { counts: (k: string) => boolean; per: number; max: number } {
+  if (!unitDef(kind).repair?.area) return { counts: isTank, per: MENDER_PER, max: Infinity };
+  return { counts: (k) => !!unitDef(k).weapon && unitDef(k).armor === 'heavy' && !unitDef(k).hero, per: CHOIR_PER, max: CHOIR_MAX };
 }
 
 export interface MenderTurn {
