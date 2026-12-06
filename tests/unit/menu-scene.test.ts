@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { UNIT_DEFS } from '../../src/data/defs';
 import { BUILDING_RIGS } from '../../src/render3d/buildings3d';
 import { buttonKinds, cameraAngle, castKinds, FADE_IN_MS, FADE_OUT_MS, FIELD_ANGLE, FIELD_ARC, FIELD_INNER, footprintOf, HERO_CLEAR, HQ_SPOT, holdStill, IconCache, iconKey, ORBIT_PERIOD_S, nearestUnit, ORBIT_SAMPLES, orbitAngleAt, PAN_HOLD, panWeight, aimPoint, AIM_BEHIND, ringGap, projectedHeight, settledOnUnit, PANEL_MARGIN, panelRight, projectedSpan, RING_RADIUS, SCENE_CAST, sceneFraming, sceneKinds, sceneSlots, shardPlan, STILL_ANGLE } from '../../src/render/menuPlan';
-import { CAMERA_MAX_DIST, FOG_FAR, FOG_NEAR, GROUND_RADIUS, HAZE, SKY_TOP_SHADE, WORK_SPOTS } from '../../src/render3d/menuScene3d';
+import { CAMERA_MAX_DIST, figureLift, FOG_FAR, FOG_NEAR, GROUND_RADIUS, HAZE, SKY_TOP_SHADE, WORK_SPOTS } from '../../src/render3d/menuScene3d';
+import { AIR_Y, airY } from '../../src/render3d/air3d';
+import { bodyPose, restingMotion } from '../../src/render3d/motion';
+import { poseRig, rigTree } from '../../src/render3d/rig';
 import { modelMaterials, SURFACE_KEYS } from '../../src/render3d/surface3d';
 import { patchedGroundTexture, TEXELS } from '../../src/render3d/terrain3d';
 import { HAZE_COLOR } from '../../src/render3d/horizon3d';
@@ -390,5 +393,44 @@ describe('build-button pictures (UI-17)', () => {
     expect(scene).toContain('if (!this.fxAllowed || this.still)');
     expect(scene).toContain('this.fxAllowed = on && effects');
     expect(WORK_SPOTS.metal.cut[0]).toBeGreaterThan(0);
+  });
+
+  it('MENU-10, SHB-2: aircraft in the scene fly at their in-match height and never clip into the ground as they bob and bank (owner, round 5)', () => {
+    let fliers = 0;
+    for (const f of ['human', 'alien', 'crystal'] as const) {
+      for (const kind of castKinds(f)) {
+        const make = UNIT_RIGS[kind];
+        if (!make) continue;
+        const def = make();
+        if (def.move !== 'air') {
+          expect(figureLift(def), kind).toBe(0);
+          continue;
+        }
+        fliers++;
+        expect(figureLift(def), kind).toBe(airY(def));
+        expect(figureLift(def), kind).toBeGreaterThanOrEqual(AIR_Y);
+        // Drawn with its idle bob and sway, the model's lowest point stays well clear of the flat ground.
+        const tree = rigTree(def);
+        for (const d of tree.drawn) {
+          const b = def.shapes[d.geo]?.().build(0x3fa0ff);
+          for (const g of [b?.lit, b?.glow]) if (g) d.obj.add(new THREE.Mesh(g));
+        }
+        tree.root.scale.setScalar(def.scale ?? 1);
+        let lowest = Infinity;
+        for (let t = 0; t < 8000; t += 250) {
+          const pose = bodyPose('air', restingMotion(0), 0, t, 4242);
+          tree.root.position.set(0, figureLift(def), 0);
+          poseRig(tree, { turret: 0.3 * Math.sin(t / 2600), kick: 0, lunge: 0, pitch: pose.pitch, roll: pose.roll, bob: pose.bob, phase: 0, stride: 0, dist: 0, turnRate: 0, time: t, reach: def.radius * 0.25, walker: false });
+          tree.root.updateMatrixWorld(true);
+          lowest = Math.min(lowest, new THREE.Box3().setFromObject(tree.root).min.y);
+        }
+        expect(lowest, kind).toBeGreaterThan(0.3);
+      }
+    }
+    // The Shardborn's Flicker and Choir are in the scene.
+    expect(fliers).toBeGreaterThanOrEqual(2);
+    // The scene draws the Shardborn in their own crystal material, as the match does (SHB-4).
+    const scene = readFileSync('src/render3d/menuScene3d.ts', 'utf8');
+    expect(scene).toContain("style === 'crystal' ? this.facet");
   });
 });
