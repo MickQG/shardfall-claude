@@ -309,6 +309,22 @@ The Shardborn series of SHB-36 to SHB-38 are played only when the environment ha
 | 47579236381 | Geode range 4.5, Shardling 6, Monolith 30 a beam (was 34) | 1-8 | won 26, lost 21, 1 undecided | won 27, lost 21 | 56% |
 | 47579239568 | Geode range 4.5, Shardling 6, Monolith 1100 hit points | 1-8 | won 25, lost 22, 1 undecided | won 25, lost 21, 2 undecided | 54% |
 | 47579242526 | Geode range 4.5, Shardling 6 | 1-8 | won 26, lost 21, 1 undecided | won 26, lost 21, 1 undecided | 55% |
+| 47691166371 | owner's round 4 (Monolith 40 a beam, Lens Array speed 29 and Focus against heavy armour, SHB-40), Lens Array cost 880 | 1-8 | won 29, lost 18, 1 undecided | won 28, lost 19, 1 undecided | 61% |
+| 47691173313 | the same | 1-4 | won 15, lost 9 | won 10, lost 13, 1 undecided | 53% |
+| 47691169767 | the same, the CI series | 1-2 | won 8, lost 4 | won 5, lost 6, 1 undecided | 57% |
+| 47692114382 | round 4, Monolith cost 1650 | 1-8 | won 29, lost 18, 1 undecided | won 28, lost 20 | 60% |
+| 47692125644 | round 4, Choir cost 800 | 1-8 | won 28, lost 18, 2 undecided | won 28, lost 19, 1 undecided | 60% |
+| 47692117656 | round 4, Lens Array cost 960 | 1-8 | won 25, lost 21, 2 undecided | won 24, lost 22, 2 undecided | 53% |
+| 47693384133 | the same, the CI series | 1-2 | won 6, lost 6 | won 3, lost 9 | 38% |
+| 47692121321 | round 4, Monolith 1650 and Lens Array 960 | 1-8 | won 25, lost 21, 2 undecided | won 23, lost 24, 1 undecided | 52% |
+| 47693837428 | round 4, Lens Array cost 920 | 1-8 | won 27, lost 19, 2 undecided | won 24, lost 20, 4 undecided | 57% |
+| 47693834494 | the same | 1-2 | won 6, lost 6 | won 4, lost 7, 1 undecided | 43% |
+| 47693862673 | round 4, Lens Array 900 and Monolith 1600 | 1-8 | won 28, lost 19, 1 undecided | won 23, lost 21, 4 undecided | 56% |
+| 47693857938 | the same | 1-2 | won 5, lost 7 | won 4, lost 7, 1 undecided | 39% |
+| 47693853892 | round 4, Lens Array 200 hit points (cost 880) | 1-8 | won 26, lost 19, 3 undecided | won 29, lost 19 | 59% |
+| 47693849632 | the same | 1-2 | won 6, lost 5, 1 undecided | won 6, lost 6 | 52% |
+| 47693845860 | round 4, Lens Array cost 940 (final) | 1-8 | won 24, lost 22, 2 undecided | won 24, lost 23, 1 undecided | 52% |
+| 47693841942 | the same | 1-2 | won 5, lost 6, 1 undecided | won 5, lost 7 | 43% |
 
 The one change kept is the Geode's range, 4 to 4.5 tiles. The Bulwark Tank (range 5) outranged it by a whole tile, which is why the Aegis pairing lagged the Vrax one (the Brute's claws reach 1.9). At 5 tiles the Geode tipped the Shardborn to about 60% over both opponents. Every variant from run 47578379139 on is within the marks over seeds 1-8, and their differences are within a 96-game series' noise (about seven points a pairing). The Geode's range alone left the most room on the CI series (seeds 1-2), where the variants with a stronger Shardling won 8 of 11 decided games against Vrax, one game under SHB-34's three quarters. The Shardling's damage and the Monolith did not move the result, so they stay as milestone 2 left them.
 
@@ -328,6 +344,20 @@ Final state (commit `8e4846a`, the Geode at range 4.5, on the `shardborn-m3` bra
 | AI-14, AI-15 (unchanged) | 47580010551 | both pass; Doomsday 5 - Balanced 3 | Doomsday at least 3 of 8 |
 
 Riverbed is still the Shardborn's weak map (11 of 32 games won in run 47578379139, against 21 on Highlands and 19 on Crossroads): mostly from the north seat, a rifle or Skitterer rush reaches the base at 2 to 3 minutes while the Shardborn AI banks 2 500 to 4 500 credits it has no buildings to spend on, and its Shardlings lose the fight. A stronger Shardling did not change it (runs 47579236381 to 47579242526). It is the AI's opening, not the faction's numbers, and is left for later work.
+
+**Owner's round 4** (2026-12-06): "one note to improve monolith firepower is it not balanced compared to other walker units? lens array combine should be quite powerful against heavies also and speed increased to like 28 or 30. ... Also flicker and choir only rocket and hero units should be able to hit it". The Monolith fires 40 a beam, 120 a volley (SHB-12), the Lens Array walks at 29 (SHB-13), a Focus group gains 50% per joining lens against heavy armour (SHB-14), and only rockets and heroes hit the Flicker and Choir (SHB-40). Together they lifted the Shardborn to 61% of their decided games over seeds 1-8 (run 47691166371), over SHB-34's 60%; the first SHB-36 run with them (47691176768) also fell under Raider's mark (15 of 32, mark 16; Balanced 11, Doomsday 8), while SHB-37 (47691180624: 10 / 16 / 16 and 5 / 16 / 16) and SHB-38 (47691184514) held. Most of the gain is the Lens Array's: a dearer Monolith or Choir hardly moved it (60% each), a dearer Lens Array brought it back (rows above). The Lens Array's cost goes 880 to 940, the most centred of the variants on both series; at 960 the CI series fell to 3 of 12 against Vrax (Vrax 15 of 24 over all, over 60%), and its 200-hit-point variant stayed at 59%. Final state (commit `40bde82`), every mark, the shards' tallies summed:
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | 47695080156 | Aegis 6 - Vrax 6; Aegis 6 - Shardborn 5, 1 undecided; Vrax 7 - Shardborn 5. Totals: Aegis 12 of 23 (52%), Vrax 13 of 24 (54%), Shardborn 10 of 23 (43%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47695076875 | Aegis 19 - Vrax 26, 3 undecided; Aegis 22 - Shardborn 24, 2 undecided; Vrax 23 - Shardborn 24, 1 undecided. Totals: Aegis 41 of 91 (45%), Vrax 49 of 92 (53%), Shardborn 48 of 93 (52%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47695080156 | against Aegis 5 of 11 (45%), against Vrax 5 of 12 (42%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47695076875 | against Aegis 24 of 46 (52%), against Vrax 24 of 47 (51%) | at least 35% each |
+| SHB-36 | 47695083350 | Raider 17, Balanced 11, Doomsday 8 of 32 (against the Aegis opponent 22 of 48, the Vrax one 14 of 48) | 16, 7, 6 |
+| SHB-37 | 47695087200 | without Menders 10 / 16 / 15, with them 5 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47695090631 | Raider's first waves 1.3 to 2.3 min, 29 of 29 early waves at the economy (a Shardborn Balanced 18 of 20). Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.4, tech share 0.767 against 0.652 (the mean of the seven shards that reported it), 1 222 Shardlings trained, struck in 6 games, Doomsday 5 - Balanced 2 | as SHB-38 |
+
+The Aegis and Vrax series (AI-25, AI-32, AI-14, AI-15) were not played again: no Aegis or Vrax number changed, and SHB-6's state hash holds.
 
 ## Presentation feedback (2026-12-06)
 
