@@ -14,9 +14,10 @@ import { createGame, snapshot } from '../../src/sim';
  * Shardborn (9526300; 2601968103). Adding a third faction must not change how the other two play (SHB-6); only an
  * owner-requested change to Aegis or Vrax may, and the hash is re-recorded with it: the Bulwark Tank's range 6 to 5
  * (owner, 2026-12-06), and the proportionate base defence, AI-49 (owner, 2026-12-06, round 5: "Ai should not move all its
- * army against one attacking scout"; 1684311258 before it). The round's Scout Buggy that shoots up (SHB-40) left it as it was.
+ * army against one attacking scout"; 1684311258 before it, 1489038820 with its first version, which also took a worn-down
+ * group of harassers or an early raid for a scout). The round's Scout Buggy that shoots up (SHB-40) left it as it was.
  */
-const AEGIS_VRAX_HASH = 1489038820;
+const AEGIS_VRAX_HASH = 945232785;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

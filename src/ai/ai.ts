@@ -559,13 +559,14 @@ export const PICKET_ALONG = 0.3;
 export const PICKET_SIDE = 6;
 /**
  * A proportionate defence (AI-49; owner, 2026-12-06, round 5: "Ai should not move all its army against one attacking
- * scout"). A threat to the base of at most SMALL_THREAT_UNITS armed units worth at most SMALL_THREAT_POWER, with no more
- * enemy power known near it, is answered by a detachment of its standing units worth DETACH_RATIO times the threat, the
+ * scout"). A threat to the base of at most SMALL_THREAT_UNITS armed units costing at most SMALL_THREAT_POWER in all, and
+ * at most SMALL_THREAT_SHARE of its own army's power, with no more enemy power known near it, is answered by a detachment of its standing units worth DETACH_RATIO times the threat, the
  * quickest to reach it first; a wave or strike group out carries on. A detachment with no small threat left for
  * DETACH_RETURN ticks goes back to the staging point.
  */
 export const SMALL_THREAT_UNITS = 3;
 export const SMALL_THREAT_POWER = 750;
+export const SMALL_THREAT_SHARE = 0.25;
 export const DETACH_RATIO = 2;
 export const DETACH_RETURN = 20 * 8;
 
@@ -2662,13 +2663,15 @@ export class AI {
   }
 
   /**
-   * Whether these threats to its base are a small one (AI-49): at most SMALL_THREAT_UNITS armed units worth at most
-   * SMALL_THREAT_POWER, and the enemy power it has seen lately near them no more than that. The steamroll opponent keeps
-   * the old defence (HAR-5).
+   * Whether these threats to its base are a small one (AI-49): at most SMALL_THREAT_UNITS armed units costing at most
+   * SMALL_THREAT_POWER in all (their cost, not their health: a worn-down harasser group is no scout), their power at most
+   * SMALL_THREAT_SHARE of its army's (early on a few raiders are an attack), and the enemy power it has seen lately near
+   * them no more than SMALL_THREAT_POWER. The steamroll opponent keeps the old defence (HAR-5).
    */
   private smallThreat(c: Ctx, threats: readonly UnitSnap[], power: number): boolean {
     if (!this.rules.proportionate || !this.doctrine.retreats) return false;
-    if (threats.length > SMALL_THREAT_UNITS || power > SMALL_THREAT_POWER) return false;
+    const cost = threats.reduce((s, u) => s + unitDef(u.kind).cost, 0);
+    if (threats.length > SMALL_THREAT_UNITS || cost > SMALL_THREAT_POWER || power > SMALL_THREAT_SHARE * this.armyPower(c.army)) return false;
     const cx = threats.reduce((s, u) => s + u.x, 0) / threats.length / FP;
     const cy = threats.reduce((s, u) => s + u.y, 0) / threats.length / FP;
     return freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, cx, cy, OVERWHELM_R) <= SMALL_THREAT_POWER;
