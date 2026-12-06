@@ -204,6 +204,7 @@ export function mineRoots(s: State): void {
         pl.stats.shardsGathered += earned;
       }
       b.mined += take;
+      s.events.push({ t: 'mine', x: (b.tx * 2 + d.w) * (FP / 2), y: (b.ty * 2 + d.h) * (FP / 2), owner: b.owner, id: b.id, amount: take });
       break;
     }
   }

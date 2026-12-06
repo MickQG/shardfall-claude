@@ -84,7 +84,11 @@ export type SimEvent =
   /** Squad `rider` climbed into (`on`) or out of carrier `id` at (x, y) (SQD-3, SQD-6, AUD-17). */
   | { t: 'board'; x: number; y: number; owner: number; id: number; rider: number; on: boolean }
   /** Shatter (SHB-11): `amount` shards formed at (x, y) where a Shardborn unit of `owner` died. */
-  | { t: 'shatter'; x: number; y: number; owner: number; amount: number };
+  | { t: 'shatter'; x: number; y: number; owner: number; amount: number }
+  /** Building `id` of kind `kind` was placed, centred at (x, y): a Shardborn one grows out of the ground (SHB-32). */
+  | { t: 'place'; x: number; y: number; owner: number; id: number; kind: string }
+  /** A mining building `id` (a Root Spire, SHB-10), centred at (x, y), drew `amount` shards up this tick (SHB-32). */
+  | { t: 'mine'; x: number; y: number; owner: number; id: number; amount: number };
 
 export interface UnitSnap {
   /** Veterancy rank 0..3 (VET-3). */

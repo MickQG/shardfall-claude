@@ -49,10 +49,10 @@ describe('the Shardborn are a third faction (SHB-6)', () => {
     }
     // Every hauler kind in the game has an ideal-count table (ECO-10).
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (d.capacity !== undefined) expect(IDEAL_HAULERS[k as keyof typeof IDEAL_HAULERS], k).toBeDefined();
-    // Sounds: Aegis and Vrax keep their palettes; the Shardborn borrow one until milestone 2.
+    // Sounds: Aegis and Vrax keep their palettes; the Shardborn have their own crystal one (SHB-32).
     expect(factionOfKind('hum_tank')).toBe('human');
     expect(factionOfKind('ali_brute')).toBe('alien');
-    for (const k of [...Object.keys(UNIT_DEFS), ...Object.keys(BUILDING_DEFS)].filter((k) => k.startsWith('shb_'))) expect(['human', 'alien']).toContain(factionOfKind(k));
+    for (const k of [...Object.keys(UNIT_DEFS), ...Object.keys(BUILDING_DEFS)].filter((k) => k.startsWith('shb_'))) expect(factionOfKind(k)).toBe('crystal');
   });
 
   it('SHB-6: a match may pair any two factions, the Shardborn against themselves included', () => {

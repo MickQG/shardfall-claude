@@ -29,10 +29,28 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
       return { name: 'weld', gain: e.owner === viewer ? 0.45 : 0.3 };
     case 'board':
       return { name: 'clunk', gain: 0.6 };
-    // Shatter (SHB-11): a faint pop under the death's own sound until milestone 2 brings the crystal palette.
+    // Shatter (SHB-11): the shard patch forming tinkles faintly under the death's own shatter (SHB-32).
     case 'shatter':
-      return { name: 'pop', gain: 0.25 };
+      return { name: 'shatter', gain: 0.3 };
+    // A building placed: a Shardborn one grows out of the ground (SHB-32); Aegis and Vrax have no sound for it.
+    case 'place':
+      return { name: 'grow', gain: e.owner === viewer ? 0.6 : 0.45 };
+    // A Root Spire drawing shards up (SHB-32): faint, as it repeats twice a second.
+    case 'mine':
+      return { name: 'mine', gain: e.owner === viewer ? 0.35 : 0.25 };
   }
+}
+
+/**
+ * The name of a Shardborn shot in the crystal palette (SHB-32): a prism beam and its bounce, the Lens Array's held laser and
+ * the Focus beam its feeders join, the Geode's and Monolith's rail beams, the Heartstone's blasts (`beam`), the shard volleys.
+ */
+function crystalShot(e: Extract<SimEvent, { t: 'shot' }>, base: WorldName): WorldName {
+  if (e.bounce) return 'bounce';
+  if (e.weapon === 'lensFeed' || (e.focus ?? 1) > 1) return 'focus';
+  if (e.weapon === 'laser') return 'lance';
+  if (e.weapon === 'beam') return 'cannon';
+  return base;
 }
 
 /** A world sound with where it is and whose it is: what the engine needs to pick a palette, size, pan and falloff (AUD-5, AUD-6, AUD-9). */
@@ -61,9 +79,10 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
   switch (e.t) {
     case 'shot': {
       const k = who.kindOf(e.src);
-      // The Monolith's and Geode's beams deal rail damage but still sound as the prism beams they look like (SHB-19).
-      const name = e.weapon === 'rail' && k?.startsWith('shb_') ? 'laser' : base.name;
-      return { ...base, name, at, size: 1, faction: k ? factionOfKind(k) : who.factionOf(e.owner) };
+      const faction = k ? factionOfKind(k) : who.factionOf(e.owner);
+      // A feeding lens's beam is quieter than the Focus beam it joins (SHB-14).
+      const gain = e.weapon === 'lensFeed' ? base.gain * 0.5 : base.gain;
+      return { ...base, gain, name: faction === 'crystal' ? crystalShot(e, base.name) : base.name, at, size: 1, faction };
     }
     case 'boom':
       return { ...base, at, size: explosionSize(e.r), faction: who.boomFaction(at.x, at.y) };
@@ -72,9 +91,12 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
     case 'launch':
     case 'strike':
       return { ...base, at, size: 1, faction: e.kind ? factionOfKind(e.kind) : who.factionOf(e.owner) };
+    case 'place':
+      return { ...base, at, size: 1, faction: factionOfKind(e.kind) };
     case 'mend':
     case 'board':
     case 'shatter':
+    case 'mine':
       return { ...base, at, size: 1, faction: who.factionOf(e.owner) };
   }
 }
@@ -82,9 +104,10 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
 /**
  * The voices of the score. Calm: pad, arp, bass. Battle (AUD-13): ost (low ostinato), kick, perc (a noise hit whose freq is its
  * band centre), strings (a soft sustained pad swell). Themes (AUD-14): march (Aegis, a muted square pulse), hollow (Vrax).
+ * Shardborn (SHB-33): aura (a slow, resonant pad with the glass in its timbre) over pulse (a soft, low sine pulse).
  * Stingers (AUD-15): swell (a filtered pad), riser, hit, and tone (a low-passed falling tone). No voice is brass-like (AUD-14).
  */
-export type MusicVoice = 'pad' | 'arp' | 'bass' | 'ost' | 'kick' | 'perc' | 'strings' | 'march' | 'hollow' | 'swell' | 'riser' | 'hit' | 'tone';
+export type MusicVoice = 'pad' | 'arp' | 'bass' | 'ost' | 'kick' | 'perc' | 'strings' | 'march' | 'hollow' | 'aura' | 'pulse' | 'swell' | 'riser' | 'hit' | 'tone';
 
 export interface Note {
   /** Start time in beats. */
@@ -101,7 +124,7 @@ export interface Note {
  * a chime. The engine builds each voice from oscillators at these ratios (detune only for width), through low-pass filters.
  */
 export const MUSIC_PARTIALS: Readonly<Record<MusicVoice, readonly number[]>> = {
-  pad: [1], arp: [1], bass: [1], ost: [1], kick: [1], perc: [], strings: [1], march: [1], hollow: [1], swell: [1], riser: [1], hit: [1], tone: [1],
+  pad: [1], arp: [1], bass: [1], ost: [1], kick: [1], perc: [], strings: [1], march: [1], hollow: [1], aura: [1, 2], pulse: [1, 2], swell: [1], riser: [1], hit: [1], tone: [1],
 };
 
 /**
@@ -123,6 +146,8 @@ export const MUSIC_PATCHES: Readonly<Record<MusicVoice, VoicePatch>> = {
   strings: { wave: 'triangle', lp: [450, 800] },
   march: { wave: 'square', lp: [600, 300] },
   hollow: { wave: 'square', lp: [700, 450] },
+  aura: { wave: 'sine', lp: [600, 1200] },
+  pulse: { wave: 'sine' },
   swell: { wave: 'triangle', lp: [300, 1100] },
   riser: { wave: 'sine' },
   hit: { wave: 'sine' },
@@ -199,9 +224,17 @@ export function battlePlan(seed: number, bars: number): Note[] {
 /**
  * The faction themes (AUD-14), beats from the motif's start, absolute pitches in A minor pentatonic. Aegis is martial
  * (a low, muted square pulse, never brass): dotted rhythms and rising fourths and fifths. Vrax is eerie and pulsing: a dark, hollow, amplitude-pulsed voice with a
- * falling contour, wide leaps and sparse timing.
+ * falling contour, wide leaps and sparse timing. The Shardborn are slow, glassy and spacious (SHB-33): long, overlapping
+ * resonant pads that climb by fifths and settle, with no struck note among them.
  */
 export function motifFor(faction: Faction): Note[] {
+  if (faction === 'crystal') {
+    // A E A' G D, each held well past the next one's start, so the pads ring into each other.
+    const semis = [12, 19, 24, 22, 17];
+    const beats = [0, 2, 4, 7, 10];
+    const durs = [5, 5, 6, 6, 6];
+    return semis.map((s, i) => ({ beat: beats[i] as number, freq: hz(s), dur: durs[i] as number, voice: 'aura' as const }));
+  }
   if (faction === 'human') {
     // A D (fourth) A' (fifth), then G E G A'; semitones above A2.
     const semis = [12, 17, 24, 22, 19, 22, 24];
@@ -230,6 +263,8 @@ export function themePlan(seed: number, bars: number, faction: Faction): Note[] 
     for (const n of motif) notes.push({ ...n, beat: bar * 4 + n.beat });
     // Aegis marches over a soft snare-like tick on every beat of the statement.
     if (faction === 'human') for (let i = 0; i < 8; i++) notes.push({ beat: bar * 4 + i, freq: 1800, dur: 0.1, voice: 'perc' });
+    // The Shardborn's pads float over a soft, low pulse on the home note, every other beat (SHB-33).
+    if (faction === 'crystal') for (let i = 0; i < 16; i += 2) notes.push({ beat: bar * 4 + i, freq: hz(-12), dur: 1.6, voice: 'pulse' });
   }
   return notes;
 }
