@@ -82,11 +82,12 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
-    faction: f, name: 'Lens Array', speed: 29, hp: 230, radius: 100, vision: 8, cost: 880, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
+    faction: f, name: 'Lens Array', speed: 29, hp: 230, radius: 100, vision: 8, cost: 940, buildTime: 510, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', role: 'artillery', ...r,
     // A continuous laser, direct fire, held on its target in damage ticks: 13 every 10 ticks, the same damage per second
     // as before (spec 035, Continuous laser). It cannot move while firing, and nearby Lens Arrays join their beams
     // (Focus): a channelled laser (SHB-13, SHB-14). Its `laser` damage burns armour and buildings, little use against
-    // infantry (owner, 2026-12-05).
+    // infantry (owner, 2026-12-05). Cost 940 (was 880) pays for the owner's round 4 (2026-12-06): speed 29 (was 23) and a
+    // Focus that burns heavy armour; at 880 the Shardborn won 61% of their decided games over seeds 1-8 (SHB-34's mark: 60%).
     weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
   // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
