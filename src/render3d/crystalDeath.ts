@@ -29,15 +29,26 @@ export interface CrystalDeathPlan {
   stumpMs: number;
   /** A slow ring of light rolling outward after the shatter, ms (0: none). */
   pulseMs: number;
+  /**
+   * How big the shatter is drawn, as a share of the Heartstone's: its flash, blast, light, shockwave rings, wall of light,
+   * glitter and glowing ground all scale by it (SHB-39; owner, 2026-12-06: the Monolith's could be smaller).
+   */
+  burst: number;
+  /** How long the white flash at the shatter lasts, ms. */
+  flashMs: number;
 }
 
 /** How long a colossus's body cracks with light before it shatters, ms; the crystal `colossus` sound bursts on it (SHB-39). */
 export const COLOSSUS_CRACK_MS = 500;
 
 /** An ordinary Shardborn death: an instant burst (SHB-19). */
-const ORDINARY: CrystalDeathPlan = { colossus: false, hero: false, crackMs: 0, shards: 0, shardSize: [0, 0], shardLife: [0, 0], rings: 1, debris: 'crystal', shake: 0.04, stumpMs: 0, pulseMs: 0 };
-const MONOLITH: CrystalDeathPlan = { colossus: true, hero: false, crackMs: COLOSSUS_CRACK_MS, shards: 22, shardSize: [0.3, 0.8], shardLife: [2600, 3600], rings: 3, debris: 'crystalColossus', shake: 0.12, stumpMs: 0, pulseMs: 0 };
-const HEARTSTONE: CrystalDeathPlan = { colossus: true, hero: true, crackMs: COLOSSUS_CRACK_MS, shards: 34, shardSize: [0.4, 1.1], shardLife: [3200, 4400], rings: 4, debris: 'crystalColossus', shake: 0.18, stumpMs: 7000, pulseMs: 2600 };
+const ORDINARY: CrystalDeathPlan = { colossus: false, hero: false, crackMs: 0, shards: 0, shardSize: [0, 0], shardLife: [0, 0], rings: 1, debris: 'crystal', shake: 0.04, stumpMs: 0, pulseMs: 0, burst: 0, flashMs: 0 };
+/**
+ * The Monolith's, scaled down to about 60% of the Heartstone's by the owner's word (2026-12-06, round 5): fewer and
+ * smaller shards, two rings, a smaller and shorter flash and a lighter shake. Still well above an ordinary death.
+ */
+const MONOLITH: CrystalDeathPlan = { colossus: true, hero: false, crackMs: COLOSSUS_CRACK_MS, shards: 14, shardSize: [0.22, 0.55], shardLife: [2600, 3600], rings: 2, debris: 'crystalColossus', shake: 0.07, stumpMs: 0, pulseMs: 0, burst: 0.62, flashMs: 190 };
+const HEARTSTONE: CrystalDeathPlan = { colossus: true, hero: true, crackMs: COLOSSUS_CRACK_MS, shards: 34, shardSize: [0.4, 1.1], shardLife: [3200, 4400], rings: 4, debris: 'crystalColossus', shake: 0.18, stumpMs: 7000, pulseMs: 2600, burst: 1, flashMs: 300 };
 
 /** Whether a kind dies as a crystal colossus (SHB-39): a Shardborn walker or hero. */
 export function isCrystalColossus(kind: string | undefined): boolean {

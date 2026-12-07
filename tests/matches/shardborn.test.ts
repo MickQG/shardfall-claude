@@ -73,6 +73,9 @@ interface Measures {
   roots3: number;
   hero: number;
   choir: number;
+  /** Choirs trained in every game, summed, and the games (SHB-28). */
+  choirsTrained: number;
+  games: number;
   /** Hauler counts at minute 5, the Shardborn's and their opponent's, of the games that reached it. */
   h5: [number, number][];
   /** Channelled laser firings and those in a Focus group, over games where the Shardborn had at least two lenses. */
@@ -85,7 +88,7 @@ interface Measures {
 }
 
 function measure(games: readonly Game[], results: readonly MatchResult[]): Measures {
-  const m: Measures = { tally: {}, tier2: 0, tier3: 0, earning: 0, at10: 0, at12: 0, roots3: 0, hero: 0, choir: 0, h5: [], lensShots: 0, focusShots: 0, fightSamples: 0, fightLinks: 0, detail: [] };
+  const m: Measures = { tally: {}, tier2: 0, tier3: 0, earning: 0, at10: 0, at12: 0, roots3: 0, hero: 0, choir: 0, choirsTrained: 0, games: 0, h5: [], lensShots: 0, focusShots: 0, fightSamples: 0, fightLinks: 0, detail: [] };
   results.forEach((r, i) => {
     const g = games[i]!;
     const p: 0 | 1 = g.factions[0] === 'crystal' ? 0 : 1;
@@ -104,6 +107,8 @@ function measure(games: readonly Game[], results: readonly MatchResult[]): Measu
     const roots12 = at(p, 12)?.refineries;
     const heroes = count(r, p, HERO);
     const choirs = count(r, p, CHOIR);
+    m.choirsTrained += choirs;
+    m.games++;
     const lenses = count(r, p, LENS);
     if (r.ticks >= 12 * MINUTE) {
       m.at12++;
@@ -142,7 +147,7 @@ function measured(): Promise<Measures> {
     const h5 = m.h5.map(([a, b]) => `${a}-${b}`).join(',');
     await printTally([
       `SHB-21: Shardborn ${Object.entries(m.tally).map(([t, v]) => `${t} ${v}`).join(', ')}; tier 2 in ${m.tier2}, tier 3 in ${m.tier3}, earning by minute 3 in ${m.earning} of ${results.length} (FACTION_SEEDS=${env('FACTION_SEEDS') || '-'} MATCH_SHARD=${env('MATCH_SHARD') || '-'})`,
-      `SHB-23..28: roots>=3 at m12 in ${m.roots3} of ${m.at12}; hero in ${m.hero} of ${m.at12}; choir in ${m.choir} of ${m.at10} at m10; focus ${m.focusShots} of ${m.lensShots} lens shots; links ${m.fightLinks} over ${m.fightSamples} fight samples; h5 ${h5 || '-'}`,
+      `SHB-23..28: roots>=3 at m12 in ${m.roots3} of ${m.at12}; hero in ${m.hero} of ${m.at12}; choir in ${m.choir} of ${m.at10} at m10, ${m.choirsTrained} choirs trained in ${m.games} games; focus ${m.focusShots} of ${m.lensShots} lens shots; links ${m.fightLinks} over ${m.fightSamples} fight samples; h5 ${h5 || '-'}`,
       ...m.detail,
     ]);
     return m;

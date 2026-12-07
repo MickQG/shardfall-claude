@@ -96,7 +96,7 @@ describe('SHB-39: a Monolith or Heartstone dies in a moment of its own', () => {
     ordinary.update(16, 0.016);
     const mono = colossusFx('shb_monolith');
     expect(mono.fragmentColors.length).toBeGreaterThan(2 * ordinary.fragmentColors.length);
-    expect(mono.fragmentColors.filter((c) => c === TEAM).length).toBeGreaterThanOrEqual(3 + 5);
+    expect(mono.fragmentColors.filter((c) => c === TEAM).length).toBeGreaterThanOrEqual(3 + 3);
     // The ordinary death's fragments are gone within a second and a bit; the colossus's shards lie on for seconds.
     runTo(ordinary, 50, 1500);
     expect(ordinary.fragmentColors).toHaveLength(0);
@@ -132,6 +132,34 @@ describe('SHB-39: a Monolith or Heartstone dies in a moment of its own', () => {
     expect(heart.shake).toBe(0);
   });
 
+  it('SHB-39: the Monolith shatters at about half to two-thirds the size of the Heartstone, fewer and smaller shards, fewer rings, a shorter flash and a lighter shake, yet still bigger than an ordinary crystal death (owner, round 5)', () => {
+    const ordinary = crystalDeathPlan('shb_geode');
+    const mono = crystalDeathPlan('shb_monolith');
+    const heart = crystalDeathPlan('shb_heartstone');
+    expect(heart.burst).toBe(1);
+    expect(mono.burst).toBeGreaterThanOrEqual(0.5);
+    expect(mono.burst).toBeLessThanOrEqual(0.67);
+    expect(mono.shards / heart.shards).toBeLessThanOrEqual(0.67);
+    expect(mono.shardSize[1] / heart.shardSize[1]).toBeLessThanOrEqual(0.67);
+    expect(mono.shardSize[0]).toBeLessThan(heart.shardSize[0]);
+    expect(mono.rings).toBeLessThan(heart.rings);
+    expect(mono.rings).toBeGreaterThan(ordinary.rings);
+    expect(mono.flashMs).toBeLessThan(heart.flashMs);
+    expect(mono.shake / heart.shake).toBeLessThanOrEqual(0.67);
+    expect(mono.shake).toBeGreaterThan(ordinary.shake);
+    // As drawn: fewer shards, a lighter shake, and a smaller and briefer flash than the Heartstone's; more than an ordinary death.
+    const m = colossusFx('shb_monolith');
+    const h = colossusFx('shb_heartstone');
+    expect(m.fragmentColors.length).toBeLessThan(0.67 * h.fragmentColors.length);
+    expect(m.shake).toBeLessThanOrEqual(0.67 * h.shake);
+    expect(m.particleCounts.glow).toBeLessThan(h.particleCounts.glow);
+    const ordinaryFx = new CombatFx();
+    ordinaryFx.shatter(new THREE.Vector3(5, 0.8, 5), 0.6, TEAM, 0);
+    ordinaryFx.update(16, 0.016);
+    expect(m.fragmentColors.length).toBeGreaterThan(ordinaryFx.fragmentColors.length);
+    expect(m.particleCounts.glow).toBeGreaterThan(ordinaryFx.particleCounts.glow);
+  });
+
   it('SHB-39: a brawl of colossus deaths stays inside the effect pools', () => {
     const fx = new CombatFx();
     for (let i = 0; i < 30; i++) {
@@ -152,7 +180,13 @@ describe('SHB-39: a Monolith or Heartstone dies in a moment of its own', () => {
   });
 
   it('SHB-39: the classic view gives them a larger, longer voxel shatter after a crack of light', async () => {
-    const { Effects, COLOSSUS_CRACK_2D } = await import('../../src/render/effects');
+    const { Effects, COLOSSUS_CRACK_2D, COLOSSUS_FRAGMENTS_2D, HEARTSTONE_FRAGMENTS_2D, COLOSSUS_SCALE_2D } = await import('../../src/render/effects');
+    // The Monolith's is the smaller (round 5): about 60% of the Heartstone's cubes and scale, well above an ordinary death's.
+    expect(HEARTSTONE_FRAGMENTS_2D).toBeGreaterThanOrEqual(38);
+    expect(COLOSSUS_FRAGMENTS_2D).toBeGreaterThanOrEqual(16);
+    expect(COLOSSUS_FRAGMENTS_2D / HEARTSTONE_FRAGMENTS_2D).toBeLessThanOrEqual(0.67);
+    expect(COLOSSUS_SCALE_2D.monolith / COLOSSUS_SCALE_2D.heartstone).toBeGreaterThanOrEqual(0.5);
+    expect(COLOSSUS_SCALE_2D.monolith / COLOSSUS_SCALE_2D.heartstone).toBeLessThanOrEqual(0.67);
     const drawn = (e: SimEvent, at: number): number => {
       const fx = new Effects();
       fx.spawn(e, 0);
@@ -162,11 +196,11 @@ describe('SHB-39: a Monolith or Heartstone dies in a moment of its own', () => {
     const geode = drawn(die('shb_geode'), 16);
     const mono = drawn(die('shb_monolith'), 16);
     const heart = drawn(die('shb_heartstone'), 16);
-    expect(mono).toBeGreaterThan(geode + 15);
+    expect(mono).toBeGreaterThan(geode + 5);
     expect(heart).toBeGreaterThan(mono);
     // An ordinary big death is over by 1.5 s; a colossus's cubes still lie there, and are gone in the end.
     expect(drawn(die('shb_geode'), 1500)).toBeLessThan(10);
-    expect(drawn(die('shb_monolith'), COLOSSUS_CRACK_2D + 1800)).toBeGreaterThan(20);
+    expect(drawn(die('shb_monolith'), COLOSSUS_CRACK_2D + 1800)).toBeGreaterThan(14);
     expect(drawn(die('shb_heartstone'), 20000)).toBe(0);
     // Its crack and the sound's are the 3D view's.
     expect(COLOSSUS_CRACK_2D).toBe(COLOSSUS_CRACK_MS);

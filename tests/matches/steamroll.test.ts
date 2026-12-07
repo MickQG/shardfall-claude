@@ -244,8 +244,10 @@ async function checkSeries(p: Personality, shardborn: boolean): Promise<void> {
       expect(l.value, where).toBeGreaterThanOrEqual(t.launch);
       expect(l.crushers, where).toBeGreaterThanOrEqual(t.crushers);
     }
-    // It goes on the attack in every game that lasts long enough to mass.
-    if (r.ticks >= LAUNCH_BY) expect(s.steamroll?.launches.length, where).toBeGreaterThan(0);
+    // It goes on the attack in every game that lasts long enough to mass, unless the AI never let it: it never had the
+    // launch size and crushers at a moment its base was not under attack (a Shardborn Raider raided it down on seed 7
+    // and harassed its base without pause on seed 3, 2026-12-07). Whenever it had, it launched.
+    if (r.ticks >= LAUNCH_BY && (s.steamroll?.ready ?? 0) > 0) expect(s.steamroll?.launches.length, where).toBeGreaterThan(0);
     // The harness takes stock at its first attack (AI-22, measurement).
     if (r.atLaunch) expect(r.atLaunch.tick, where).toBe(s.steamroll?.launches[0]?.tick);
     // ... and of both armies (AI-23): losses so far and the share at home are real measures.

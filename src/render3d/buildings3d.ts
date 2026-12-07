@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash3, Shape, type Paint, type V3 } from './kit';
+import { hash3, Shape, type Mottle, type Paint, type V3 } from './kit';
 import type { RigDef, RigNode } from './rig';
 import { kindStyle } from './factionStyle';
 import { SHB_BUILDING_RIGS, SHB_DOCK_INTAKE, SHB_DOCK_RIGS } from './shardbornBuildings';
@@ -37,6 +37,24 @@ const CERAMIC = 0xc9c3b4;
 const CRATE = 0x5d6650;
 
 const shape = (): Shape => new Shape();
+
+/**
+ * The living surface of the Vrax's large buildings (R3D-34; owner, 2026-12-06, round 5: richer texture on the large
+ * structures): chitin, flesh and bone mottled in blotches a third of a tile or so across, chitin bruising toward a darker
+ * purple, bone yellowing toward old ivory, the team-dyed carapace darkening in patches. Vertex colour only, so no
+ * triangles and no shader: the small buildings and the units are unchanged.
+ */
+export const VRAX_MOTTLE = {
+  chitin: { amount: 0.35, scale: 0.24, to: 0x1e0c1c, light: 0x8a5a78, toAmount: 0.6, seed: 3 },
+  belly: { amount: 0.35, scale: 0.3, to: 0x12080f, light: 0x6a3a52, toAmount: 0.6, seed: 5 },
+  flesh: { amount: 0.3, scale: 0.18, to: 0x4a1430, light: 0xc07088, toAmount: 0.55, seed: 7 },
+  bone: { amount: 0.14, scale: 0.15, to: 0x9c8458, light: 0xf2ead8, toAmount: 0.6, seed: 11 },
+  carapace: { amount: 0.35, scale: 0.24, to: 0x140a14, toAmount: 0.6, seed: 13 },
+} as const satisfies Record<string, Mottle>;
+/** How far one chitin plate's shade differs from the next on a large Vrax building (R3D-34): from 1 - x to 1 + x. */
+export const PLATE_TONE = 0.16;
+/** A plate's tone from a seed, within PLATE_TONE of 1. */
+const plateTone = (seed: number, i: number): number => 1 - PLATE_TONE + 2 * PLATE_TONE * hash3(seed, i, 401);
 
 /**
  * A refinery's dock (ECO-7, R3D-22) is drawn as its own model on the pad tile the simulation chose, beside the side of
@@ -279,10 +297,10 @@ function footings(s: Shape, at: V3, rx: number, rz: number, n: number, seed: num
  * The top of an ellipsoid (radius r, stretched by `scale`) down to `cut` of its half turn, as a lathed cap of three
  * rows: the same shell as a cut ball for a fraction of its triangles (R3D-34 budget).
  */
-function cap(s: Shape, r: number, paint: Paint, at: V3, scale: V3, cut: number, seg: number): void {
+function cap(s: Shape, r: number, paint: Paint, at: V3, scale: V3, cut: number, seg: number, mottle?: Mottle): void {
   const pts: [number, number][] = [];
   for (let i = 3; i >= 0; i--) pts.push([Math.sin((i / 3) * Math.PI * cut) * r, Math.cos((i / 3) * Math.PI * cut) * r]);
-  s.lathe(pts, paint, { at, scale, seg });
+  s.lathe(pts, paint, { at, scale, seg, mottle });
 }
 
 /** A membrane: a thin sheet across the quad a-b-c-d, seen from both sides (four triangles). */
@@ -298,7 +316,7 @@ function membrane(s: Shape, a: V3, b: V3, c: V3, d: V3, color = MEMBRANE): void 
  * A bone arch over the centre along a half ellipse of radius `r` and height `h`, turned by `a` about Y: a chain of round
  * bone segments rooted in the ground, with a knuckle at each joint and small spurs along its back (R3D-34).
  */
-function boneArch(s: Shape, r: number, h: number, a: number, thick: number, seed: number): void {
+function boneArch(s: Shape, r: number, h: number, a: number, thick: number, seed: number, rich = false): void {
   const n = 7;
   const at = (x: number, y: number): V3 => [x * Math.cos(a), y, -x * Math.sin(a)];
   const pts: V3[] = [at(r, -0.02)];
@@ -306,7 +324,7 @@ function boneArch(s: Shape, r: number, h: number, a: number, thick: number, seed
   pts.push(at(-r, -0.02));
   const R = thick / 2;
   for (let j = 0; j + 1 < pts.length; j++) s.strut(pts[j]!, pts[j + 1]!, R, BONE, { seg: 6 });
-  for (let j = 1; j + 1 < pts.length; j++) s.ball(R * 1.3, BONE, { at: pts[j]!, scale: [1, 0.9, 1], seg: 6, shadow: false });
+  for (let j = 1; j + 1 < pts.length; j++) s.ball(R * 1.3, BONE, { at: pts[j]!, scale: [1, 0.9, 1], seg: 6, shadow: false, tone: rich ? plateTone(seed, j + 500) : undefined, mottle: rich ? VRAX_MOTTLE.bone : undefined });
   for (const j of [1, 2, 5, 6]) {
     const t = (j / n) * Math.PI;
     const up = 0.2 + hash3(seed, j, 81) * 0.3;
@@ -315,27 +333,27 @@ function boneArch(s: Shape, r: number, h: number, a: number, thick: number, seed
 }
 
 /** Organic Vrax ground cover: a low fleshy mound with chitin rim. `skirt` as in hiveBase. */
-function mound(s: Shape, w: number, d: number, skirt = 0.93): Shape {
-  s.lathe([[0, 0], [0.5, 0.0], [0.48, 0.06], [0.36, 0.11], [0, 0.13]], BELLY, { scale: [w * 0.98, 1, d * 0.98], seg: 18 });
-  s.lathe([[0.47, 0], [0.5, 0.02], [0.47, 0.07], [0.42, 0.06]], CHITIN, { scale: [w * 0.98, 1, d * 0.98], seg: 18 });
-  return hiveBase(s, w, d, w * 7 + d, skirt);
+function mound(s: Shape, w: number, d: number, skirt = 0.93, rich = false): Shape {
+  s.lathe([[0, 0], [0.5, 0.0], [0.48, 0.06], [0.36, 0.11], [0, 0.13]], BELLY, { scale: [w * 0.98, 1, d * 0.98], seg: 18, mottle: rich ? VRAX_MOTTLE.belly : undefined });
+  s.lathe([[0.47, 0], [0.5, 0.02], [0.47, 0.07], [0.42, 0.06]], CHITIN, { scale: [w * 0.98, 1, d * 0.98], seg: 18, mottle: rich ? VRAX_MOTTLE.chitin : undefined });
+  return hiveBase(s, w, d, w * 7 + d, skirt, rich);
 }
 
 /**
  * Armour scutes and ridges over a Vrax dome (an ellipsoid centred at c with radii r): two bands of overlapping plates
  * following its curve, a ridge of bone nubs along the top and a few pustules between the plates (R3D-3).
  */
-function scutes(s: Shape, c: readonly [number, number, number], r: readonly [number, number, number], seed: number, bands: readonly [number, number] = [9, 6]): Shape {
+function scutes(s: Shape, c: readonly [number, number, number], r: readonly [number, number, number], seed: number, bands: readonly [number, number] = [9, 6], rich = false): Shape {
   const pt = (phi: number, th: number, k = 1): [number, number, number] => [c[0] + r[0] * k * Math.cos(phi) * Math.cos(th), c[1] + r[1] * k * Math.sin(phi), c[2] + r[2] * k * Math.cos(phi) * Math.sin(th)];
   const size = Math.min(r[0], r[1], r[2]);
   // The plates are flat, so five sides read as well as seven (R3D-34 frees those triangles for fine detail).
   for (const [phi, n] of [[0.3, bands[0]], [0.8, bands[1]]] as const) {
     for (let i = 0; i < n; i++) {
       const th = (i / n) * Math.PI * 2 + hash3(seed, i, phi * 10) * 0.3 + phi;
-      s.ball(size * 0.3, i % 2 ? CHITIN : 'teamDark', { at: pt(phi, th, 1.0), scale: [1.25, 0.32, 0.9], rot: [0, -th, phi + 0.25], seg: 5, shadow: false });
+      s.ball(size * 0.3, i % 2 ? CHITIN : 'teamDark', { at: pt(phi, th, 1.0), scale: [1.25, 0.32, 0.9], rot: [0, -th, phi + 0.25], seg: 5, shadow: false, tone: rich ? plateTone(seed, i + phi * 50) : undefined, mottle: rich ? VRAX_MOTTLE.chitin : undefined });
     }
   }
-  for (let i = 0; i < 5; i++) s.cone(size * 0.07, size * 0.22, BONE, { at: pt(1.15 + i * 0.07, hash3(seed, i, 12) * 0.4, 1.0), seg: 4 });
+  for (let i = 0; i < 5; i++) s.cone(size * 0.07, size * 0.22, BONE, { at: pt(1.15 + i * 0.07, hash3(seed, i, 12) * 0.4, 1.0), seg: 4, tone: rich ? plateTone(seed, i + 300) : undefined });
   for (let i = 0; i < 4; i++) s.ball(size * 0.08, SAC, { at: pt(0.55, (i / 4) * Math.PI * 2 + 0.5, 1.02), seg: 5, shadow: false });
   return s;
 }
@@ -346,7 +364,7 @@ function scutes(s: Shape, c: readonly [number, number, number], r: readonly [num
  * from a seed, so each building kind is the same every time. `skirt` is how far out the plates sit, as a share of the
  * footprint's half-size; the extractor draws them further in so a docked gorger's head clears them (R3D-22).
  */
-function hiveBase(s: Shape, w: number, d: number, seed: number, skirt = 0.93): Shape {
+function hiveBase(s: Shape, w: number, d: number, seed: number, skirt = 0.93, rich = false): Shape {
   const rx = w * 0.46;
   const rz = d * 0.46;
   const at = (a: number, k: number, y: number): [number, number, number] => [Math.cos(a) * rx * k, y, Math.sin(a) * rz * k];
@@ -355,15 +373,15 @@ function hiveBase(s: Shape, w: number, d: number, seed: number, skirt = 0.93): S
   for (let i = 0; i < plates; i++) {
     const a = (i / plates) * Math.PI * 2 + hash3(seed, i, 1) * 0.2;
     const size = 0.16 + hash3(seed, i, 2) * 0.08;
-    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, skirt, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6 });
-    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, skirt - 0.03, 0.2), rot: [0, -a, -0.5], seg: 4 });
+    s.ball(size, i % 3 ? CHITIN2 : 'teamDark', { at: at(a, skirt, 0.1), scale: [1.3, 0.38, 0.85], rot: [0, -a, 0.35], seg: 6, tone: rich ? plateTone(seed, i) : undefined, mottle: rich ? VRAX_MOTTLE.chitin : undefined });
+    if (i % 2 === 0) s.cone(0.03, 0.14 + hash3(seed, i, 3) * 0.1, BONE, { at: at(a, skirt - 0.03, 0.2), rot: [0, -a, -0.5], seg: 4, tone: rich ? plateTone(seed, i + 100) : undefined });
   }
   // Root tendrils creeping out over the ground.
   const roots = 6 + Math.round(w + d);
   for (let i = 0; i < roots; i++) {
     const a = (i / roots) * Math.PI * 2 + hash3(seed, i, 4) * 0.5;
     const len = 0.35 + hash3(seed, i, 5) * 0.35;
-    s.cone(0.06, len, i % 2 ? CHITIN : BELLY, { at: at(a, 1.0 + len * 0.2, 0.03), rot: [0, -a, -Math.PI / 2 + 0.08], seg: 5 });
+    s.cone(0.06, len, i % 2 ? CHITIN : BELLY, { at: at(a, 1.0 + len * 0.2, 0.03), rot: [0, -a, -Math.PI / 2 + 0.08], seg: 5, tone: rich ? plateTone(seed, i + 200) : undefined });
   }
   // Dark veins climbing from the skirt.
   for (let i = 0; i < 6 + w + d; i++) {
@@ -841,19 +859,20 @@ function humLance(): RigDef {
 function aliHq(): RigDef {
   return def(3, 3, 2.3, {
     body: () => {
-      const s = mound(shape(), 3, 3);
+      const s = mound(shape(), 3, 3, 0.93, true);
       // Bone tusks rising around the heart.
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
-        s.cone(0.1, 1.0, BONE, { at: [Math.cos(a) * 1.0, 0.45, Math.sin(a) * 1.0], rot: [Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45], seg: 7 });
+        s.cone(0.1, 1.0, BONE, { at: [Math.cos(a) * 1.0, 0.45, Math.sin(a) * 1.0], rot: [Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45], seg: 7, mottle: VRAX_MOTTLE.bone });
       }
       // Ribbed cage over the heart.
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        s.box(0.08, 1.1, 0.08, CHITIN2, { at: [Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55], rot: [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], bevel: 0.4 });
+        s.box(0.08, 1.1, 0.08, CHITIN2, { at: [Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55], rot: [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], bevel: 0.4, tone: plateTone(41, i), mottle: VRAX_MOTTLE.chitin });
       }
-      s.lathe([[0.85, 0], [0.8, 0.25], [0.62, 0.5], [0.3, 0.62], [0, 0.65]], 'teamDark', { at: [0, 0.1, 0], seg: 18 }); // carapace skirt
-      scutes(s, [0, 0.1, 0], [0.85, 0.62, 0.85], 41);
+      // The carapace skirt, with more rows and sides than before so its mottling has room to show (round 5).
+      s.lathe([[0.85, 0], [0.84, 0.12], [0.8, 0.25], [0.72, 0.38], [0.62, 0.5], [0.3, 0.62], [0, 0.65]], 'teamDark', { at: [0, 0.1, 0], seg: 22, mottle: VRAX_MOTTLE.carapace });
+      scutes(s, [0, 0.1, 0], [0.85, 0.62, 0.85], 41, [9, 6], true);
       s.ring(0.82, 0.03, 'team', { at: [0, 0.2, 0], seg: 24 });
       s.ball(0.2, ACID, { at: [0, 1.55, 0], seg: 10, glow: true }); // crown bulb
       s.cone(0.12, 0.5, BONE, { at: [0, 1.9, 0], seg: 7 });
@@ -866,7 +885,7 @@ function aliHq(): RigDef {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
         const rot: V3 = [Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45];
-        s.ball(0.15, CHITIN, { at: along([Math.cos(a), 0.45, Math.sin(a)], axisOf(rot), -0.42), scale: [1, 0.5, 1], seg: 6, shadow: false });
+        s.ball(0.15, CHITIN, { at: along([Math.cos(a), 0.45, Math.sin(a)], axisOf(rot), -0.42), scale: [1, 0.5, 1], seg: 6, shadow: false, tone: plateTone(42, i), mottle: VRAX_MOTTLE.chitin });
         s.cone(0.025, 0.12, BONE, { at: [Math.cos(a) * 0.21, 1.42, Math.sin(a) * 0.21], rot: [0, -a, -Math.PI / 2 - 0.5], seg: 4, shadow: false });
       }
       const rib = (i: number, k: number): V3 => {
@@ -878,7 +897,7 @@ function aliHq(): RigDef {
     },
     heart: () => {
       const s = shape();
-      s.ball(0.42, FLESH, { seg: 16, scale: [1, 1.15, 1] });
+      s.ball(0.42, FLESH, { seg: 16, scale: [1, 1.15, 1], mottle: VRAX_MOTTLE.flesh });
       s.ball(0.3, GREEN, { at: [0.15, 0.05, 0.15], seg: 12, glow: true });
       for (let i = 0; i < 5; i++) s.tube(0.03, 0.5, GREEN, { at: [0, -0.1 + i * 0.08, 0], rot: [0, i * 1.25, 0.6], glow: true, seg: 5 });
       return s;
@@ -923,14 +942,14 @@ function aliGenerator(): RigDef {
 function aliExtractor(): RigDef {
   return def(3, 2, 1.3, {
     body: () => {
-      const s = mound(shape(), 3, 2, 0.8);
+      const s = mound(shape(), 3, 2, 0.8, true);
       // A hunched digester at the back with feeding tubes into the ground.
-      s.ball(0.6, CHITIN, { at: [-0.52, 0.35, -0.2], scale: [1.4, 0.95, 1], seg: 16 });
-      cap(s, 0.6, 'teamDark', [-0.52, 0.38, -0.2], [1.3, 0.92, 0.85], 0.35, 16);
+      s.ball(0.6, CHITIN, { at: [-0.52, 0.35, -0.2], scale: [1.4, 0.95, 1], seg: 16, mottle: VRAX_MOTTLE.chitin });
+      cap(s, 0.6, 'teamDark', [-0.52, 0.38, -0.2], [1.3, 0.92, 0.85], 0.35, 16, VRAX_MOTTLE.carapace);
       s.ball(0.12, 'team', { at: [-0.52, 0.93, -0.2], scale: [3, 0.4, 1.2], seg: 10 });
-      scutes(s, [-0.52, 0.35, -0.2], [0.84, 0.57, 0.6], 53);
-      for (let i = 0; i < 4; i++) s.cone(0.07, 0.4, BONE, { at: [-0.92 + i * 0.27, 0.95, -0.2], rot: [0, 0, 0.4], seg: 6 });
-      for (const z of [0.4, -0.65]) s.tube(0.07, 0.8, FLESH, { at: [0.2, 0.15, z], rot: [0, 0.3, -0.25], seg: 8 });
+      scutes(s, [-0.52, 0.35, -0.2], [0.84, 0.57, 0.6], 53, [9, 6], true);
+      for (let i = 0; i < 4; i++) s.cone(0.07, 0.4, BONE, { at: [-0.92 + i * 0.27, 0.95, -0.2], rot: [0, 0, 0.4], seg: 6, mottle: VRAX_MOTTLE.bone });
+      for (const z of [0.4, -0.65]) s.tube(0.07, 0.8, FLESH, { at: [0.2, 0.15, z], rot: [0, 0.3, -0.25], seg: 8, mottle: VRAX_MOTTLE.flesh });
       // Glowing digestive pustules in the front corner (gorgers feed it at the separate maw beside it, R3D-22).
       for (const [x, z, r] of [[0.75, 0.3, 0.16], [1.05, 0.5, 0.12], [0.8, 0.65, 0.1]] as const) {
         s.ball(r, SAC, { at: [x, 0.1 + r * 0.6, z], scale: [1, 0.8, 1], seg: 10 });
@@ -1000,11 +1019,12 @@ function aliPit(): RigDef {
     body: () => {
       const s = shape();
       // A crater ring with a glowing brood pool and bone arches over it.
-      hiveBase(s, 3, 3, 31);
-      s.lathe([[1.42, 0], [1.38, 0.18], [1.1, 0.34], [0.85, 0.3], [0.7, 0.08], [0.6, 0.02]], CHITIN, { seg: 22 });
+      hiveBase(s, 3, 3, 31, 0.93, true);
+      // The crater wall, with more rows and sides than before so its mottling has room to show (R3D-34, round 5).
+      s.lathe([[1.42, 0], [1.41, 0.09], [1.38, 0.18], [1.26, 0.28], [1.1, 0.34], [0.97, 0.33], [0.85, 0.3], [0.76, 0.18], [0.7, 0.08], [0.6, 0.02]], CHITIN, { seg: 40, mottle: VRAX_MOTTLE.chitin });
       s.lathe([[1.2, 0.3], [1.05, 0.36], [0.88, 0.32]], 'team', { seg: 22 });
       s.cyl(0.72, 0.04, ACID, { at: [0, 0.04, 0], seg: 22, glow: true });
-      for (let i = 0; i < 3; i++) boneArch(s, 1.0, 0.98, (i / 3) * Math.PI + 0.3, 0.09, 31 + i);
+      for (let i = 0; i < 3; i++) boneArch(s, 1.0, 0.98, (i / 3) * Math.PI + 0.3, 0.09, 31 + i, true);
       for (let i = 0; i < 5; i++) s.ball(0.06, GREEN, { at: [Math.cos(i * 1.3) * 0.4, 0.08, Math.sin(i * 1.3) * 0.4], seg: 6, glow: true });
       // Fine detail (R3D-34). Chitin ridges down the crater's inner wall, pores in its outer slope, tendrils trailing
       // into the brood pool, and dim spots round the pool's edge.
@@ -1012,7 +1032,10 @@ function aliPit(): RigDef {
         const th = ((i + hash3(31, i, 91) * 0.6) / 9) * Math.PI * 2;
         s.strut([Math.cos(th) * 0.9, 0.33, Math.sin(th) * 0.9], [Math.cos(th) * 0.72, 0.1, Math.sin(th) * 0.72], 0.028, CHITIN2, { r2: 0.016, seg: 4, shadow: false });
       }
-      pores(s, shell([[1.42, 0], [1.38, 0.18], [1.1, 0.34]], [0, 0, 0], 0.08, 0.3), 6, 92, 0.03);
+      const slope = shell([[1.42, 0], [1.38, 0.18], [1.1, 0.34]], [0, 0, 0], 0.08, 0.3);
+      pores(s, slope, 10, 92, 0.03);
+      // Veins running down the outer slope (round 5).
+      veins(s, slope, 8, 95, FLESH, 0.016);
       for (let i = 0; i < 5; i++) {
         const th = ((i + 0.5 + hash3(31, i, 93) * 0.5) / 5) * Math.PI * 2;
         const pt = (r: number, y: number): V3 => [Math.cos(th) * r, y, Math.sin(th) * r];
@@ -1123,7 +1146,7 @@ function aliEvolver(): RigDef {
 function aliRift(): RigDef {
   return def(3, 3, 2.4, {
     body: () => {
-      const s = mound(shape(), 3, 3);
+      const s = mound(shape(), 3, 3, 0.93, true);
       // Two curved bone horns cradle the rift, set across the camera's line of sight so the portal shows between them.
       for (const side of [1, -1]) {
         const n = 7;
@@ -1133,10 +1156,10 @@ function aliRift(): RigDef {
           return [w * 0.707, 0.12 + 1.9 * k, -w * 0.707];
         };
         for (let i = 0; i < n; i++) s.strut(pt(i), pt(i + 1), 0.13 * (1 - i / n) + 0.02, BONE, { r2: 0.13 * (1 - (i + 1) / n) + 0.02, seg: 7 });
-        s.ball(0.17, CHITIN, { at: pt(0), scale: [1, 0.6, 1], seg: 10 });
+        s.ball(0.17, CHITIN, { at: pt(0), scale: [1, 0.6, 1], seg: 10, mottle: VRAX_MOTTLE.chitin });
         // Fine detail (R3D-34): knuckles at the horn's joints, spurs along its outer curve, roots round its foot.
         const out = Math.atan2(-side * 0.707, side * 0.707);
-        for (let i = 1; i < n; i++) s.ball(0.13 * (1 - i / n) + 0.032, BONE, { at: pt(i), scale: [1, 0.6, 1], seg: 6, shadow: false });
+        for (let i = 1; i < n; i++) s.ball(0.13 * (1 - i / n) + 0.032, BONE, { at: pt(i), scale: [1, 0.6, 1], seg: 6, shadow: false, tone: plateTone(136 + side, i), mottle: VRAX_MOTTLE.bone });
         for (let i = 2; i < n; i++) {
           const r = 0.13 * (1 - i / n) + 0.02;
           const p = pt(i);
@@ -1150,7 +1173,14 @@ function aliRift(): RigDef {
       veins(s, basin, 4, 133);
       pores(s, basin, 4, 134);
       glints(s, basin, 3, 135);
-      s.lathe([[0.7, 0], [0.62, 0.2], [0.4, 0.3]], 'teamDark', { at: [0, 0.1, 0], seg: 18 });
+      s.lathe([[0.7, 0], [0.66, 0.1], [0.62, 0.2], [0.52, 0.27], [0.4, 0.3]], 'teamDark', { at: [0, 0.1, 0], seg: 24, mottle: VRAX_MOTTLE.carapace });
+      // Ridged chitin plates round the basin's rim and veins over the mound toward the horns (round 5).
+      for (let i = 0; i < 9; i++) {
+        const th = ((i + hash3(137, i, 1) * 0.5) / 9) * Math.PI * 2;
+        s.ball(0.13, CHITIN2, { at: basin(0.4, th, 0.02), scale: [1.2, 0.32, 0.8], rot: [0, -th, 0.45], seg: 5, shadow: false, tone: plateTone(138, i), mottle: VRAX_MOTTLE.chitin });
+      }
+      veins(s, shell([[1.35, 0], [1.0, 0.1], [0.72, 0.13]], [0, 0, 0], 0.0, 0.12), 8, 139, FLESH, 0.014);
+      pores(s, shell([[1.35, 0], [1.0, 0.1], [0.72, 0.13]], [0, 0, 0], 0.02, 0.12), 6, 140, 0.026);
       s.cyl(0.45, 0.04, MAGENTA, { at: [0, 0.32, 0], seg: 18, glow: true });
       return s;
     },

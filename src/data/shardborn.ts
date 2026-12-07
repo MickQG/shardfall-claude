@@ -24,20 +24,25 @@ export const ROOT_MINE_TAKE = 10;
 export const ROOT_MINE_REACH = 3;
 /** Resonance (SHB-9): how far a Choir widens the link, tiles. */
 export const CHOIR_LINK = 5;
+// 2 hit points a second (was 4) since the owner's round 5 (2026-12-06): escorting the front line (SHB-15), and with the AI's
+// money going to fighting units (SHB-28), the Choir at 4 lifted the Shardborn to 71% of their decided games (SHB-34: 60%).
 /** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
-export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
+export const CHOIR_HEAL = { rate: 2, range: 3 } as const;
 /** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
 export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
-/** ...and on an attack-move it holds while a unit of its owner within this many tiles of it is fighting. */
-export const CHOIR_ESCORT = 3;
+/**
+ * ...and on an attack-move it keeps 2 tiles behind the front of a fight within 10 tiles of it, or, with none, holds rather
+ * than lead into an enemy within 7 tiles (owner, 2026-12-06, round 5: it should move closer to the front line).
+ */
+export const CHOIR_ESCORT = { look: 10, behind: 2, wait: 7 } as const;
 /** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
 /**
- * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons and heroes' weapons can hit them
- * (owner, 2026-12-06; SHB-40).
+ * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons, heroes' weapons (owner,
+ * 2026-12-06; SHB-40) and weapons marked `highReach`, the Scout Buggy's (owner, 2026-12-06, round 5), can hit them.
  */
-export const HIGH_FLYER = { types: ['rocket'], heroes: true } as const;
+export const HIGH_FLYER = { types: ['rocket'], heroes: true, highReach: true } as const;
 
 /** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
 const r = { resonant: true, shatter: SHATTER_PCT } as const;
@@ -77,8 +82,10 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     faction: f, name: 'Flicker', speed: 78, hp: 130, radius: 80, vision: 11, cost: 230, buildTime: 210, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'scout', ...r,
     weapon: { damage: 7, range: 3.5, cooldown: 8, type: 'prism', antiAir: true, antiGround: true },
   },
+  // Cost 790 (was 820) since the owner's round 5 (2026-12-06): once AI-49 held back the next wave against a small threat,
+  // the Shardborn with the Choir's heal at 2 won 4 of 12 against Vrax on the CI series (SHB-35: 35%).
   shb_geode: {
-    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 820, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
+    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 790, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
     weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {

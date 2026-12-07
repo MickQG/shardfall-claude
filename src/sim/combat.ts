@@ -1,4 +1,4 @@
-import { buildingDef, DAMAGE_PCT, mayHit, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
+import { buildingDef, DAMAGE_PCT, mayHit, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
@@ -47,16 +47,19 @@ function distTo(ax: number, ay: number, e: Entity): number {
  * Whether weapon `w` can target `e`: its air or ground reach, and a unit's `hitOnlyBy` limit (SHB-40), which a `hero`'s
  * weapons may pass.
  */
-export function canHit(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround'>, e: Entity, hero = false): boolean {
+export function canHit(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'highReach'>, e: Entity, hero = false): boolean {
   if (!(armorOf(e) === 'air' ? w.antiAir : w.antiGround)) return false;
-  return isBuilding(e) || mayHit(w.type, hero, unitDef(e.kind).hitOnlyBy);
+  return isBuilding(e) || mayHit(w.type, hero, unitDef(e.kind).hitOnlyBy, !!w.highReach);
 }
 
-/** What a hit came from, for the `hitOnlyBy` limit (SHB-40): its weapon's damage type and whether a hero fired it. */
-type By = { type: DamageType; hero: boolean };
+/**
+ * What a hit came from, for the `hitOnlyBy` limit (SHB-40): its weapon's damage type, whether a hero fired it, and whether
+ * the weapon reaches high flyers (`highReach`).
+ */
+type By = { type: DamageType; hero: boolean; high?: boolean };
 
 /** Whether damage from `by` may land on `e` (SHB-40); damage with no `by` (a superweapon's strike) always may. */
-const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(by.type, by.hero, unitDef(e.kind).hitOnlyBy);
+const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(by.type, by.hero, unitDef(e.kind).hitOnlyBy, !!by.high);
 
 /** Whether unit `u` is a hero, whose weapons pass the `hitOnlyBy` limit (SHB-40). */
 const heroic = (u?: Unit): boolean => !!u && !!unitDef(u.kind).hero;
@@ -176,7 +179,7 @@ const ownDamage = (s: State, u: Unit): number => boosted(s, u.owner, u.x, u.y, u
  * its centre that the weapon can hit and `owner` can see (ties to the lower id), for PRISM_BOUNCE_PCT of what the weapon
  * would deal it. Buildings neither bounce nor are bounced to.
  */
-function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround'>, credit?: Entity, hero = false): void {
+function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<WeaponDef, 'damage' | 'type' | 'antiAir' | 'antiGround' | 'highReach'>, credit?: Entity, hero = false): void {
   let best: Unit | undefined;
   let bd = Infinity;
   for (const v of s.units) {
@@ -192,7 +195,7 @@ function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<Weapo
   if (!best) return;
   const air = armorOf(best) === 'air';
   s.events.push({ t: 'shot', x: first.x, y: first.y, tx: best.x, ty: best.y, weapon: 'prism', owner, air, flight: 0, src, bounce: true });
-  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner, { type: w.type, hero });
+  hurt(s, best, Math.floor((damageAgainst(w, armorOf(best)) * PRISM_BOUNCE_PCT) / 100), -1, credit, owner, { type: w.type, hero, high: !!w.highReach });
 }
 
 /** Extra fields of a shot event (SHB-13, SHB-14). */
@@ -208,8 +211,8 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
   const air = armorOf(t) === 'air';
   const elite = unit && unit.rank >= MAX_RANK ? { elite: true } : {};
   const prism = w.type === 'prism' ? { hits: { antiAir: w.antiAir, antiGround: w.antiGround } } : {};
-  // A hero's shot passes the `hitOnlyBy` limit wherever it lands (SHB-40).
-  const hero = heroic(unit) ? { hero: true } : {};
+  // A hero's shot, and a `highReach` weapon's, pass the `hitOnlyBy` limit wherever they land (SHB-40).
+  const hero = { ...(heroic(unit) ? { hero: true } : {}), ...(w.highReach ? { high: true } : {}) };
   // A volley (SHB-12): `count` shots `gap` ticks apart, each hitting or landing on its own tick.
   if (w.salvo) {
     const { count, gap } = w.salvo;
@@ -232,7 +235,7 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
 /** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
   const hero = heroic(unit);
-  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero });
+  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
   if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit, hero);
 }
 
@@ -295,11 +298,11 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
+function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean; high?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
   const credit = p.shooter >= 0 ? (byId.get(p.shooter) ?? riders.get(p.shooter)) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
   // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
-  const by: By = { type: w.type, hero: !!p.hero };
+  const by: By = { type: w.type, hero: !!p.hero, high: !!p.high };
   if (p.splash > 0) {
     s.events.push({ t: 'boom', x: p.x, y: p.y, r: p.splash });
     const R = Math.round(p.splash * FP);
@@ -319,7 +322,7 @@ function land(s: State, p: { x: number; y: number; targetId: number; owner: numb
   if (!t) return;
   hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner, by);
   // A prism shot landing on a unit bounces (SHB-8).
-  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits }, credit, by.hero);
+  if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits, highReach: by.high }, credit, by.hero);
 }
 
 /** Which building stands on each tile this tick (its id), or -1: what blocks a line of fire (CMB-14). */
@@ -438,32 +441,100 @@ function carrierReach(u: Unit): WeaponDef | undefined {
 function escortReach(u: Unit): WeaponDef | undefined {
   const d = unitDef(u.kind);
   if (d.escort === undefined || d.weapon || u.mode !== 'attack') return undefined;
-  return { damage: 0, range: d.repair?.range ?? d.escort, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
+  return { damage: 0, range: d.repair?.range ?? 3, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
 }
 
-/** Whether a living unit of `u`'s owner other than `u`, its centre within `tiles` tiles of `u`'s, is fighting (has a target) (SHB-15). */
-function alliesFighting(s: State, u: Unit, tiles: number): boolean {
-  const r = tiles * FP;
+/** How near its spot behind the front an escort counts as there, fixed point (SHB-15): a tile, so it does not hunt about. */
+const ESCORT_SLACK = FP;
+
+/**
+ * The front of an escort's fight (SHB-15): of the units of `u`'s owner, escorts aside, within `look` tiles of `u` that are
+ * fighting a living target, the one nearest its target (ties to the lower id), with that target.
+ */
+function fightFront(s: State, u: Unit, look: number, byId: Map<number, Entity>): { v: Unit; t: Entity } | undefined {
+  const r = look * FP;
+  let best: { v: Unit; t: Entity } | undefined;
+  let bd = Infinity;
   for (const v of s.units) {
-    if (v === u || v.owner !== u.owner || v.hp <= 0 || v.target < 0) continue;
+    if (v === u || v.owner !== u.owner || v.hp <= 0 || v.target < 0 || unitDef(v.kind).escort) continue;
     const dx = v.x - u.x;
     const dy = v.y - u.y;
-    if (Math.abs(dx) <= r && Math.abs(dy) <= r && dx * dx + dy * dy <= r * r) return true;
+    if (Math.abs(dx) > r || Math.abs(dy) > r || dx * dx + dy * dy > r * r) continue;
+    const t = byId.get(v.target);
+    if (!t || t.hp <= 0) continue;
+    const d = distTo(v.x, v.y, t);
+    if (d < bd || (d === bd && best && v.id < best.v.id)) {
+      bd = d;
+      best = { v, t };
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether an escort with no fight near it would lead into an enemy (SHB-15): an armed enemy it can see within `wait` tiles
+ * that it is nearer to than every armed unit of its owner.
+ */
+function wouldLead(s: State, u: Unit, wait: number, byId: Map<number, Entity>): boolean {
+  const r = wait * FP;
+  for (const e of byId.values()) {
+    if (e.owner === u.owner || e.owner < 0 || e.hp <= 0) continue;
+    const armed = isBuilding(e) ? buildingDef(e.kind).weapon : unitDef(e.kind).weapon;
+    if (!armed) continue;
+    const mine = distTo(u.x, u.y, e);
+    if (mine > r || !visibleTo(s, u.owner, e)) continue;
+    let covered = false;
+    for (const v of s.units) {
+      if (v === u || v.owner !== u.owner || v.hp <= 0 || !unitDef(v.kind).weapon) continue;
+      if (distTo(v.x, v.y, e) <= mine) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return true;
   }
   return false;
 }
 
 /**
- * An unarmed escort on an attack-move (the Choir, SHB-15): it travels with the order, but holds where it is while a unit of
- * its owner within `escort` tiles of it is fighting, so it stays behind its army; then it goes on to the point.
+ * An unarmed escort on an attack-move (the Choir, SHB-15). While a unit of its owner within `look` tiles of it is fighting,
+ * it keeps `behind` tiles behind the front of that fight, on the far side of the front unit from its target, so its heal
+ * and boost reach the units fighting and it never stops on the enemy. With no fight near, it travels with the order but
+ * holds rather than lead into an enemy (`wait`); then it goes on to the point.
  */
-function escortMove(s: State, u: Unit, tiles: number): void {
+function escortMove(s: State, u: Unit, e: NonNullable<UnitDef['escort']>, byId: Map<number, Entity>): void {
   u.target = -1;
-  if (alliesFighting(s, u, tiles)) {
+  const front = fightFront(s, u, e.look, byId);
+  if (front) {
+    const { v, t } = front;
+    const tp = pos(t);
+    let dx = v.x - tp.x;
+    let dy = v.y - tp.y;
+    // A front unit on top of its target: back off the way the escort came.
+    if (dx === 0 && dy === 0) {
+      dx = u.x - v.x;
+      dy = u.y - v.y;
+    }
+    const len = Math.max(1, isqrt(dx * dx + dy * dy));
+    const W = s.grid.width;
+    const H = s.grid.height;
+    const x = Math.max(0, Math.min(W * FP - 1, v.x + Math.trunc((dx * e.behind * FP) / len)));
+    const y = Math.max(0, Math.min(H * FP - 1, v.y + Math.trunc((dy * e.behind * FP) / len)));
+    const gx = x - u.x;
+    const gy = y - u.y;
+    if (Math.abs(gx) <= ESCORT_SLACK && Math.abs(gy) <= ESCORT_SLACK && gx * gx + gy * gy <= ESCORT_SLACK * ESCORT_SLACK) {
+      if (u.path.length > 0 || u.waiting) clearOrder(u);
+      return;
+    }
+    const spot = tileOf(y) * W + tileOf(x);
+    if (u.goal !== spot || (u.path.length === 0 && !u.waiting)) orderMove(s, u, spot);
+    return;
+  }
+  if (wouldLead(s, u, e.wait, byId)) {
     if (u.path.length > 0 || u.waiting) clearOrder(u);
     return;
   }
-  if (u.path.length > 0 || u.waiting) return;
+  if ((u.path.length > 0 || u.waiting) && u.goal === u.amove) return;
   const goalX = u.amove % s.grid.width;
   const goalY = Math.floor(u.amove / s.grid.width);
   if (Math.abs(tileOf(u.x) - goalX) + Math.abs(tileOf(u.y) - goalY) <= 1) {
@@ -486,7 +557,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   const own = def.weapon;
   if (own && u.mode === 'move' && (def.crusher || def.firesMoving)) return fireOnTheMove(s, u, own, byId, occ);
   // An unarmed escort travels with an attack-move from behind its army (SHB-15).
-  if (!own && def.escort !== undefined && u.mode === 'amove' && u.amove >= 0) return escortMove(s, u, def.escort);
+  if (!own && def.escort && u.mode === 'amove' && u.amove >= 0) return escortMove(s, u, def.escort, byId);
   const w = own ?? carrierReach(u) ?? escortReach(u);
   // An empty carrier on an attack-move just drives to the point (SQD-8).
   if (!w && u.mode === 'amove') u.mode = 'move';

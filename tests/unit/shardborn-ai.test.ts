@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AI, chooseUnitKind, DIFFICULTIES, roleOf, walkerShare, type Intel, type Role } from '../../src/ai/ai';
 import { kitOf } from '../../src/ai/kit';
+import { CHOIR_MAX, CHOIR_PER, MenderPlan, menderOf, mendersWanted, supportRule } from '../../src/ai/menders';
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { HIGH_FLYER } from '../../src/data/shardborn';
-import { createGame, snapshot, submit, tick } from '../../src/sim';
+import { createGame, FP, snapshot, submit, tick, type UnitSnap } from '../../src/sim';
 
 /**
  * The AI plays the Shardborn its own way (spec 035, milestone 2): the rules read from the data (a refinery that mines, a
@@ -116,4 +117,41 @@ describe('SHB-23: rooted expansion', () => {
       expect(under).toBeGreaterThan(0);
     }
   }, 120_000);
+});
+
+describe('Choirs (SHB-28)', () => {
+  it('SHB-28: the AI wants one Choir per seven armed heavy-armour units, at most two alive and queued, so its money goes to fighting units (owner, round 5); the Field Mender keeps one per three tanks', () => {
+    expect(menderOf('crystal')).toBe('shb_choir');
+    const choir = supportRule('shb_choir');
+    expect([choir.per, choir.max]).toEqual([CHOIR_PER, CHOIR_MAX]);
+    expect([CHOIR_PER, CHOIR_MAX]).toEqual([7, 2]);
+    // What counts: the Geode, Lens Array and Monolith; not the Tumbler, the Shardling, the Choir or the hero.
+    expect(['shb_geode', 'shb_lens', 'shb_monolith'].every(choir.counts)).toBe(true);
+    expect(['shb_tumbler', 'shb_shardling', 'shb_lancer', 'shb_choir', 'shb_heartstone'].some(choir.counts)).toBe(false);
+    expect([3, 6, 7, 13, 14, 21, 40].map((t) => mendersWanted(t, 0, choir.per, choir.max))).toEqual([0, 0, 1, 1, 2, 2, 2]);
+    expect(mendersWanted(40, 2, choir.per, choir.max)).toBe(0);
+    // The Aegis Field Mender is unchanged (AI-29).
+    const mender = supportRule('hum_mender');
+    expect([mender.per, mender.max]).toEqual([3, Infinity]);
+    expect([3, 9].map((t) => mendersWanted(t, 0, mender.per, mender.max))).toEqual([1, 3]);
+  });
+});
+
+describe('The Choir of the AI escorts its fighting army (SHB-15)', () => {
+  const snap = (id: number, owner: number, kind: string, x: number, y: number, extra: Partial<UnitSnap> = {}): UnitSnap => ({ id, owner, kind, x: x * FP + FP / 2, y: y * FP + FP / 2, hp: unitDef(kind).hp, dest: null, load: 0, rank: 0, target: -1, ...extra });
+
+  it('SHB-15: with a Geode of its group fighting, the AI attack-moves its Choir at the target of that Geode, so the escort rule brings it up behind the front; with none fighting it follows the middle of the group', () => {
+    const plan = new MenderPlan(0, 'shb_choir');
+    const choir = snap(2, 0, 'shb_choir', 5, 10);
+    const foe = snap(50, 1, 'hum_tank', 22, 10);
+    const geode = snap(3, 0, 'shb_geode', 18, 10, { target: 50 });
+    const t = plan.turn(0, [choir, geode], [foe], [geode], 40, true);
+    expect(t.orders).toEqual([{ type: 'attackmove', player: 0, units: [2], x: foe.x, y: foe.y }]);
+    // Already on its way there, or already near the fighting Geode: no new order.
+    expect(plan.turn(0, [{ ...choir, dest: [21, 10] }, geode], [foe], [geode], 40, true).orders).toEqual([]);
+    expect(plan.turn(0, [{ ...choir, x: 16 * FP }, geode], [foe], [geode], 40, true).orders).toEqual([]);
+    // Nobody fighting: it moves to the group's middle, as a Field Mender does (AI-29).
+    const calm = plan.turn(0, [choir, { ...geode, target: -1 }], [], [{ ...geode, target: -1 }], 40, true);
+    expect(calm.orders).toEqual([{ type: 'move', player: 0, units: [2], x: geode.x, y: geode.y }]);
+  });
 });

@@ -8,10 +8,11 @@ import { aimPoint, cameraAngle, FADE_IN_MS, FADE_OUT_MS, HQ_SPOT, SCENE_CAST, SC
 import { bodyPose, restingMotion, rideMotion } from './motion';
 import { Instancer } from './instancer';
 import { PR_MAX } from './resolution';
-import { poseRig, previewDraws, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
+import { poseRig, previewDraws, rigStyle, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { UNIT_RIGS } from './units3d';
-import { modelMaterials, setSurface } from './surface3d';
+import { crystalMaterial, modelMaterials, setSurface } from './surface3d';
+import { airY } from './air3d';
 import { noiseNormalMap } from './noiseNormal';
 import { patchedGroundTexture } from './terrain3d';
 import { HAZE_COLOR } from './horizon3d';
@@ -69,6 +70,14 @@ export const GROUND_RADIUS = 160;
 const GROUND: Record<SceneFaction, readonly [number, number, number]> = { human: [92, 90, 72], alien: [84, 70, 72], crystal: [66, 84, 92] };
 /** Where a working harvester throws and drops: model-forward offsets (tiles ahead, up) of its cutter or maw, its hopper, and its tail. */
 export const WORK_SPOTS = { metal: { cut: [1.2, 0.1], hop: [-0.1, 0.7], tail: [-0.7, 0.35] }, organic: { cut: [0.75, 0.06], hop: [0.55, 0.32], tail: [-0.8, 0.3] } } as const;
+
+/**
+ * How high a figure stands in the scene, tiles: an aircraft at its in-match flying height (`airY`, SHB-2: the Flicker
+ * and the Choir higher than other aircraft), everything else on the ground. Before round 5 the aircraft stood on the
+ * ground, and as they bobbed and banked they clipped into it (owner, 2026-12-06). The ground is flat, so the height is
+ * the same wherever a squad wanders.
+ */
+export const figureLift = (def: RigDef): number => airY(def);
 
 /** One mining cycle of the hauler, ms (as the unit sheet's preview). */
 const MINE_MS = 2400;
@@ -134,6 +143,8 @@ class Scene3d implements MenuScene {
   private metal: THREE.MeshStandardMaterial;
   private organic: THREE.MeshStandardMaterial;
   private crystal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.25, emissive: 0x0c3a34 });
+  /** The Shardborn's own crystal material (SHB-4), as the match draws them. */
+  private facet = crystalMaterial();
   private glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color().setScalar(glowLevels(true).glow) });
   private hiveGlow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color().setScalar(glowLevels(true).hive) });
   private groundMat = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0, normalMap: noiseNormalMap(128, 8, 5, 1), normalScale: new THREE.Vector2(0.7, 0.7) });
@@ -224,7 +235,8 @@ class Scene3d implements MenuScene {
   /** Add a model's parts under its tree's nodes, as the preview and the match do. */
   private dress(def: RigDef, tree: RigTree, hive: boolean): void {
     const team = OWNER_COLORS[0] ?? 0xffffff;
-    const lit = def.organic ? this.organic : this.metal;
+    const style = rigStyle(def);
+    const lit = style === 'crystal' ? this.facet : style === 'organic' ? this.organic : this.metal;
     for (const d of tree.drawn) {
       const make = def.shapes[d.geo];
       if (!make || !previewDraws(def, d.geo)) continue; // a carrier stands empty (R3D-38)
@@ -350,11 +362,12 @@ class Scene3d implements MenuScene {
       f.trees.forEach((tree, i) => {
         const mm = squad ? f.members[i]! : null;
         const m = mm ? mm.motion : restingMotion(f.heading);
+        const lift = f.building ? 0 : figureLift(def);
         if (mm) {
-          tree.root.position.set(mm.x - f.x, 0, mm.z - f.z);
+          tree.root.position.set(mm.x - f.x, lift, mm.z - f.z);
           tree.root.rotation.set(0, -mm.yaw, 0);
         } else {
-          tree.root.position.set(0, 0, 0);
+          tree.root.position.set(0, lift, 0);
           tree.root.rotation.set(0, -f.heading, 0);
         }
         if (f.building) {
@@ -496,7 +509,7 @@ class Scene3d implements MenuScene {
     for (const g of this.geos) g.dispose();
     this.groundMat.map?.dispose();
     (this.scene.background as THREE.Texture | null)?.dispose();
-    for (const m of [this.metal, this.organic, this.crystal, this.glow, this.hiveGlow, this.groundMat]) m.dispose();
+    for (const m of [this.metal, this.organic, this.crystal, this.facet, this.glow, this.hiveGlow, this.groundMat]) m.dispose();
     this.scene.environment?.dispose();
     this.fx?.root.removeFromParent();
     this.composer.dispose();

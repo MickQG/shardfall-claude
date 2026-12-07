@@ -22,12 +22,43 @@ export interface PieceOpts {
   glow?: boolean;
   /** False for a detail lying on a bigger part, whose own shadow already covers it: it casts none (PERF-4). */
   shadow?: boolean;
+  /** A brightness multiplier on the whole piece (1 is its paint as given): plates of one colour that differ a little. */
+  tone?: number;
+  /** Colour mottling over the piece (R3D-34; owner, round 5): see `Mottle`. Free in triangles. */
+  mottle?: Mottle;
 }
+
+/**
+ * Colour mottling painted into a piece's vertex colours (R3D-34; owner, 2026-12-06): smooth value noise over the model's
+ * own space, `scale` tiles across a blotch, darkening and lightening the paint by up to `amount` and, where the noise is
+ * high, drifting toward the colour `to` by up to `toAmount` (and where it is low toward `light`, if given). It follows position only, so vertices that meet keep one colour
+ * and nothing shimmers; it costs no triangles and no shader.
+ */
+export interface Mottle {
+  amount: number;
+  scale: number;
+  to?: number;
+  toAmount?: number;
+  light?: number;
+  seed?: number;
+}
+
+/**
+ * Per-vertex colour that a piece's own geometry can carry (the Shardborn's natural crystals, SHB-3): a float attribute
+ * `shade` multiplies the paint, and a four-float attribute `tint` (r, g, b, amount) blends it toward a colour first.
+ * `Shape.build` reads them and then drops them, so the merged geometry is as before. `tint2` blends again on top.
+ */
+export const SHADE_ATTR = 'shade';
+export const TINT_ATTR = 'tint';
+/** A second blend, applied after `tint` (same layout): a crystal's colour zoning, then its light and shadow. */
+export const TINT2_ATTR = 'tint2';
 
 interface Piece {
   geo: THREE.BufferGeometry;
   paint: Paint;
   glow: boolean;
+  tone?: number;
+  mottle?: Mottle;
   /** A plainer version of the same piece (square edges, fewer sides), the one a shadow is cast from (PERF-4). */
   low?: THREE.BufferGeometry;
   /** The piece's own size when its world box overstates it (a slanted rod), for the small-part test (PERF-4). */
@@ -68,7 +99,26 @@ const SMALL = 0.1;
 const segs = (wanted: number, r: number): number => (r < 0.02 ? Math.min(wanted, 5) : r < 0.05 ? Math.min(wanted, 7) : wanted);
 
 const tmpColor = new THREE.Color();
+const tmpTint = new THREE.Color();
 const SHADE = new THREE.Color(0x2e1a2a);
+
+const smooth = (t: number): number => t * t * (3 - 2 * t);
+/** Smooth 3D value noise in [0, 1) from `hash3` at integer lattice points (render-side only; deterministic). */
+export function valueNoise(x: number, y: number, z: number, seed = 0): number {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const z0 = Math.floor(z);
+  const fx = smooth(x - x0);
+  const fy = smooth(y - y0);
+  const fz = smooth(z - z0);
+  const h = (i: number, j: number, k: number): number => hash3(x0 + i + seed * 131, y0 + j, z0 + k);
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+  return lerp(
+    lerp(lerp(h(0, 0, 0), h(1, 0, 0), fx), lerp(h(0, 1, 0), h(1, 1, 0), fx), fy),
+    lerp(lerp(h(0, 0, 1), h(1, 0, 1), fx), lerp(h(0, 1, 1), h(1, 1, 1), fx), fy),
+    fz,
+  );
+}
 
 function paintColor(p: Paint, team: number): THREE.Color {
   if (p === 'team') return tmpColor.setHex(team);
@@ -89,7 +139,7 @@ export class Shape {
     );
     geo.applyMatrix4(m);
     low?.applyMatrix4(m);
-    this.pieces.push({ geo, paint, glow: !!o.glow, low, noShadow: o.shadow === false });
+    this.pieces.push({ geo, paint, glow: !!o.glow, low, noShadow: o.shadow === false, tone: o.tone, mottle: o.mottle });
     return this;
   }
 
@@ -234,16 +284,57 @@ export class Shape {
     let triangles = 0;
     for (const p of this.pieces) {
       const g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
-      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      const shadeAt = g.attributes[SHADE_ATTR];
+      const tintAt = g.attributes[TINT_ATTR];
+      const tint2At = g.attributes[TINT2_ATTR];
+      const keep = new Set(['position', 'normal', SHADE_ATTR, TINT_ATTR, TINT2_ATTR]);
+      for (const name of Object.keys(g.attributes)) if (!keep.has(name)) g.deleteAttribute(name);
       if (!g.attributes.normal) g.computeVertexNormals();
       const n = g.attributes.position!.count;
-      const c = paintColor(p.paint, team);
+      const c = paintColor(p.paint, team).clone();
       const cols = new Float32Array(n * 3);
+      const plain = !shadeAt && !tintAt && !tint2At && !p.mottle && (p.tone ?? 1) === 1;
+      const mt = p.mottle;
+      const to = mt?.to !== undefined ? new THREE.Color(mt.to) : null;
+      const light = mt?.light !== undefined ? new THREE.Color(mt.light) : null;
+      const pos = g.attributes.position!;
       for (let i = 0; i < n; i++) {
-        cols[i * 3] = c.r;
-        cols[i * 3 + 1] = c.g;
-        cols[i * 3 + 2] = c.b;
+        if (plain) {
+          cols[i * 3] = c.r;
+          cols[i * 3 + 1] = c.g;
+          cols[i * 3 + 2] = c.b;
+          continue;
+        }
+        tmpColor.copy(c);
+        if (tintAt) {
+          // The tint is stored in the working (linear) colour space, as THREE.Color holds it.
+          tmpTint.r = tintAt.getX(i);
+          tmpTint.g = tintAt.getY(i);
+          tmpTint.b = tintAt.getZ(i);
+          tmpColor.lerp(tmpTint, tintAt.getW(i));
+        }
+        if (tint2At) {
+          tmpTint.r = tint2At.getX(i);
+          tmpTint.g = tint2At.getY(i);
+          tmpTint.b = tint2At.getZ(i);
+          tmpColor.lerp(tmpTint, tint2At.getW(i));
+        }
+        let k = (p.tone ?? 1) * (shadeAt ? shadeAt.getX(i) : 1);
+        if (mt) {
+          // Value noise gathers round its middle; stretched, so blotches reach both ends (-1 dark .. 1 light).
+          const v = valueNoise(pos.getX(i) / mt.scale, pos.getY(i) / mt.scale, pos.getZ(i) / mt.scale, mt.seed ?? 0);
+          const d = Math.max(-1, Math.min(1, 2.6 * (v - 0.5)));
+          k *= 1 + mt.amount * d;
+          if (to) tmpColor.lerp(to, (mt.toAmount ?? 0.4) * Math.max(0, -d));
+          if (light) tmpColor.lerp(light, (mt.toAmount ?? 0.4) * Math.max(0, d));
+        }
+        cols[i * 3] = Math.min(1, tmpColor.r * k);
+        cols[i * 3 + 1] = Math.min(1, tmpColor.g * k);
+        cols[i * 3 + 2] = Math.min(1, tmpColor.b * k);
       }
+      if (shadeAt) g.deleteAttribute(SHADE_ATTR);
+      if (tintAt) g.deleteAttribute(TINT_ATTR);
+      if (tint2At) g.deleteAttribute(TINT2_ATTR);
       g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       g.computeBoundingBox();
       top = Math.max(top, g.boundingBox!.max.y);
