@@ -366,7 +366,7 @@ Riverbed is still the Shardborn's weak map (11 of 32 games won in run 4757837913
 
 The Aegis and Vrax series (AI-25, AI-32, AI-14, AI-15) were not played again: no Aegis or Vrax number changed, and SHB-6's state hash holds.
 
-## Owner's round 5, measured (2026-12-06)
+## Owner's round 5, measured (2026-12-06, final 2026-12-07)
 
 The owner's round 5 changed the Shardborn's play three ways: the Choir escorts the front of a fight (SHB-15; the AI now attack-moves its Choir at the enemy its tanks are fighting, so the rule runs in AI games too), the AI trains at most two Choirs, one per seven armed heavy-armour units (SHB-28), and every AI answers a small threat to its base with a detachment (AI-49, spec 033). The Scout Buggy now hits the Flicker and Choir (SHB-40). Balance workflow, every map, both sides, the shards' tallies summed; "won" is the Shardborn's wins; seeds 1-8 is 48 games a pairing.
 
@@ -380,21 +380,25 @@ The owner's round 5 changed the Shardborn's play three ways: the Choir escorts t
 | the AI's escort, with only the Geode at 880 (47709637665) | 19 - 28, 1 undecided | 21 - 27 | 55 of 95 (58%) |
 | the AI's escort, with only the Geode at 590 hit points (47709652567) | 22 - 26 | 24 - 23, 1 undecided | 49 of 95 (52%) |
 | the AI's escort, with only the Choir's heal at 2 a second (47710974598) | 21 - 25, 2 undecided | 23 - 24, 1 undecided | 49 of 93 (53%) |
+| the Choir's heal at 2, after AI-49's fix (a small threat judged by cost and army share, and holding back the next wave) (47714502532) | 21 - 27 | 28 - 20 | 47 of 96 (49%); on the CI series 4 of 12 against Vrax (47714506336) |
+| the same, the Choir's heal at 3 (47715198049) | | | 60 of 95 (63%) (CI series 47715194451) |
+| the same, heal 2 and at most three Choirs (47716085209) | | | 53 of 93 (57%) (CI series 47716081514) |
+| the same, heal 2, at most two Choirs, the Geode at 790 credits (47716096707) | 21 - 25, 2 undecided | 18 - 29, 1 undecided | 54 of 93 (58%) (CI series 47716092917) |
 
-The escort rule, once the AI used it, was worth about five points on its own: a Choir 2 tiles behind the front heals and boosts the units doing the fighting. The Geode at 590 hit points centred SHB-34 but cost Raider its steamroll mark (SHB-36: Raider 13 of 32, run 47710408226; Raider trains no Choir), so the Choir's own heal pays for its better place instead: 2 hit points a second, from 4 (SHB-15). The Aegis-Vrax games are the same in every variant (23 - 23, 2 undecided), as SHB-6's hash says they must be once AI-49 is in. Final state (the Choir's heal at 2, branch `exp/r5-i`, the same code as this round's last commit), every mark:
+The escort rule, once the AI used it, was worth about five points on its own: a Choir 2 tiles behind the front heals and boosts the units doing the fighting. The Geode at 590 hit points centred SHB-34 but cost Raider its steamroll mark (SHB-36: Raider 13 of 32, run 47710408226; Raider trains no Choir), so the Choir's own heal pays for its better place instead: 2 hit points a second, from 4 (SHB-15). AI-49's fix for the PR's CI (spec 033) then left the Shardborn 4 of 12 against Vrax on the CI series, under SHB-35's 35%. A heal of 3 overshot and a third Choir would walk back the owner's request (SHB-28), so the Geode costs 790 credits, from 820 (more armour, which the owner asked for). The Aegis-Vrax games do not depend on the Shardborn's numbers, so SHB-6's hash (2929092244) holds through these. Final state (commit `1cc061e` on `owner-round5`; seeds 1-8 on `exp/r5` with the same play), measured 2026-12-07, every mark:
 
 | Mark | Run | Measured | Mark |
 |---|---|---|---|
-| SHB-34, CI series (seeds 1-2, 36 games) | 47711665763 | Aegis 5 - Vrax 6, 1 undecided; Aegis 6 - Shardborn 6; Vrax 7 - Shardborn 5. Totals: Aegis 11 of 23 (48%), Vrax 13 of 23 (57%), Shardborn 11 of 24 (46%) | each pairing at most 75%, each faction at most 60% |
-| SHB-34, seeds 1-8 (144 games) | 47710974598 | Aegis 23 - Vrax 23, 2 undecided; Aegis 21 - Shardborn 25, 2 undecided; Vrax 23 - Shardborn 24, 1 undecided. Totals: Aegis 44 of 92 (48%), Vrax 46 of 93 (49%), Shardborn 49 of 93 (53%) | the same |
-| SHB-35, SHB-21 series (seeds 1-2) | 47711679862 | against Aegis 6 of 12 (50%), against Vrax 5 of 12 (42%) | at least 35% each |
-| SHB-35, seeds 1-8 | 47710974598 | against Aegis 25 of 46 (54%), against Vrax 24 of 47 (51%) | at least 35% each |
-| SHB-28, SHB-21 series | 47711679862 | a Choir in 21 of the 21 games running at minute 10; 48 Choirs trained in 24 games (two a game; before round 5 one per three Geodes, with no cap) | at least half |
-| SHB-36 | 47711669439 (all checks green) | Raider 21, Balanced 18, Doomsday 8 of 32 (against the Aegis opponent 25 of 48, the Vrax one 22 of 48) | 16, 7, 6 |
-| SHB-37 | 47711672620 | without Menders 10 / 16 / 14, with them 5 / 15 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
-| SHB-38 | 47711676301 | Raider's first waves 1.3 to 2.3 min, 25 of 26 early waves at the economy (a Shardborn Balanced 20 of 23), won 2 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.7 to 9.0 or never, tech share 0.751 against 0.672, at least 34 Shardlings trained in every game, struck in 4 games, Doomsday 4 - Balanced 4 | as SHB-38 |
+| SHB-34, CI series (seeds 1-2, 36 games) | 47716774572 | Aegis 6 - Vrax 5, 1 undecided; Aegis 6 - Shardborn 6; Vrax 6 - Shardborn 6. Totals: Aegis 12 of 23 (52%), Vrax 11 of 23 (48%), Shardborn 12 of 24 (50%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 47716096707 | Aegis 22 - Vrax 21, 5 undecided; Aegis 21 - Shardborn 25, 2 undecided; Vrax 18 - Shardborn 29, 1 undecided. Totals: Aegis 43 of 89 (48%), Vrax 39 of 86 (45%), Shardborn 54 of 93 (58%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 47716771070 | against Aegis 6 of 12 (50%), against Vrax 6 of 12 (50%) | at least 35% each |
+| SHB-35, seeds 1-8 | 47716096707 | against Aegis 25 of 46 (54%), against Vrax 29 of 47 (62%) | at least 35% each |
+| SHB-28, SHB-21 series | 47716771070 | a Choir in 21 of the 21 games running at minute 10; 50 Choirs trained in 24 games (about two a game; before round 5 one per three Geodes, with no cap) | at least half |
+| SHB-36 | 47716760406 (all checks green) | Raider 21, Balanced 19, Doomsday 7 of 32 (against the Aegis opponent 28 of 48, the Vrax one 19 of 48) | 16, 7, 6 |
+| SHB-37 | 47716764257 | without Menders 12 / 16 / 14, with them 6 / 15 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 47716767465 | Raider's first waves 1.3 to 2.3 min, 23 of 23 early waves at the economy (a Shardborn Balanced 18 of 21), won 2 of 8. Doomsday's Vault at about 2.3 min against Balanced's 7.4 to 8.6 or never, tech share 0.751 against 0.657, at least 32 Shardlings trained in every game, struck in 6 games, Doomsday 6 - Balanced 2 | as SHB-38 |
 
-The steamroll check that its opponent attacks in every game lasting 15 minutes (HAR-5) now leaves out a game in which its army never reached the launch size: on seed 7 a Shardborn Raider raided the Aegis opponent so hard that its army peaked at 11 964 credits, under the 14 000 it launches at, and it lost at 15.8 minutes (run 47707657363). No mark changed.
+The steamroll check that its opponent attacks in every game lasting 15 minutes (HAR-5) now asks only that it launched whenever it was ready to: a game in which its launch condition never held is left out. On seed 7 a Shardborn Raider raided the Aegis opponent so hard that its army peaked at 11 964 credits, under the 14 000 it launches at, and it lost at 15.8 minutes (run 47707657363); on seed 3 its army passed that size only while threatened, which holds a wave back (run 47714513259). No mark changed.
 
 ## Presentation feedback (2026-12-06)
 
