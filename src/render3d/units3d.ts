@@ -132,6 +132,88 @@ function infantry(rocket: boolean): RigDef {
   };
 }
 
+/** The Bastion's power armour: pale steel plates over a gunmetal undersuit, so the pair reads apart from olive riflemen. */
+const PLATE = 0xa9b2b0;
+const PLATE2 = 0x7d8784;
+/** Where the Bastion's gauss coils sit behind its muzzle, model units (WLK-10: they light up as the rail charges). */
+const BASTION_COILS = [0.05, 0.1, 0.15] as const;
+const BASTION_MUZZLE = 0.37;
+
+/**
+ * Bastion (HVY-1, HVY-5): Aegis heavy infantry, a power-armoured trooper about a third bigger than a Rifleman. A broad
+ * pale-steel cuirass with a team chest plate, great stepped team pauldrons, a closed helmet with a lit cyan visor slit,
+ * a power pack with a glowing cell on the back, and a long gauss rifle held at the hip: a slab receiver, a long barrel
+ * through three lit coils and a muzzle block. Thick armoured legs with knee guards and heavy boots. A squad of two.
+ */
+function bastionBody(): Shape {
+  const s = shape();
+  s.box(0.09, 0.055, 0.12, HEAVY_CLOTH, { at: [0, 0.01, 0] }); // hips
+  s.box(0.06, 0.04, 0.13, PLATE2, { at: [0.02, -0.02, 0], bevel: 0.3 }); // tasset
+  s.box(0.115, 0.13, 0.15, PLATE, { at: [0, 0.09, 0], bevel: 0.25 }); // cuirass
+  s.box(0.03, 0.09, 0.11, 'team', { at: [0.05, 0.095, 0], bevel: 0.25 }); // chest plate
+  s.box(0.012, 0.012, 0.08, CYAN, { at: [0.066, 0.12, 0], glow: true, bevel: 0 }); // chest light
+  for (const z of [1, -1]) {
+    // Stepped pauldrons: a big team plate over a steel one, standing out past the arms.
+    s.box(0.1, 0.035, 0.07, PLATE2, { at: [0, 0.14, z * 0.095], rot: [z * 0.35, 0, 0], bevel: 0.25 });
+    s.box(0.11, 0.04, 0.075, 'team', { at: [0, 0.162, z * 0.1], rot: [z * 0.3, 0, 0], bevel: 0.25 });
+    s.box(0.11, 0.012, 0.03, DARK, { at: [0, 0.184, z * 0.12], rot: [z * 0.3, 0, 0], bevel: 0 }); // rim
+  }
+  // A closed helmet with a lit visor slit and a low crest.
+  s.box(0.07, 0.03, 0.07, PLATE2, { at: [0.005, 0.172, 0], bevel: 0.3 }); // gorget
+  s.ball(0.05, PLATE, { at: [0.0, 0.185, 0], scale: [1.05, 1.05, 0.95], cut: 0.62, seg: 10 }); // helmet dome
+  s.box(0.03, 0.045, 0.07, PLATE2, { at: [0.036, 0.192, 0], rot: [0, 0, 0.15], bevel: 0.3 }); // faceplate
+  s.box(0.012, 0.012, 0.072, CYAN, { at: [0.052, 0.204, 0], glow: true, bevel: 0 }); // visor slit
+  s.box(0.08, 0.014, 0.016, 'team', { at: [-0.005, 0.238, 0], bevel: 0.3 }); // crest
+  // The power pack: a dark block with a glowing cell and two vents.
+  s.box(0.06, 0.12, 0.12, GUN, { at: [-0.085, 0.1, 0], bevel: 0.25 });
+  s.cyl(0.022, 0.08, CYAN, { at: [-0.118, 0.1, 0], rot: [Math.PI / 2, 0, 0], glow: true, seg: 8 });
+  for (const z of [0.04, -0.04]) s.tube(0.014, 0.03, DARK, { at: [-0.09, 0.17, z], rot: [0, 0, Math.PI / 2], seg: 6 });
+  // Armoured arms forward to the rifle.
+  s.box(0.1, 0.042, 0.042, PLATE2, { at: [0.045, 0.1, 0.085], rot: [0, 0.2, -0.45], bevel: 0.3 });
+  s.box(0.1, 0.042, 0.042, PLATE2, { at: [0.05, 0.1, -0.06], rot: [0, -0.5, -0.45], bevel: 0.3 });
+  // The gauss rifle along +X at the right hip: receiver, long barrel through lit coils, a muzzle block.
+  s.box(0.16, 0.04, 0.03, GUN, { at: [0.08, 0.075, 0.045], bevel: 0.2 });
+  s.box(0.04, 0.05, 0.022, DARK, { at: [0.04, 0.045, 0.045], rot: [0, 0, 0.25] }); // cell magazine
+  s.tube(0.009, 0.2, STEEL2, { at: [0.25, 0.08, 0.045], seg: 6 });
+  s.box(0.2, 0.008, 0.012, DARK, { at: [0.25, 0.092, 0.045], bevel: 0 }); // the rail over the barrel
+  for (const c of BASTION_COILS) s.tube(0.017, 0.014, CYAN, { at: [BASTION_MUZZLE - c, 0.08, 0.045], seg: 8, glow: true });
+  s.box(0.03, 0.03, 0.03, GUN, { at: [0.35, 0.08, 0.045], bevel: 0.25 }); // muzzle block
+  s.box(0.04, 0.016, 0.016, CYAN, { at: [0.08, 0.105, 0.045], glow: true, bevel: 0 }); // scope
+  return s;
+}
+
+function bastionLeg(): Shape {
+  const s = shape();
+  s.box(0.06, 0.11, 0.062, HEAVY_CLOTH, { at: [0, -0.05, 0], bevel: 0.3 }); // thigh
+  s.box(0.066, 0.07, 0.068, PLATE, { at: [0.008, -0.045, 0], bevel: 0.3 }); // thigh plate
+  s.box(0.056, 0.095, 0.058, PLATE2, { at: [0.008, -0.145, 0], bevel: 0.3 }); // greave
+  s.box(0.06, 0.045, 0.064, 'team', { at: [0.022, -0.11, 0], bevel: 0.3 }); // knee guard
+  s.box(0.09, 0.034, 0.066, DARK, { at: [0.02, -0.205, 0], bevel: 0.25 }); // heavy boot
+  return s;
+}
+
+function bastion(): RigDef {
+  return {
+    shapes: { body: bastionBody, leg: bastionLeg },
+    move: 'walker',
+    scale: 1.55,
+    // Heavier, longer strides than a rifleman's.
+    stride: 0.5,
+    turn: 8,
+    radius: 0.55,
+    height: 0.5,
+    weapon: 'rail',
+    coils: BASTION_COILS,
+    root: {
+      kids: [
+        { geo: 'leg', at: [0, 0.222, 0.036], anim: { k: 'gait', axis: 'z', amp: 0.28, phase: 0, kneel: 0.8, drop: 0.08, carry: true } },
+        { geo: 'leg', at: [0, 0.222, -0.036], anim: { k: 'gait', axis: 'z', amp: 0.28, phase: Math.PI, kneel: -0.8, drop: 0.08, carry: true } },
+        { geo: 'body', at: [0, 0.22, 0], anim: { k: 'body', drop: 0.08 }, kids: [{ muzzle: true, at: [BASTION_MUZZLE, 0.08, 0.045] }] },
+      ],
+    },
+  };
+}
+
 // ---------------------------------------------------------------- Aegis vehicles
 
 /** Tracks with grousers; road wheels are separate spinning nodes. */
@@ -1029,6 +1111,79 @@ function spitter(): RigDef {
         { geo: 'leg', at: [-0.01, 0.2, 0.04], anim: { k: 'gait', axis: 'z', amp: 0.5, phase: 0, carry: true } },
         { geo: 'leg', at: [-0.01, 0.2, -0.04], anim: { k: 'gait', axis: 'z', amp: 0.5, phase: Math.PI, carry: true } },
         { anim: { k: 'body' }, geo: 'body', at: [0, 0.2, 0], kids: [{ muzzle: true, at: [0.19, 0.115, 0] }] },
+      ],
+    },
+  };
+}
+
+/** Where the Carapace's spine launcher fires from, on its right forearm (model units from the hips). */
+const CARAPACE_MUZZLE: V3 = [0.25, 0.075, 0.085];
+
+/**
+ * Carapace (HVY-1, HVY-5): Vrax heavy infantry, a hulking upright biped a third bigger than a Spitter. A domed,
+ * team-coloured chitin shell of three overlapping plates covers its back and hunched shoulders, ridged with bone; a low
+ * armoured head with a bone crest and green eyes juts from under it; a quiver of acid-tipped spines rises from the shell;
+ * the right forearm is a bone spine launcher with a glowing acid throat, the left a heavy bone blade. Thick digitigrade
+ * legs. It fires acid spines (the `spine` look). A squad of two.
+ */
+function carapace(): RigDef {
+  return {
+    move: 'walker',
+    organic: true,
+    scale: 1.55,
+    stride: 0.4,
+    turn: 8,
+    radius: 0.55,
+    height: 0.5,
+    weapon: 'spine',
+    shapes: {
+      leg: () => digitigrade(0.24, 0.034, CHITIN2),
+      body: () => {
+        const s = shape();
+        s.ball(0.085, CHITIN, { at: [0.005, 0.07, 0], scale: [1.05, 1.15, 1.15], seg: 10 }); // torso
+        s.ball(0.06, BELLY, { at: [0.035, 0.03, 0], scale: [1, 1, 1.2], seg: 8 }); // belly
+        // The shell: three overlapping domed plates down the back, tipped back, the top one widest over the shoulders.
+        // Team plates banded with dark chitin, so the shell reads as segments.
+        for (const [x, y, r, tilt, team] of [[-0.01, 0.12, 0.1, 0.5, true], [-0.05, 0.07, 0.09, 0.9, false], [-0.07, 0.02, 0.075, 1.2, true]] as const) {
+          s.ball(r, team ? 'team' : CHITIN2, { at: [x, y, 0], rot: [0, 0, tilt], scale: [1, 0.8, 1.25], cut: 0.45, seg: 10 });
+          s.ring(r * 0.95, 0.007, BONE, { at: [x, y, 0], rot: [0, 0, tilt], scale: [1, 1, 1.25], seg: 12, shadow: false }); // bone rim
+        }
+        for (let i = 0; i < 3; i++) s.cone(0.014, 0.05, BONE, { at: [-0.03 - i * 0.035, 0.2 - i * 0.05, 0], rot: [0, 0, 0.6 + i * 0.3], seg: 5 }); // dorsal ridge
+        // Hunched shoulder plates with bone spurs out to the sides.
+        for (const z of [1, -1]) {
+          s.ball(0.05, CHITIN2, { at: [0.01, 0.135, z * 0.085], scale: [1.2, 0.7, 1], seg: 8 });
+          s.cone(0.013, 0.06, BONE, { at: [0.0, 0.16, z * 0.125], rot: [z * -1.1, 0, 0], seg: 5 });
+        }
+        // The quiver of acid spines on the shell, tips glowing.
+        for (const [z, lean] of [[0.035, 0.25], [0, 0.4], [-0.035, 0.25]] as const) {
+          s.cone(0.012, 0.1, BONE, { at: [-0.06, 0.2, z], rot: [z * 4, 0, lean], seg: 5 });
+          s.ball(0.009, GREEN, { at: [-0.06 - Math.sin(lean) * 0.05, 0.25, z * 1.5], seg: 5, glow: true });
+        }
+        // A low armoured head under the front of the shell.
+        s.ball(0.042, CHITIN, { at: [0.09, 0.13, 0], scale: [1.35, 0.8, 1], seg: 8 });
+        s.cone(0.02, 0.07, BONE, { at: [0.1, 0.165, 0], rot: [0, 0, -1.2], seg: 4 }); // crest
+        for (const z of [0.022, -0.022]) {
+          s.ball(0.01, GREEN, { at: [0.135, 0.14, z], seg: 6, glow: true });
+          s.cone(0.009, 0.04, BONE, { at: [0.14, 0.11, z], rot: [0, 0, -2], seg: 4 }); // mandibles
+        }
+        // Right forearm: the spine launcher, a bone tube with a glowing acid throat and a ring of barbs.
+        s.cyl(0.025, 0.09, CHITIN2, { at: [0.05, 0.1, 0.09], rot: [0, 0, -0.9], seg: 8 }); // upper arm
+        s.tube(0.026, 0.17, BONE, { at: [0.16, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], r2: 0.02, seg: 8 });
+        s.ring(0.026, 0.007, CHITIN, { at: [0.12, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], rot: [0, 0, Math.PI / 2], seg: 10 });
+        s.ring(0.022, 0.006, ACID, { at: [0.24, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], rot: [0, 0, Math.PI / 2], seg: 10, glow: true });
+        s.ball(0.022, SAC, { at: [0.1, 0.1, 0.1], scale: [1.3, 1, 1], seg: 8 }); // acid gland
+        for (const a of [0, 2.1, 4.2]) s.cone(0.007, 0.03, BONE, { at: [0.2, CARAPACE_MUZZLE[1] + Math.cos(a) * 0.024, CARAPACE_MUZZLE[2] + Math.sin(a) * 0.024], rot: [0, 0, -Math.PI / 2], seg: 4 });
+        // Left forearm: a heavy bone blade held forward.
+        s.cyl(0.024, 0.09, CHITIN2, { at: [0.05, 0.1, -0.09], rot: [0, 0, -0.9], seg: 8 });
+        s.cone(0.024, 0.16, BONE, { at: [0.15, 0.06, -0.09], rot: [0, 0, -1.9], scale: [1, 1, 0.5], seg: 5 });
+        return s;
+      },
+    },
+    root: {
+      kids: [
+        { geo: 'leg', at: [-0.01, 0.24, 0.05], anim: { k: 'gait', axis: 'z', amp: 0.45, phase: 0, carry: true } },
+        { geo: 'leg', at: [-0.01, 0.24, -0.05], anim: { k: 'gait', axis: 'z', amp: 0.45, phase: Math.PI, carry: true } },
+        { anim: { k: 'body' }, geo: 'body', at: [0, 0.24, 0], kids: [{ muzzle: true, at: CARAPACE_MUZZLE }] },
       ],
     },
   };
@@ -1936,6 +2091,7 @@ function thresher(): RigDef {
 export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_rifleman: () => infantry(false),
   hum_rocketeer: () => infantry(true),
+  hum_bastion: bastion,
   hum_buggy: buggy,
   hum_tank: tank,
   hum_artillery: artillery,
@@ -1945,6 +2101,7 @@ export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_mender: mender,
   ali_skitter: skitterer,
   ali_spitter: spitter,
+  ali_carapace: carapace,
   ali_stalker: stalker,
   ali_brute: brute,
   ali_lobber: lobber,

@@ -84,6 +84,36 @@ function splinter(): UnitModel {
   return { hull: m };
 }
 
+/**
+ * Facetguard (HVY-5): an upright crystal figure on two legs, the Shardborn's only one, with a faceted violet torso and a
+ * team chest facet, shoulder spikes, a pointed head with a pink eye, a tall shield shard on its left and a long crystal
+ * lance with a pink tip on its right.
+ */
+function facetguard(): UnitModel {
+  const m = unit(18, 14, 18);
+  for (const y of [4, 8]) {
+    box(m, 5, y, 0, 3, 2, 1, PALE); // pointed feet
+    box(m, 5, y, 1, 2, 2, 5, DEEP); // legs
+  }
+  box(m, 6, 4, 4, 1, 1, 1, TEAM); // knee facets
+  box(m, 6, 9, 4, 1, 1, 1, TEAM);
+  diamond(m, 6, 7, 5, 3.8, 9, VIO); // faceted torso
+  box(m, 9, 6, 8, 1, 3, 3, TEAM); // chest facet
+  box(m, 10, 7, 9, 1, 1, 1, TEAL); // heart
+  spike(m, 5, 3, 11, 1.5, 5, PALE); // shoulder spikes
+  spike(m, 5, 11, 11, 1.5, 5, PALE);
+  diamond(m, 6, 7, 13, 1.8, 5, DUSK); // pointed head
+  box(m, 7, 7, 15, 1, 1, 1, PINK); // eye
+  box(m, 8, 0, 3, 2, 2, 9, PALE); // shield shard on the left
+  box(m, 9, 0, 5, 1, 2, 5, TEAM);
+  box(m, 9, 0, 2, 1, 1, 1, TEAL);
+  box(m, 3, 11, 8, 13, 2, 1, PALE); // lance on the right
+  box(m, 7, 11, 9, 8, 1, 1, TEAL);
+  box(m, 7, 11, 7, 2, 2, 1, TEAM);
+  box(m, 16, 11, 8, 2, 2, 1, PINK); // its pink point
+  return { hull: m };
+}
+
 /** Flicker: a swept delta flyer, nose forward, hovering. */
 function flicker(): UnitModel {
   const m = unit(22, 18, 12);
@@ -214,6 +244,7 @@ function heartstone(): UnitModel {
 export const CRYSTAL_UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   shb_shardling: shardling,
   shb_lancer: splinter,
+  shb_facetguard: facetguard,
   shb_flicker: flicker,
   shb_geode: geode,
   shb_tumbler: tumbler,

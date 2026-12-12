@@ -10,11 +10,11 @@ const card = (faction: 'human' | 'alien', name: string): UnitCard => {
 
 describe('unit info cards', () => {
   it('INF-1, INF-6, WLK-13: one card per unit kind of the chosen faction, by tier and in definition order within a tier', () => {
-    expect(unitCards('human').map((c) => c.name)).toEqual(['Rifleman', 'Shard Hauler', 'Rocketeer', 'Scout Buggy', 'Bulwark Tank', 'Field Mender', 'Hammer Artillery', 'Sentinel', 'Paladin']);
-    expect(unitCards('alien').map((c) => c.name)).toEqual(['Skitterer', 'Gorger', 'Spitter', 'Stalker', 'Brute', 'Glare Skimmer', 'Lobber', 'Thresher', 'Dreadstrider']);
+    expect(unitCards('human').map((c) => c.name)).toEqual(['Rifleman', 'Shard Hauler', 'Rocketeer', 'Scout Buggy', 'Bulwark Tank', 'Field Mender', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin']);
+    expect(unitCards('alien').map((c) => c.name)).toEqual(['Skitterer', 'Gorger', 'Spitter', 'Stalker', 'Brute', 'Glare Skimmer', 'Lobber', 'Carapace', 'Thresher', 'Dreadstrider']);
     // The tier 2 support and hover units come before tier 3 artillery (owner's request, 2026-12-04).
-    expect(unitCards('human').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3]);
-    expect(unitCards('alien').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3]);
+    expect(unitCards('human').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
+    expect(unitCards('alien').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
   });
 
   it('INF-2: words, not numbers, for toughness, speed and range; cost, role, air and regeneration', () => {
@@ -25,8 +25,8 @@ describe('unit info cards', () => {
   });
 
   it('INF-3, BAL-19: strong against lists armour classes taking full damage or more, with the enemy kinds in each', () => {
-    expect(card('human', 'Rocketeer').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
+    expect(card('human', 'Rocketeer').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
+    expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
     expect(card('alien', 'Dreadstrider')).toMatchObject({ role: 'Hero tank', toughness: 'Very tough', hitsAir: true, regenerates: true });
     // Strong against light armour too since BAL-19 (round 6): blast does 110% to it.
     expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
@@ -46,10 +46,10 @@ describe('unit info cards', () => {
 
   it('INF-4, BAL-19: weak against lists enemy kinds that can hit it for full damage or more', () => {
     expect(card('human', 'Rocketeer').weak).toEqual(['Skitterer', 'Stalker', 'Brute', 'Lobber']);
-    expect(card('human', 'Paladin').weak).toEqual(['Spitter', 'Glare Skimmer', 'Thresher', 'Dreadstrider']);
-    expect(card('alien', 'Dreadstrider').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Sentinel', 'Paladin']);
-    expect(card('human', 'Shard Hauler').weak).toEqual(['Spitter', 'Glare Skimmer', 'Thresher', 'Dreadstrider']);
-    expect(card('alien', 'Brute').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Sentinel', 'Paladin']);
+    expect(card('human', 'Paladin').weak).toEqual(['Spitter', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider']);
+    expect(card('alien', 'Dreadstrider').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Bastion', 'Sentinel', 'Paladin']);
+    expect(card('human', 'Shard Hauler').weak).toEqual(['Spitter', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider']);
+    expect(card('alien', 'Brute').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Bastion', 'Sentinel', 'Paladin']);
   });
 
   it('SHB-40, INF-3, INF-4: against the Shardborn, only rockets and heroes list the Flicker and Choir among what they beat, and only they are its weakness', () => {
@@ -69,7 +69,7 @@ describe('unit info cards', () => {
 
   it('SKM-1, INF-2, INF-3, INF-4: the Glare Skimmer card: a very tough, long-range anti-armour unit, strong against heavy armour, ground only', () => {
     expect(card('alien', 'Glare Skimmer')).toMatchObject({ cost: 950, role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: true, canAttack: true });
-    expect(card('alien', 'Glare Skimmer').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Sentinel', 'Paladin'] }]);
+    expect(card('alien', 'Glare Skimmer').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Bastion', 'Sentinel', 'Paladin'] }]);
     expect(card('alien', 'Glare Skimmer').weak).toEqual(['Rocketeer', 'Paladin']);
   });
 

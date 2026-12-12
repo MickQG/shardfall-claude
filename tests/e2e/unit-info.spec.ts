@@ -14,7 +14,7 @@ const painted = (page: Page): Promise<number> =>
     return n;
   });
 
-test('INF-1 INF-2 INF-3 INF-4: the unit sheet lists the picked faction, explains each unit in plain words and switches faction', async ({ page }) => {
+test('INF-1 INF-2 INF-3 INF-4 HVY-6: the unit sheet lists the picked faction, explains each unit in plain words and switches faction', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#menu h1 svg[role="img"]')).toHaveAttribute('aria-label', 'Shardfall');
   const panel = page.locator('#unit-info');
@@ -25,9 +25,13 @@ test('INF-1 INF-2 INF-3 INF-4: the unit sheet lists the picked faction, explains
   await expect(panel.locator('.u')).toHaveCount(Object.keys(HUMAN).length);
   await expect(panel.locator('[data-tab="human"]')).toHaveClass(/sel/);
   await panel.locator('.u', { hasText: 'Rocketeer' }).click();
-  await expect(panel.locator('.facts')).toContainText('Strong against: Heavy (Gorger, Brute, Lobber, Glare Skimmer, Thresher, Dreadstrider)');
+  await expect(panel.locator('.facts')).toContainText('Strong against: Heavy (Gorger, Brute, Lobber, Glare Skimmer, Carapace, Thresher, Dreadstrider)');
   await panel.locator('.u', { hasText: 'Shard Hauler' }).click();
   await expect(panel.locator('.facts')).toContainText('Cannot attack');
+  // Heavy infantry says it stands firm against crushers (HVY-6).
+  await panel.locator('.u', { hasText: 'Bastion' }).click();
+  await expect(panel.locator('.facts')).toContainText('Heavy infantry');
+  await expect(panel.locator('.facts')).toContainText('Cannot be crushed by tanks or walkers');
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 
