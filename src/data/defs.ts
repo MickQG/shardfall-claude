@@ -86,6 +86,8 @@ export interface UnitDef {
   crushRadius?: number;
   /** Keeps shooting at enemies in range while on a move order, without stopping (SKM-3); crushers do so too (BAL-11). */
   firesMoving?: boolean;
+  /** Heavy infantry (HVY-2): tanks and walkers cannot crush it; a hero still does. */
+  uncrushable?: boolean;
   /**
    * Turns slowly (HERO-5): facing steps (of 256 a circle) a tick. Such a unit turns in place before it walks a new way,
    * fires only at what it faces, and is never shoved by smaller units.
@@ -121,7 +123,7 @@ export interface UnitDef {
    */
   hitOnlyBy?: { types: readonly DamageType[]; heroes: boolean; highReach?: boolean };
   /** Role hint used by the AI for composition. */
-  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker';
+  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker' | 'heavyinf';
 }
 
 /**
@@ -257,6 +259,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     repair: { rate: 6, range: 3, self: 3 },
     carries: ['hum_rifleman', 'hum_rocketeer'],
   },
+  // Aegis heavy infantry (HVY-1; owner, round 7): a power-armoured pair with gauss rifles, trained at the Garrison once a
+  // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
+  hum_bastion: {
+    faction: 'human', name: 'Bastion', speed: 32, hp: 360, radius: 88, vision: 8, cost: 450, buildTime: 300, builtAt: 'hum_barracks', requires: ['hum_lab'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf',
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
+  },
   // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
   hum_sentinel: {
@@ -300,6 +308,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
+  // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair spitting acid spines, trained at the Spawn Nest once an
+  // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.
+  ali_carapace: {
+    faction: 'alien', name: 'Carapace', speed: 36, hp: 330, radius: 88, vision: 8, cost: 430, buildTime: 300, builtAt: 'ali_nest', requires: ['ali_evolver'], armor: 'heavy', regen: 2, squad: 2, uncrushable: true, role: 'heavyinf',
+    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6 },
+  },
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
   ali_thresher: {
@@ -333,6 +347,8 @@ export function canCrush(crusher: string, victim: string): boolean {
   const v = unitDef(victim);
   if (!c.crusher || v.air || v.hero) return false;
   if (c.hero) return true;
+  // Heavy infantry stands its ground against tanks and walkers (HVY-2; owner, round 7).
+  if (v.uncrushable) return false;
   if (c.walker) return !v.walker;
   return (v.squad ?? 1) > 1;
 }
