@@ -24,11 +24,12 @@ describe('unit info cards', () => {
     expect(card('alien', 'Brute')).toMatchObject({ role: 'Tank', toughness: 'Very tough', speed: 'Average', range: 'Melee', hitsAir: false, regenerates: true });
   });
 
-  it('INF-3: strong against lists armour classes taking full damage or more, with the enemy kinds in each', () => {
+  it('INF-3, BAL-19: strong against lists armour classes taking full damage or more, with the enemy kinds in each', () => {
     expect(card('human', 'Rocketeer').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
     expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
     expect(card('alien', 'Dreadstrider')).toMatchObject({ role: 'Hero tank', toughness: 'Very tough', hitsAir: true, regenerates: true });
-    expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Buildings', units: [] }]);
+    // Strong against light armour too since BAL-19 (round 6): blast does 110% to it.
+    expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
     expect(card('alien', 'Brute').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Scout Buggy'] }]);
   });
 
@@ -43,8 +44,8 @@ describe('unit info cards', () => {
     expect(card('human', 'Bulwark Tank').work).toBeNull();
   });
 
-  it('INF-4: weak against lists enemy kinds that can hit it for full damage or more', () => {
-    expect(card('human', 'Rocketeer').weak).toEqual(['Skitterer', 'Stalker', 'Brute']);
+  it('INF-4, BAL-19: weak against lists enemy kinds that can hit it for full damage or more', () => {
+    expect(card('human', 'Rocketeer').weak).toEqual(['Skitterer', 'Stalker', 'Brute', 'Lobber']);
     expect(card('human', 'Paladin').weak).toEqual(['Spitter', 'Glare Skimmer', 'Thresher', 'Dreadstrider']);
     expect(card('alien', 'Dreadstrider').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Sentinel', 'Paladin']);
     expect(card('human', 'Shard Hauler').weak).toEqual(['Spitter', 'Glare Skimmer', 'Thresher', 'Dreadstrider']);
