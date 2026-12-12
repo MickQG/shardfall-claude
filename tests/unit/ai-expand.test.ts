@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI, DIFFICULTIES, shardFields, type ShardField } from '../../src/ai/ai';
-import { crawlTarget, fieldHaulers, fieldStock, inReach, minedFields, padDistance, servingRefinery, wantsCrawl, type MinedField } from '../../src/ai/expand';
+import { crawlTarget, fieldHaulers, fieldStock, inReach, minedFields, padDistance, servingRefinery, STOCK_MIN, wantsCrawl, type MinedField } from '../../src/ai/expand';
 import { buildingDef, unitDef } from '../../src/data/defs';
 import { idealHaulers } from '../../src/data/haulers';
 import { skirmishConfig } from '../../src/data/maps';
@@ -48,6 +48,24 @@ describe('AI-43: the ideal hauler count on each mined field', () => {
     expect(fieldStock(shards, f)).toEqual({ left: 5 * 3000, tiles: 5 });
     // A refinery more than 9 tiles from the field's centre does not serve it.
     expect(servingRefinery([refinery(30, 15, [30, 14])], f)).toBeUndefined();
+  });
+
+  it('AI-43, ECO-8: a mined-out tile that regrew a few shards (ECO-4) does not count, so the ideal count does not flicker and move haulers between fields', () => {
+    const { f, shards } = rowField(7, 3000);
+    const ref = refinery(4, 4, [7, 5]);
+    shards[5 * 40 + 10] = 0;
+    shards[5 * 40 + 11] = 0;
+    const plan = (): unknown => minedFields([f], [21000], [ref], shards, 40, 'hum_hauler', 400);
+    const before = plan();
+    // One regrowth step on each mined-out tile, which the next hauler there takes at once.
+    shards[5 * 40 + 10] = 5;
+    shards[5 * 40 + 11] = 5;
+    expect(padDistance(ref, f, shards, 40)).toBe(5);
+    expect(fieldStock(shards, f)).toEqual({ left: 5 * 3000, tiles: 5 });
+    expect(plan()).toEqual(before);
+    // Left alone long enough to hold STOCK_MIN, a tile counts again.
+    shards[5 * 40 + 11] = STOCK_MIN;
+    expect(padDistance(ref, f, shards, 40)).toBe(4);
   });
 
   it('AI-43: its target is the sum over the fields it mines; a field without a refinery beside it wants none', () => {

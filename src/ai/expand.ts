@@ -32,13 +32,21 @@ export function buildingGap(b: BuildingSnap, x: number, y: number): number {
   return Math.max(b.tx - x, x - (b.tx + d.w - 1), 0, b.ty - y, y - (b.ty + d.h - 1));
 }
 
-/** Shards left on a field, and its tiles still holding shards. */
+/**
+ * A tile counts toward a field's plan (its size and pad distance, AI-43) only while it holds at least this many shards.
+ * An emptied tile regrows a few shards at a time (ECO-4) that the next hauler takes at once; counted, such tiles made
+ * the ideal counts flicker by two or more as they came and went, and the AI moved haulers back and forth between its
+ * home fields (AI-18, ECO-8).
+ */
+export const STOCK_MIN = 25;
+
+/** Shards left on a field, and its tiles still holding shards (STOCK_MIN or more). */
 export function fieldStock(shards: ArrayLike<number>, f: ShardField): { left: number; tiles: number } {
   let left = 0;
   let tiles = 0;
   for (const t of f.tiles) {
     const s = shards[t] as number;
-    if (s > 0) {
+    if (s >= STOCK_MIN) {
       left += s;
       tiles++;
     }
@@ -62,12 +70,12 @@ export function servingRefinery(buildings: readonly BuildingSnap[], f: ShardFiel
   return best;
 }
 
-/** Tiles from a refinery's dock pad (its footprint centre while it has none) to the nearest tile of a field still holding shards (ECO-10). */
+/** Tiles from a refinery's dock pad (its footprint centre while it has none) to the nearest tile of a field still holding shards (STOCK_MIN or more; ECO-10). */
 export function padDistance(ref: BuildingSnap, f: ShardField, shards: ArrayLike<number>, width: number): number {
   const d = buildingDef(ref.kind);
   const [px, py] = ref.pad ?? [ref.tx + (d.w - 1) / 2, ref.ty + (d.h - 1) / 2];
   let best = Infinity;
-  for (const t of f.tiles) if ((shards[t] as number) > 0) best = Math.min(best, Math.hypot((t % width) - px, Math.floor(t / width) - py));
+  for (const t of f.tiles) if ((shards[t] as number) >= STOCK_MIN) best = Math.min(best, Math.hypot((t % width) - px, Math.floor(t / width) - py));
   return best;
 }
 
