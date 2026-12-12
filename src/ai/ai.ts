@@ -157,7 +157,7 @@ const RING: readonly (readonly [number, number])[] = [
   [Math.SQRT1_2, -Math.SQRT1_2],
 ];
 
-export type Role = 'inf' | 'at' | 'tank' | 'art' | 'air' | 'scout' | 'walker';
+export type Role = 'inf' | 'at' | 'tank' | 'art' | 'air' | 'scout' | 'walker' | 'hvy';
 
 /** A shard field: a patch of shard tiles (8-way neighbours), by its tiles and centre (AI-18). */
 export interface ShardField {
@@ -212,7 +212,7 @@ export function homeFields(map: MapDef, home: { tx: number; ty: number }): Shard
 }
 
 export const roleOf = (d: UnitDef): Role =>
-  d.role === 'infantry' || d.role === 'raider' ? 'inf' : d.role === 'antiarmor' ? 'at' : d.role === 'tank' ? 'tank' : d.role === 'artillery' ? 'art' : d.role === 'air' ? 'air' : d.role === 'walker' ? 'walker' : 'scout';
+  d.role === 'infantry' || d.role === 'raider' ? 'inf' : d.role === 'antiarmor' ? 'at' : d.role === 'tank' ? 'tank' : d.role === 'artillery' ? 'art' : d.role === 'air' ? 'air' : d.role === 'walker' ? 'walker' : d.role === 'heavyinf' ? 'hvy' : 'scout';
 
 export interface Intel {
   /** Fractions (0..1) of recently seen armed enemy units. */
@@ -221,6 +221,8 @@ export interface Intel {
   light: number;
   /** Fraction that are infantry squads (BAL-6). */
   squads?: number;
+  /** Fraction that are crushers: tanks, walkers and heroes that drive over infantry (HVY-4). */
+  crushers?: number;
   /**
    * Fraction that are aircraft only some weapons can hit (`hitOnlyBy`, SHB-40), with their limit: a weapon outside it is
    * no answer to them (the Shardborn's Flicker: only rockets and heroes).
@@ -229,8 +231,9 @@ export interface Intel {
   total: number;
 }
 
-// Walkers are not in the weighted mix: the walker share (WLK-7, walkerShare) decides when the factory trains one.
-const BASE_WEIGHTS: Record<Role, number> = { inf: 0.28, at: 0.2, tank: 0.32, art: 0.08, air: 0.08, scout: 0.04, walker: 0 };
+// Walkers and heavy infantry are not in the weighted mix: the walker share (WLK-7, walkerShare) and the heavy-infantry
+// share (HVY-4, heavyInfantryShare) decide when the factory or barracks trains one.
+const BASE_WEIGHTS: Record<Role, number> = { inf: 0.28, at: 0.2, tank: 0.32, art: 0.08, air: 0.08, scout: 0.04, walker: 0, hvy: 0 };
 /** The Doomsday mix (AI-15): tech units (tanks, artillery) over cheap ones; its rifles come from the infantry floor. */
 const TECH_TILT: Partial<Record<Role, number>> = { tank: 0.4, art: 0, at: -0.08, inf: -0.22 };
 
@@ -361,6 +364,28 @@ export const walkerOr = (walker: string | null, skim: string | null, usual: stri
 
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
+
+/** Of the kinds a building can train, its heavy infantry (the Bastion, Carapace or Facetguard, HVY-1), or null. */
+export const heavyOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).role === 'heavyinf') ?? null;
+
+/** Share of crushers among the armed enemies seen lately at or above which the AI trains more heavy infantry (HVY-4). */
+export const CRUSHER_HEAVY = 0.3;
+/** Basic infantry (rifles and anti-armour squads, alive and queued) an AI has before its barracks trains heavy infantry (HVY-4). */
+export const HEAVY_INFANTRY_FLOOR = 3;
+
+/**
+ * The share of its army's value an AI keeps in heavy infantry once its lab stands (HVY-4): about an eighth, a fifth
+ * when crushers (tanks, walkers, heroes) are at least CRUSHER_HEAVY of the armed enemies it has seen lately.
+ */
+export const heavyInfantryShare = (intel: Intel): number => ((intel.crushers ?? 0) >= CRUSHER_HEAVY ? 0.2 : 0.12);
+
+/**
+ * Whether the next unit from a barracks that can train heavy infantry `heavy` should be one (HVY-4): while the credits'
+ * worth of heavy infantry (alive and queued) stays below `share` of the army's value with this one added, and the army
+ * already has HEAVY_INFANTRY_FLOOR basic infantry squads, so heavy infantry never starves the cheap squads.
+ */
+export const wantsHeavy = (heavyValue: number, armyValue: number, share: number, heavy: string, basic: number): boolean =>
+  basic >= HEAVY_INFANTRY_FLOOR && heavyValue < share * (armyValue + unitDef(heavy).cost);
 
 /** Launch a wave only with a real army that clearly outclasses what we know of the target. */
 /**
@@ -770,6 +795,8 @@ export interface AiRules {
    * still comes ahead of a due walker; at or above it the walker comes first. 0: the walker always first.
    */
   walkerArt: number;
+  /** (HVY-4) Trains heavy infantry once its lab stands, about an eighth of its army's value; off: never trains it. */
+  heavies: boolean;
   /** (AI-29) Aegis trains Field Menders, one for every three tanks; off: none (so neither of the two below applies). */
   menders: boolean;
   /** (AI-29) Badly damaged tanks fall back to a Field Mender until mended. */
@@ -834,6 +861,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   skimAt: MOSTLY_HEAVY,
   walkers: true,
   walkerArt: 0.2,
+  heavies: true,
   menders: true,
   menderFallback: true,
   menderLoad: true,
@@ -931,7 +959,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0, instead: {} }, detachments: 0, detached: 0 };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0, instead: {} }, detachments: 0, detached: 0 };
   /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
   protected readonly menders: MenderPlan;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -1731,6 +1759,8 @@ export class AI {
       let best: UnitSnap | null = null;
       let bd = SCATTER_R * FP;
       for (const f of crushers) {
+        // Heavy infantry stands its ground before tanks and walkers that cannot crush it (HVY-2, HVY-4).
+        if (!canCrush(f.kind, u.kind)) continue;
         const d = Math.hypot(f.x - u.x, f.y - u.y);
         if (d < bd || (d === bd && (best === null || f.id < best.id))) {
           bd = d;
@@ -1857,6 +1887,7 @@ export class AI {
     let heavy = 0;
     let light = 0;
     let squads = 0;
+    let crushers = 0;
     let total = 0;
     let warded = 0;
     let limit: UnitDef['hitOnlyBy'];
@@ -1865,6 +1896,7 @@ export class AI {
       if (!d || !d.weapon || c.tick - e.t > within) continue;
       total++;
       if ((d.squad ?? 1) > 1) squads++;
+      if (d.crusher) crushers++;
       if (d.armor === 'air' && d.hitOnlyBy) {
         warded++;
         limit = d.hitOnlyBy;
@@ -1873,8 +1905,8 @@ export class AI {
       else if (d.armor === 'heavy') heavy++;
       else light++;
     }
-    if (total === 0) return { air: 0, heavy: 0, light: 0, squads: 0, total: 0 };
-    return { air: air / total, heavy: heavy / total, light: light / total, squads: squads / total, ...(limit ? { warded: { share: warded / total, limit } } : {}), total };
+    if (total === 0) return { air: 0, heavy: 0, light: 0, squads: 0, crushers: 0, total: 0 };
+    return { air: air / total, heavy: heavy / total, light: light / total, squads: squads / total, crushers: crushers / total, ...(limit ? { warded: { share: warded / total, limit } } : {}), total };
   }
 
   /** Cost-weighted strength of the remembered enemy army and defences within `r` tiles of a tile. */
@@ -2153,7 +2185,7 @@ export class AI {
 
   /** Its army by role, the units queued in its buildings counted in, and the queued units by kind. */
   private roleCounts(c: Ctx): { counts: Record<Role, number>; queued: Map<string, number> } {
-    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0 };
+    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0 };
     for (const u of this.strengthOf(c)) counts[roleOf(unitDef(u.kind))]++;
     if (this.scoutId >= 0) counts.scout++;
     if (this.standing >= 0) counts.scout++;
@@ -2238,12 +2270,14 @@ export class AI {
     }
     let armyValue = 0;
     let walkerValue = 0;
+    let heavyValue = 0;
     let artValue = 0;
     const tally = (kind: string, n: number): void => {
       const d = unitDef(kind);
       if (!d.weapon || d.capacity !== undefined || d.repair) return;
       armyValue += d.cost * n;
       if (d.walker) walkerValue += d.cost * n;
+      if (d.role === 'heavyinf') heavyValue += d.cost * n;
       if (roleOf(d) === 'art') artValue += d.cost * n;
     };
     for (const u of this.strengthOf(c)) tally(u.kind, 1);
@@ -2254,6 +2288,9 @@ export class AI {
       scoutWanted = standingNow + this.standingOrdered < slots && c.tick - this.standingLostAt >= this.replaceGap;
       extraScouts = this.plan === 'raider' ? RAIDER_SCOUTS - this.armyScouts.size - (queuedScouts - this.standingOrdered) : 0;
     }
+
+    // Heavy infantry once the lab stands (HVY-4): about `hvyShare` of the army's value, more against crushers.
+    const hvyShare = heavyInfantryShare(intel);
 
     // One Field Mender for every three tanks, alive and queued (AI-29).
     let menderWant = this.menderWant(c, queued);
@@ -2272,7 +2309,8 @@ export class AI {
           unitDef(k).requires.every((r) => c.buildings.some((x) => x.kind === r)) &&
           !(unitDef(k).hero && (queued.has(k) || c.own.some((u) => u.kind === k))) &&
           !(roleOf(unitDef(k)) === 'art' && guns >= gunCap) &&
-          !(unitDef(k).walker && !this.rules.walkers),
+          !(unitDef(k).walker && !this.rules.walkers) &&
+          !(unitDef(k).role === 'heavyinf' && !this.rules.heavies),
       );
       // Its hero takes the field whenever it is available and affordable with credits to spare (HERO-1).
       // A hero it saves for (SHB-25) needs no credits to spare.
@@ -2294,7 +2332,10 @@ export class AI {
       // left the Aegis half as many walkers as the Vrax (ROS-4). The usual mix keeps the other slots.
       const walker = walkerOf(allowed);
       const walkerNow = walker !== null && wantsWalker(walkerValue, armyValue, share, walker) ? walker : null;
-      const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker);
+      // Heavy infantry is trained only for its share (HVY-4), as walkers are, once the cheap squads have their floor.
+      const heavy = heavyOf(allowed);
+      const heavyNow = heavy !== null && wantsHeavy(heavyValue, armyValue, hvyShare, heavy, counts.inf + counts.at) ? heavy : null;
+      const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker && k !== heavy);
       const skimFirst = armoured && skimmer !== null && (intel.squads ?? 0) <= INFANTRY_HEAVY;
       // A few Brutes beside the Skimmers to screen them (AI-33): one for every SCREEN_PER Skimmers, alive and queued.
       const brute = skimFirst && this.rules.screen ? allowed.find((k) => unitDef(k).crusher && !unitDef(k).hero && !unitDef(k).walker) : undefined;
@@ -2314,7 +2355,7 @@ export class AI {
             rifle ??
             gun ??
             mender ??
-            walkerOr(walkerNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
+            walkerOr(walkerNow ?? heavyNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
       if (walkerNow !== null) {
         this.stats.walkerPasses.wanted++;
         if (pick !== walkerNow) this.stats.walkerPasses.instead[pick ?? '-'] = (this.stats.walkerPasses.instead[pick ?? '-'] ?? 0) + 1;

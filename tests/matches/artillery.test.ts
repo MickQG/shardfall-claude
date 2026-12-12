@@ -6,7 +6,7 @@ import { aiRules, rulesLine } from './aiRules';
 import { playMatches } from './pool';
 
 describe('AI artillery in full matches', () => {
-  it('AI-19: against an infantry-heavy opponent artillery is a clearly larger share of the army value (sixteen games)', async () => {
+  it('AI-19, HVY-7: against an infantry-heavy opponent artillery is a clearly larger share of the army value (sixteen games)', async () => {
     // Seeds 1 to 8, each played from both sides (round 6, issue #227): the old three games (seeds 1 and 2) were a lucky
     // draw. On these sixteen games the old regrowth scored 5 games at or below 0.08 itself, so one game lost early, before
     // its artillery tech, failed the old per-game mark however the AI chose its units.

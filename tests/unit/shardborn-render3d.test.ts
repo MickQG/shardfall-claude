@@ -20,7 +20,7 @@ const MS = 50;
 
 describe('SHB-19: the Shardborn in the 3D match view', () => {
   it('SHB-19: every Shardborn unit and building, and the Root Spire dock, has a match model in the crystal style', () => {
-    expect(SHB_UNITS).toHaveLength(9);
+    expect(SHB_UNITS).toHaveLength(10);
     expect(SHB_BUILDINGS).toHaveLength(8);
     for (const k of SHB_UNITS) {
       const def = UNIT_RIGS[k]!();

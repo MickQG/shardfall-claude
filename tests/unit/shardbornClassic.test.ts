@@ -11,7 +11,7 @@ const shb = (o: Record<string, unknown>): string[] => Object.keys(o).filter((k) 
 
 describe('Shardborn in the classic view', () => {
   it('SHB-20: every Shardborn unit and building kind has a voxel model in crystal colours that bakes with team colour showing', () => {
-    expect(shb(UNIT_DEFS).length).toBe(9);
+    expect(shb(UNIT_DEFS).length).toBe(10);
     expect(shb(BUILDING_DEFS).length).toBe(8);
     const models = [...shb(UNIT_DEFS).map((k) => UNIT_MODELS[k]!().hull), ...shb(BUILDING_DEFS).map((k) => BUILDING_MODELS[k]!())];
     for (const m of models) {

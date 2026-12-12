@@ -35,7 +35,7 @@ export interface SceneSlot {
 /** The HQ stands at the centre of the scene (tiles; x right, z toward the camera at the start). */
 export const HQ_SPOT = { x: 0, z: 0 } as const;
 /** Radius of the ring the units stand on around the HQ, tiles (MENU-10: 4.5 to 6; small enough that the ring fits the free strip). */
-export const RING_RADIUS = 4.8;
+export const RING_RADIUS = 5.4;
 /** The hero's place on the ring (radians from +x toward +z): toward the camera at the start, a little to the right. */
 export const HERO_ANGLE = Math.PI / 2 - 0.3;
 /** Width of the arc the shard field takes, radians (about 90 degrees). */
@@ -53,13 +53,19 @@ const FIELD_EDGE = 0.14;
 /**
  * Ring places of `n` slots (the hero and the other kinds), as offsets from the field's centre, and the hero's slot: the hero
  * always at its own angle, the rest a step apart either side of it, the step closing up as more kinds share the arc. Six
- * slots give the evenly spaced ring of SLOT_STEP; a seventh (the Vrax Glare Skimmer) closes them up a little.
+ * slots give the evenly spaced ring of SLOT_STEP; more close them up, the hero taking the slot that leaves the widest
+ * step between the field's edges (the arc behind it is shorter than the one ahead of it).
  */
-function ringSlots(n: number): { offsets: number[]; hero: number } {
-  const hero = Math.floor((n - 1) / 2);
+function ringSlots(n: number): { offsets: number[]; hero: number; step: number } {
   const heroAt = slotOffset(HERO_SLOT);
-  const step = Math.min(SLOT_STEP, (heroAt - FIELD_ARC / 2 - FIELD_EDGE) / hero);
-  return { offsets: [...Array(n)].map((_, i) => heroAt + step * (i - hero)), hero };
+  const below = heroAt - FIELD_ARC / 2 - FIELD_EDGE;
+  const above = Math.PI * 2 - FIELD_ARC / 2 - FIELD_EDGE - heroAt;
+  const stepFor = (h: number): number => Math.min(SLOT_STEP, h > 0 ? below / h : Infinity, n - 1 - h > 0 ? above / (n - 1 - h) : Infinity);
+  // From the middle slot outward, so a tie keeps the hero in the middle.
+  let hero = Math.floor((n - 1) / 2);
+  for (let h = 0; h < n; h++) if (stepFor(h) > stepFor(hero) + 1e-9) hero = h;
+  const step = stepFor(hero);
+  return { offsets: [...Array(n)].map((_, i) => heroAt + step * (i - hero)), hero, step };
 }
 
 /** The order the other kinds take the free slots: nearest the hero first, alternating sides. */
@@ -78,13 +84,15 @@ export const HAULER_RADIUS = 4.7;
 export function sceneSlots(f: SceneFaction): Record<string, SceneSlot> {
   const cast = SCENE_CAST[f];
   const r = stream(SHARD_SEEDS[f] ^ 0x51);
+  const { offsets, hero, step } = ringSlots(cast.others.length + 1);
+  // The jitter shrinks with the step, so a crowded ring stays evenly spaced.
+  const loose = step / SLOT_STEP;
   const at = (a: number, rad: number, jitter: boolean): SceneSlot => {
-    const aa = a + (jitter ? (r() - 0.5) * 0.1 : 0);
-    const rr = rad + (jitter ? (r() - 0.5) * 0.4 : 0);
+    const aa = a + (jitter ? (r() - 0.5) * 0.1 * loose : 0);
+    const rr = rad + (jitter ? (r() - 0.5) * 0.4 * loose : 0);
     return { x: HQ_SPOT.x + Math.cos(aa) * rr, z: HQ_SPOT.z + Math.sin(aa) * rr, heading: aa };
   };
   const out: Record<string, SceneSlot> = {};
-  const { offsets, hero } = ringSlots(cast.others.length + 1);
   const order = otherOrder(offsets.length, hero);
   out[cast.hero] = at(FIELD_ANGLE + offsets[hero]!, RING_RADIUS, false);
   cast.others.forEach((k, i) => {

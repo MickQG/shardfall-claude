@@ -56,6 +56,32 @@ function rifleman(rocket: boolean): UnitModel {
   return { hull: m };
 }
 
+/**
+ * Bastion (HVY-5) in the classic view: a bulkier power-armoured figure than the rifleman, with broad team pauldrons, a
+ * closed helmet with a lit visor, a glowing power pack and a long gauss rifle with lit coils.
+ */
+function bastion(): UnitModel {
+  const m = unit(16, 12, 17, [STEEL, STEEL_D, RUBBER, TEAM, HELMET, GLASS, GUN, RAIL]);
+  box(m, 4, 3, 0, 4, 2, 2, 3); // boots
+  box(m, 4, 7, 0, 4, 2, 2, 3);
+  box(m, 4, 3, 2, 3, 2, 5, 2); // armoured legs
+  box(m, 4, 7, 2, 3, 2, 5, 2);
+  box(m, 6, 3, 4, 1, 2, 1, 4); // team knee guards
+  box(m, 6, 7, 4, 1, 2, 1, 4);
+  box(m, 3, 2, 7, 5, 8, 5, 5); // cuirass
+  box(m, 8, 4, 8, 1, 4, 3, 4); // team chest plate
+  box(m, 3, 0, 11, 5, 3, 2, 4); // team pauldrons, standing out past the body
+  box(m, 3, 9, 11, 5, 3, 2, 4);
+  box(m, 1, 3, 7, 2, 6, 5, 7); // power pack
+  box(m, 0, 5, 8, 1, 2, 3, 8); // its glowing cell
+  box(m, 4, 4, 12, 4, 4, 4, 1); // helmet
+  box(m, 8, 4, 14, 1, 4, 1, 6); // visor slit
+  box(m, 5, 9, 7, 9, 2, 2, 7); // gauss rifle
+  for (const x of [10, 12]) box(m, x, 9, 7, 1, 3, 3, 8); // lit coils
+  box(m, 14, 9, 7, 2, 2, 2, 1); // muzzle block
+  return { hull: m };
+}
+
 function buggy(): UnitModel {
   const m = unit(16, 10, 9, [STEEL, STEEL_D, RUBBER, TEAM, GLASS, GUN]);
   for (const x of [2, 10]) for (const y of [0, 8]) box(m, x, y, 0, 4, 2, 4, 3); // wheels
@@ -242,6 +268,32 @@ function spitter(): UnitModel {
   return { hull: m };
 }
 
+/**
+ * Carapace (HVY-5) in the classic view: an upright, hulking Vrax with a domed team shell over its back, bone spines
+ * rising from it, a low head and a bone spine launcher with a glowing throat on its right arm.
+ */
+function carapace(): UnitModel {
+  const m = unit(16, 14, 17, [HIVE, HIVE_D, HIVE_L, SAC, TEAM, BONE]);
+  for (const y of [3, 9]) {
+    box(m, 6, y, 0, 3, 2, 1, 6); // bone toes
+    box(m, 5, y, 1, 2, 2, 3, 2); // shins
+    box(m, 4, y, 4, 2, 2, 3, 1); // thighs
+  }
+  sphere(m, 6, 7, 9, 4, 1); // torso
+  sphere(m, 5, 7, 11, 4.6, 5); // domed team shell
+  sphere(m, 6, 7, 10, 3.6, 1);
+  box(m, 1, 6, 8, 2, 2, 4, 2); // shell rim
+  for (const [x, y] of [[3, 5], [4, 7], [3, 9]] as const) box(m, x, y, 15, 1, 1, 2, 6); // bone spines on the shell
+  for (const y of [5, 9]) box(m, 3, y, 16, 1, 1, 1, 4); // glowing acid tips
+  sphere(m, 10, 7, 9, 2, 3); // head
+  box(m, 12, 6, 9, 1, 1, 1, 4); // eyes
+  box(m, 12, 8, 9, 1, 1, 1, 4);
+  box(m, 7, 11, 7, 8, 2, 2, 6); // spine launcher on the right arm
+  box(m, 15, 11, 7, 1, 2, 2, 4); // its glowing throat
+  box(m, 8, 1, 6, 6, 1, 2, 6); // bone blade on the left arm
+  return { hull: m };
+}
+
 function stalker(): UnitModel {
   const m = unit(24, 10, 10, [HIVE, HIVE_D, HIVE_L, TEAM, BONE]);
   sphere(m, 6, 5, 4, 2.8, 1);
@@ -399,6 +451,7 @@ function strider(): UnitModel {
 export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   hum_rifleman: () => rifleman(false),
   hum_rocketeer: () => rifleman(true),
+  hum_bastion: bastion,
   hum_buggy: buggy,
   hum_tank: tank,
   hum_artillery: artillery,
@@ -409,6 +462,7 @@ export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   ali_gorger: gorger,
   ali_skitter: skitter,
   ali_spitter: spitter,
+  ali_carapace: carapace,
   ali_stalker: stalker,
   ali_brute: brute,
   ali_lobber: lobber,

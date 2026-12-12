@@ -86,6 +86,8 @@ export interface UnitDef {
   crushRadius?: number;
   /** Keeps shooting at enemies in range while on a move order, without stopping (SKM-3); crushers do so too (BAL-11). */
   firesMoving?: boolean;
+  /** Heavy infantry (HVY-2): tanks and walkers cannot crush it; a hero still does. */
+  uncrushable?: boolean;
   /**
    * Turns slowly (HERO-5): facing steps (of 256 a circle) a tick. Such a unit turns in place before it walks a new way,
    * fires only at what it faces, and is never shoved by smaller units.
@@ -121,7 +123,7 @@ export interface UnitDef {
    */
   hitOnlyBy?: { types: readonly DamageType[]; heroes: boolean; highReach?: boolean };
   /** Role hint used by the AI for composition. */
-  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker';
+  role: 'harvester' | 'infantry' | 'antiarmor' | 'scout' | 'tank' | 'artillery' | 'air' | 'raider' | 'support' | 'walker' | 'heavyinf';
 }
 
 /**
@@ -164,8 +166,10 @@ export interface BuildingDef {
 export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, number>>>> = {
   pierce: { light: 100, heavy: 40, structure: 30, air: 100 },
   rocket: { light: 45, heavy: 150, structure: 80, air: 120 },
-  // light 110 (was 80) since BAL-19 (owner, round 6): artillery counters massed infantry.
-  blast: { light: 110, heavy: 90, structure: 150, air: 0 },
+  // light 110 (was 80) since BAL-19 (owner, round 6): artillery counters massed infantry. air 100 (was 0) since HERO-11
+  // (owner, round 7): the heroes' main guns fire blast shells and still hit the aircraft they aim at; artillery cannot aim
+  // at aircraft (`antiAir: false`), so for it nothing changes.
+  blast: { light: 110, heavy: 90, structure: 150, air: 100 },
   claw: { light: 110, heavy: 80, structure: 60, air: 0 },
   // Small raiders' bites and slashes: deadly to infantry, little more than a nuisance to armour (BAL-3).
   bite: { light: 110, heavy: 40, structure: 50, air: 0 },
@@ -244,7 +248,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   hum_tank: {
     faction: 'human', name: 'Bulwark Tank', speed: 42, hp: 550, radius: 104, vision: 7, cost: 800, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', crusher: true, role: 'tank',
-    weapon: { damage: 38, range: 5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
+    // Range 6 again since the owner's round 7 (BAL-18; it was 5 from 2026-12-06).
+    weapon: { damage: 38, range: 6, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
   },
   hum_artillery: {
     faction: 'human', name: 'Hammer Artillery', speed: 26, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
@@ -257,6 +262,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     repair: { rate: 6, range: 3, self: 3 },
     carries: ['hum_rifleman', 'hum_rocketeer'],
   },
+  // Aegis heavy infantry (HVY-1; owner, round 7): a power-armoured pair with gauss rifles, trained at the Garrison once a
+  // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
+  hum_bastion: {
+    faction: 'human', name: 'Bastion', speed: 32, hp: 360, radius: 88, vision: 8, cost: 450, buildTime: 300, builtAt: 'hum_barracks', requires: ['hum_lab'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf',
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
+  },
   // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
   hum_sentinel: {
@@ -268,7 +279,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // time, and it slowly repairs itself. Heroes fire slow, heavy shots that burst over an area (HERO-4).
   hum_paladin: {
     faction: 'human', name: 'Paladin', speed: 20, hp: 6000, radius: 180, vision: 9, cost: 3000, buildTime: 900, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', regen: 2, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 256, turnRate: 4, role: 'tank',
-    weapon: { damage: 105, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
+    // Blast shells (HERO-11; owner, round 7: it was rocket).
+    weapon: { damage: 105, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
     // The shoulder missile pods (HERO-7): a salvo of four every 4 s at range 9, ground and air.
     weapon2: { damage: 18, range: 9, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 12, splash: 1, indirect: true, arc: 43, salvo: { count: 4, gap: 3 } },
   },
@@ -300,6 +312,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
+  // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an
+  // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.
+  ali_carapace: {
+    faction: 'alien', name: 'Carapace', speed: 36, hp: 330, radius: 88, vision: 8, cost: 430, buildTime: 300, builtAt: 'ali_nest', requires: ['ali_evolver'], armor: 'heavy', regen: 2, squad: 2, uncrushable: true, role: 'heavyinf',
+    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6 },
+  },
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
   ali_thresher: {
@@ -310,7 +328,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // it regenerates.
   ali_strider: {
     faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 6000, radius: 150, vision: 10, cost: 3000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
-    weapon: { damage: 120, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
+    // Blast shells (HERO-11; owner, round 7: it was rocket).
+    weapon: { damage: 120, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
   },
 
   // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----
@@ -333,6 +352,8 @@ export function canCrush(crusher: string, victim: string): boolean {
   const v = unitDef(victim);
   if (!c.crusher || v.air || v.hero) return false;
   if (c.hero) return true;
+  // Heavy infantry stands its ground against tanks and walkers (HVY-2; owner, round 7).
+  if (v.uncrushable) return false;
   if (c.walker) return !v.walker;
   return (v.squad ?? 1) > 1;
 }

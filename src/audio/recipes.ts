@@ -291,6 +291,8 @@ export function paletteOf(faction: Faction): { inharmonic: number; ringing: numb
 /** Base pitch of each unit kind's acknowledgement: light units chirp high, heavy ones speak low. */
 const ACK_PITCH: Readonly<Record<string, number>> = {
   hum_hauler: 300, hum_rifleman: 880, hum_rocketeer: 760, hum_buggy: 1040, hum_tank: 420, hum_artillery: 340, hum_paladin: 200, hum_mender: 560, hum_sentinel: 250,
+  // Heavy infantry (HVY-5): each a step below its faction's light infantry, a heavier voice from the same squad.
+  hum_bastion: 640, ali_carapace: 620, shb_facetguard: 335,
   ali_gorger: 180, ali_skitter: 1200, ali_spitter: 900, ali_stalker: 1400, ali_brute: 150, ali_lobber: 260, ali_skimmer: 340, ali_thresher: 220, ali_strider: 120,
   // Shardborn (SHB-32): a glass tone, pitched by kind as the others are; an octave below the others (SHB-42), so even the
   // highest kind's glass partials stay under CRYSTAL_TOP.
@@ -470,6 +472,8 @@ const MOVE_CLASS: Readonly<Record<string, MoveClass>> = {
   ali_gorger: 'walker', ali_brute: 'walker', ali_lobber: 'walker', ali_strider: 'walker', ali_thresher: 'walker', ali_skitter: 'swarm', ali_spitter: 'swarm', ali_stalker: 'swarm', ali_skimmer: 'skim',
   // Shardborn (SHB-32): floaters and flyers hum, legged crystals step on glass, the Geode rolls and grinds, squads patter.
   shb_tumbler: 'glassHum', shb_flicker: 'glassHum', shb_choir: 'glassHum', shb_monolith: 'glassStep', shb_lens: 'glassStep', shb_heartstone: 'glassStep', shb_geode: 'glassRoll', shb_shardling: 'glassPatter', shb_lancer: 'glassPatter',
+  // Heavy infantry (HVY-5): Aegis power armour marches, Vrax chitin scuttles, the Facetguard hums as it floats (owner, round 7).
+  hum_bastion: 'infantry', ali_carapace: 'swarm', shb_facetguard: 'glassHum',
 };
 /** The movement sound class of a unit kind, or null for kinds that make none. */
 export const moveClass = (kind: string): MoveClass | null => MOVE_CLASS[kind] ?? null;

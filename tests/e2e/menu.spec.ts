@@ -192,3 +192,35 @@ test('SHB-17 MENU-1: the menu offers the Shardborn, an opponent faction pick, an
   await page.waitForURL(/faction=crystal&enemy=alien/);
   await page.waitForSelector('body[data-ready="true"]', { timeout: 60_000 });
 });
+
+test('MENU-16: on laptop and widescreen windows every menu panel fits without scrolling and START is in view', async ({ page }) => {
+  // Layout only: without the panel's slide-in (MENU-13), each panel is measured at rest.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const size of [{ width: 1280, height: 600 }, { width: 1366, height: 650 }, { width: 1536, height: 730 }, { width: 1920, height: 950 }, { width: 2560, height: 950 }, { width: 3440, height: 1300 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await expect(page.locator('#menu .card').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const mode of ['single', 'multi', 'howto', 'settings']) {
+      await page.locator(`#menu .rail [data-mode="${mode}"]`).click();
+      await expect(page.locator(`#menu [data-panel="${mode}"]`)).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const over = (s: string): number => {
+          const el = document.querySelector<HTMLElement>(s)!;
+          return el.scrollHeight - el.clientHeight;
+        };
+        return { main: over('#menu .main'), rail: over('#menu .rail') };
+      });
+      const where = `${mode} at ${size.width}x${size.height}`;
+      expect(fit.main, where).toBeLessThanOrEqual(1);
+      expect(fit.rail, where).toBeLessThanOrEqual(1);
+      if (mode === 'single') {
+        const go = await page.locator('#menu #go').boundingBox();
+        expect(go, where).not.toBeNull();
+        expect(go!.y, where).toBeGreaterThanOrEqual(0);
+        expect(go!.y + go!.height, where).toBeLessThanOrEqual(size.height);
+        expect(go!.x + go!.width, where).toBeLessThanOrEqual(size.width);
+      }
+    }
+  }
+});

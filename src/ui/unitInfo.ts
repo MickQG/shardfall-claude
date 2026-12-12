@@ -19,6 +19,8 @@ export interface UnitCard {
   aura: string | null;
   /** What a crusher runs over (BAL-1, BAL-10, WLK-4), in plain words, or null for a unit that crushes nothing. */
   crushes: string | null;
+  /** Heavy infantry's footing against crushers (HVY-6) in plain words, or null for a unit that can be crushed as usual. */
+  uncrushable: string | null;
   /** Armour classes the weapon deals full damage or more to, with the kinds of that class in the opposing faction. */
   strong: { armour: string; units: string[] }[];
   /** Enemy kinds that can hit this unit for full damage or more, but those it kites (fires on the move and out-ranges, hurting them). */
@@ -57,7 +59,7 @@ export function statMax(): UnitStats {
 /** How full a bar is, 0..1: the square root of the share of the largest, so small units still show (INF-7). */
 export const statFill = (value: number, max: number): number => (max > 0 ? Math.sqrt(Math.max(0, value) / max) : 0);
 
-const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Repair and transport', walker: 'Anti-armour' };
+const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Repair and transport', walker: 'Anti-armour', heavyinf: 'Heavy infantry' };
 const ARMOUR: readonly [ArmorType, string][] = [
   ['light', 'Light'],
   ['heavy', 'Heavy'],
@@ -97,9 +99,13 @@ export const auraOf = (d: UnitDef): string | null => (d.aura ? `Boosts the firep
 export function crushesOf(d: UnitDef): string | null {
   if (!d.crusher) return null;
   if (d.hero) return 'Every ground unit but a hero';
-  if (d.walker) return 'Infantry and smaller vehicles (not heroes or other walkers)';
-  return 'Infantry squads';
+  // Heavy infantry stands its ground against tanks and walkers (HVY-2, HVY-6).
+  if (d.walker) return 'Infantry and smaller vehicles (not heavy infantry, heroes or other walkers)';
+  return 'Infantry squads (not heavy infantry)';
 }
+
+/** What heavy infantry says of crushers (HVY-2, HVY-6). */
+export const UNCRUSHABLE_TEXT = 'Cannot be crushed by tanks or walkers';
 
 /** A unit kind's tech tier (INF-6): the highest tier of the building that trains it and the buildings it requires. */
 export const unitTier = (d: UnitDef): number => Math.max(...[d.builtAt, ...d.requires].map((b) => BUILDING_DEFS[b]?.tier ?? 1));
@@ -131,6 +137,7 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         work: workOf(d),
         aura: auraOf(d),
         crushes: crushesOf(d),
+        uncrushable: d.uncrushable ? UNCRUSHABLE_TEXT : null,
         // Unit armour classes the enemy fields no unit of (no aircraft, since the heroes replaced them) are left out.
         strong: w
           ? ARMOUR.filter(([a]) => hurts(w, a))

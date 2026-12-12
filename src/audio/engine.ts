@@ -745,22 +745,19 @@ export class AudioEngine {
         break;
       }
       case 'aura': {
-        // Shardborn (SHB-33, SHB-42): a slow, warm pad. Two sines a few cents apart and a soft octave swell in over a third
-        // of the note through a gentle low-pass (no resonant peak) that opens slowly: never a struck note.
-        const g = env(0.045, dur * 0.35, dest);
+        // Shardborn (SHB-33, SHB-42, SHB-43): a slow, warm pad. Two sines a few cents apart swell in over nearly half the
+        // note through a gentle low-pass (no resonant peak) that opens slowly: never a struck note. No octave over them and
+        // quieter than the score's pad (SHB-43, round 7: the octave swell read as a horn call).
+        const g = env(0.028, dur * 0.45, dest);
         const l = lowpass(...MUSIC_PATCHES.aura.lp!, dur * 0.6, MUSIC_PATCHES.aura.q!, g);
         osc('sine', f, l);
         osc('sine', f, l).detune.value = 6;
-        const o = c.createGain();
-        o.gain.value = 0.35;
-        o.connect(l);
-        osc('sine', f * 2, o).detune.value = -4;
         break;
       }
       case 'pulse': {
         // Shardborn (SHB-33, SHB-42): a soft, low pulse, a rounded sine and its octave with no pitch drop, so it throbs rather
         // than kicks, quiet under the bass.
-        const g = env(0.045, 0.15, dest);
+        const g = env(0.035, 0.15, dest);
         osc('sine', f, g);
         const o = c.createGain();
         o.gain.value = 0.3;
