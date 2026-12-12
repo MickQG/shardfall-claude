@@ -14,7 +14,7 @@ export type ShardbornBuildingDef = BuildingDef & { faction: typeof SHARDBORN };
 
 const f = SHARDBORN;
 
-/** Shatter (SHB-11): the percent of a Shardborn unit's cost that forms as shards where it dies. */
+/** Shatter (SHB-11): the percent of a Geode's, Monolith's or Heartstone's cost that forms as shards where it dies. */
 export const SHATTER_PCT = 40;
 /** Rooted mining (SHB-10): a Root Spire takes shards every this many ticks... */
 export const ROOT_MINE_EVERY = 10;
@@ -44,8 +44,12 @@ export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
  */
 export const HIGH_FLYER = { types: ['rocket'], heroes: true, highReach: true } as const;
 
-/** Every Shardborn unit links in Resonance (SHB-9) and shatters when it dies (SHB-11). */
-const r = { resonant: true, shatter: SHATTER_PCT } as const;
+/**
+ * Every Shardborn unit links in Resonance (SHB-9). Only the Geode, Monolith and Heartstone carry crystal enough to shatter
+ * when they die (SHB-11; owner, round 6: every Shardborn unit did before).
+ */
+const r = { resonant: true } as const;
+const shatters = { shatter: SHATTER_PCT } as const;
 
 export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>> = {
   shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 1450, cost: 0, buildTime: 0, requires: [], power: 20, vision: 9, hq: true, tier: 1 },
@@ -67,14 +71,15 @@ export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>>
 
 export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_tumbler: { faction: f, name: 'Tumbler', speed: 32, hp: 380, radius: 96, vision: 6, cost: 400, buildTime: 450, builtAt: 'shb_forge', requires: ['shb_root'], armor: 'heavy', capacity: 200, role: 'harvester', ...r },
+  // hp 120 (was 90) and the Splinter's 125 (was 95) since SHB-41 (round 6): tougher, now they leave no shards.
   shb_shardling: {
-    faction: f, name: 'Shardling', speed: 27, hp: 90, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
+    faction: f, name: 'Shardling', speed: 27, hp: 120, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
     // Fires a volley of three small crystal shards, not a beam (owner, 2026-12-05): the same damage a second against
     // infantry as the old prism beam (5 every 10 ticks), through the volley rules (SHB-12).
     weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: false, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
   },
   shb_lancer: {
-    faction: f, name: 'Splinter', speed: 26, hp: 95, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
+    faction: f, name: 'Splinter', speed: 26, hp: 125, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
     // Fires a volley of three crystal shards, not a beam (owner, 2026-12-05).
     weapon: { damage: 12, range: 6, cooldown: 24, type: 'rocket', antiAir: true, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
   },
@@ -85,7 +90,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // Cost 790 (was 820) since the owner's round 5 (2026-12-06): once AI-49 held back the next wave against a small threat,
   // the Shardborn with the Choir's heal at 2 won 4 of 12 against Vrax on the CI series (SHB-35: 35%).
   shb_geode: {
-    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 790, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r,
+    faction: f, name: 'Geode', speed: 36, hp: 640, radius: 108, vision: 7, cost: 790, buildTime: 460, builtAt: 'shb_forge', requires: [], armor: 'heavy', crusher: true, role: 'tank', ...r, ...shatters,
     weapon: { damage: 36, range: 4.5, cooldown: 22, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_lens: {
@@ -104,7 +109,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
   },
   shb_monolith: {
-    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r,
+    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
@@ -112,7 +117,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
   },
   shb_heartstone: {
-    faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r,
+    faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,
     // Three crystal blasts in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
     weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', flight: 8, antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
   },

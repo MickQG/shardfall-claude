@@ -7,7 +7,8 @@ import { buildingById, gapToBuilding, Hv, type Building, type Player, type State
 /** Shards a hauler takes per tick while on a field, and delivers per tick while unloading. */
 export const GATHER_PER_TICK = 4;
 export const UNLOAD_PER_TICK = 10;
-const REGROW_EVERY = 100;
+/** Seed tiles regrow REGROW_STEP shards every REGROW_EVERY ticks, up to half their seed (ECO-4; 300 since round 6, was 100). */
+const REGROW_EVERY = 300;
 const REGROW_STEP = 5;
 
 export function updatePower(s: State): void {

@@ -7,7 +7,7 @@ export interface MapDef {
   heights: number[];
   /** Row-major, 1 = impassable terrain. Omitted means all passable. */
   blocked?: number[];
-  /** Row-major shard amounts per tile. Tiles with a positive value regrow toward half of it. */
+  /** Row-major shard amounts per tile. Tiles with a positive value regrow slowly toward half of it (ECO-4). */
   shards?: number[];
 }
 

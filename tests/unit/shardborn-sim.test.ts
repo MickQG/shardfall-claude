@@ -369,34 +369,63 @@ describe('Rooted mining (SHB-10)', () => {
 });
 
 describe('Shatter (SHB-11)', () => {
-  it('SHB-11: a dying Shardborn unit leaves 40% of its cost as shards on its tile, with a shatter event; they never regrow', () => {
-    const g = game([{ owner: 0, kind: 'shb_geode', tx: 10, ty: 10 }, { owner: 0, kind: 'hum_tank', tx: 20, ty: 10 }]);
-    one(g, 'shb_geode').hp = 0;
-    one(g, 'hum_tank').hp = 0;
+  it('SHB-11: only the Geode, Monolith and Heartstone carry shatter', () => {
+    const kinds = Object.keys(UNIT_DEFS).filter((k) => k.startsWith('shb_'));
+    expect(kinds.length).toBeGreaterThan(3);
+    for (const k of kinds) expect(unitDef(k).shatter, k).toBe(['shb_geode', 'shb_monolith', 'shb_heartstone'].includes(k) ? SHATTER_PCT : undefined);
+    // No other faction's unit shatters.
+    for (const k of Object.keys(UNIT_DEFS).filter((k) => !k.startsWith('shb_'))) expect(unitDef(k).shatter, k).toBeUndefined();
+  });
+
+  it('SHB-11: a dying Geode, Monolith or Heartstone leaves 40% of its cost as shards on its tile, with a shatter event; they never regrow; other Shardborn units leave none', () => {
+    const g = game([
+      { owner: 0, kind: 'shb_geode', tx: 10, ty: 10 },
+      { owner: 0, kind: 'shb_monolith', tx: 14, ty: 10 },
+      { owner: 0, kind: 'shb_heartstone', tx: 18, ty: 10 },
+      { owner: 0, kind: 'shb_shardling', tx: 10, ty: 20 },
+      { owner: 0, kind: 'shb_lancer', tx: 14, ty: 20 },
+      { owner: 0, kind: 'shb_flicker', tx: 18, ty: 20 },
+      { owner: 0, kind: 'shb_choir', tx: 22, ty: 20 },
+      { owner: 0, kind: 'shb_lens', tx: 26, ty: 20 },
+      { owner: 0, kind: 'shb_tumbler', tx: 30, ty: 20 },
+      { owner: 0, kind: 'hum_tank', tx: 30, ty: 10 },
+    ]);
+    for (const u of g.state.units) u.hp = 0;
     const ev = run(g, 1);
-    const amount = Math.floor((unitDef('shb_geode').cost * SHATTER_PCT) / 100);
+    const amount = (k: string): number => Math.floor((unitDef(k).cost * SHATTER_PCT) / 100);
     expect(SHATTER_PCT).toBe(40);
-    expect(tile(g, 10, 10)).toBe(amount);
-    expect(tile(g, 20, 10)).toBe(0); // an Aegis tank leaves nothing
-    expect(ev.filter((e) => e.t === 'shatter')).toEqual([{ t: 'shatter', x: 10 * FP + 128, y: 10 * FP + 128, owner: 0, amount }]);
+    expect(tile(g, 10, 10)).toBe(amount('shb_geode'));
+    expect(tile(g, 14, 10)).toBe(amount('shb_monolith'));
+    expect(tile(g, 18, 10)).toBe(amount('shb_heartstone'));
+    expect(tile(g, 30, 10)).toBe(0); // an Aegis tank leaves nothing
+    for (const x of [10, 14, 18, 22, 26, 30]) expect(tile(g, x, 20), `x ${x}`).toBe(0); // nor do the other Shardborn kinds
+    expect(ev.filter((e) => e.t === 'shatter')).toEqual([
+      { t: 'shatter', x: 10 * FP + 128, y: 10 * FP + 128, owner: 0, amount: amount('shb_geode') },
+      { t: 'shatter', x: 14 * FP + 128, y: 10 * FP + 128, owner: 0, amount: amount('shb_monolith') },
+      { t: 'shatter', x: 18 * FP + 128, y: 10 * FP + 128, owner: 0, amount: amount('shb_heartstone') },
+    ]);
     expect(g.state.shardSeed[10 * W + 10]).toBe(0);
-    run(g, 300);
-    expect(tile(g, 10, 10)).toBe(amount);
+    run(g, 600);
+    expect(tile(g, 10, 10)).toBe(amount('shb_geode'));
   });
 
   it('SHB-11: on ground no unit could stand on, the shards go to the nearest open tile within 2 tiles (mirrored scan for player 1), else they are lost; they add up to what a tile holds', () => {
-    // A Flicker dies over a 3x3 block of rock; the nearest open tiles are 2 tiles out.
-    const rock = (x: number, y: number): boolean => x >= 9 && x <= 11 && y >= 9 && y <= 11;
-    const g = game([{ owner: 0, kind: 'shb_flicker', tx: 10, ty: 10 }, { owner: 1, kind: 'shb_flicker', tx: 10, ty: 10 }], { map: open(undefined, rock) });
+    // A Geode dies on a 3x3 block that became impassable under it; the nearest open tiles are 2 tiles out.
+    const wall = (g: Game, r: number): void => {
+      for (let y = 10 - r; y <= 10 + r; y++) for (let x = 10 - r; x <= 10 + r; x++) g.state.grid.blocked[y * W + x] = 1;
+    };
+    const g = game([{ owner: 0, kind: 'shb_geode', tx: 10, ty: 10 }, { owner: 1, kind: 'shb_geode', tx: 10, ty: 10 }]);
+    wall(g, 1);
     for (const u of g.state.units) u.hp = 0;
     run(g, 1);
-    const amount = Math.floor((unitDef('shb_flicker').cost * SHATTER_PCT) / 100);
-    // Player 0 takes the first tile at distance 1 in row-major order, (10, 8); player 1 the mirror, (10, 12).
+    const amount = Math.floor((unitDef('shb_geode').cost * SHATTER_PCT) / 100);
+    // Player 0 takes the first tile at distance 2 in row-major order, (10, 8); player 1 the mirror, (10, 12).
     expect(tile(g, 10, 8)).toBe(amount);
     expect(tile(g, 10, 12)).toBe(amount);
     // Walled in beyond 2 tiles: lost.
-    const h = game([{ owner: 0, kind: 'shb_flicker', tx: 10, ty: 10 }], { map: open(undefined, (x, y) => Math.abs(x - 10) <= 2 && Math.abs(y - 10) <= 2) });
-    one(h, 'shb_flicker').hp = 0;
+    const h = game([{ owner: 0, kind: 'shb_geode', tx: 10, ty: 10 }]);
+    wall(h, 2);
+    one(h, 'shb_geode').hp = 0;
     const ev = run(h, 1);
     expect(h.state.shards.reduce((a, b) => a + b, 0)).toBe(0);
     expect(ev.some((e) => e.t === 'shatter')).toBe(false);
@@ -409,21 +438,26 @@ describe('Shatter (SHB-11)', () => {
     expect(k.state.shardSeed[5 * W + 5]).toBe(500);
   });
 
-  it('SHB-11: a crushed Shardborn squad shatters too', () => {
-    const g = game([
-      { owner: 0, kind: 'shb_shardling', tx: 10, ty: 10 },
-      { owner: 1, kind: 'hum_tank', tx: 6, ty: 10 },
-    ]);
-    const sq = one(g, 'shb_shardling');
-    submit(g, { type: 'move', player: 1, units: [one(g, 'hum_tank', 1).id], x: 14 * FP + 128, y: 10 * FP + 128 });
-    const ev: SimEvent[] = [];
-    for (let i = 0; i < 200 && g.state.units.includes(sq); i++) {
-      sq.mode = 'move';
-      ev.push(...run(g, 1));
-    }
-    expect(ev.some((e) => e.t === 'die' && e.crushed && e.kind === 'shb_shardling')).toBe(true);
-    const sh = ev.find((e) => e.t === 'shatter');
-    expect(sh).toMatchObject({ owner: 0, amount: Math.floor((110 * 40) / 100) });
+  it('SHB-11: a crushed Geode shatters too; a crushed Shardling squad leaves no shards', () => {
+    const crushed = (kind: string, crusher: string): SimEvent[] => {
+      const g = game([
+        { owner: 0, kind, tx: 10, ty: 10 },
+        { owner: 1, kind: crusher, tx: 6, ty: 10 },
+      ]);
+      const v = one(g, kind);
+      submit(g, { type: 'move', player: 1, units: [one(g, crusher, 1).id], x: 14 * FP + 128, y: 10 * FP + 128 });
+      const ev: SimEvent[] = [];
+      for (let i = 0; i < 300 && g.state.units.includes(v); i++) {
+        v.mode = 'move';
+        ev.push(...run(g, 1));
+      }
+      expect(ev.some((e) => e.t === 'die' && e.crushed && e.kind === kind), kind).toBe(true);
+      expect(g.state.shards.reduce((a, b) => a + b, 0)).toBe(ev.filter((e) => e.t === 'shatter').reduce((a, e) => a + (e.t === 'shatter' ? e.amount : 0), 0));
+      return ev;
+    };
+    // A hero crushes any ground unit but a hero (BAL-10).
+    expect(crushed('shb_geode', 'hum_paladin').find((e) => e.t === 'shatter')).toMatchObject({ owner: 0, amount: Math.floor((unitDef('shb_geode').cost * 40) / 100) });
+    expect(crushed('shb_shardling', 'hum_tank').some((e) => e.t === 'shatter')).toBe(false);
   });
 });
 

@@ -398,9 +398,36 @@ describe('unit speeds', () => {
 describe('Vrax speed', () => {
   it('BAL-14: the Vrax Hive is a little slower, Skitterers a little tougher; the Brute, Gorger and Dreadstrider are unchanged', () => {
     const s = (k: string) => unitDef(k).speed;
-    expect([s('ali_skitter'), s('ali_spitter'), s('ali_stalker'), s('ali_lobber')]).toEqual([47, 29, 86, 25]);
+    // The Lobber was 25 here; BAL-19 (round 6) moved both artillery to 26.
+    expect([s('ali_skitter'), s('ali_spitter'), s('ali_stalker')]).toEqual([47, 29, 86]);
     expect(unitDef('ali_skitter').hp).toBe(77);
     expect([s('ali_brute'), s('ali_gorger'), s('ali_strider')]).toEqual([38, 34, 20]);
+  });
+});
+
+describe('artillery against infantry', () => {
+  it('BAL-19: artillery counters massed infantry: both move at 26, blast does 110% to light armour and bursts over 1.75 tiles, so one shell hurts each squad of a clump more than a Bulwark shell hurts one', () => {
+    for (const k of ['hum_artillery', 'ali_lobber']) {
+      expect(unitDef(k).speed, k).toBe(26);
+      expect(unitDef(k).weapon!.splash, k).toBe(1.75);
+    }
+    expect(unitDef('hum_artillery').speed).toBeLessThan(Math.min(...['hum_rifleman', 'hum_rocketeer', 'ali_spitter'].map((k) => unitDef(k).speed)));
+    expect(DAMAGE_PCT.blast).toEqual({ light: 110, heavy: 90, structure: 150, air: 0 });
+    // One Hammer shell on a clump of three Rifleman squads.
+    const g = game([
+      { owner: 0, kind: 'hum_artillery', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 13, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 14, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 13, ty: 11 },
+    ]);
+    const squads = g.state.units.filter((u) => u.owner === 1);
+    const art = unitAt(g, 'hum_artillery');
+    submit(g, { type: 'attack', player: 0, units: [art.id], target: squads[0]!.id });
+    let booms = 0;
+    for (let i = 0; i < 300 && booms === 0; i++) run(g, 1, (e) => { if (e.t === 'boom') booms++; });
+    expect(booms).toBe(1);
+    const bulwark = damageAgainst(unitDef('hum_tank').weapon!, 'light');
+    for (const q of squads) expect(unitDef('hum_rifleman').hp - q.hp, `squad ${q.id}`).toBeGreaterThan(bulwark);
   });
 });
 
@@ -447,8 +474,10 @@ describe('heroes as meat shields', () => {
     for (const [hero, back, enemy] of [
       ['hum_paladin', ['hum_artillery', 3], ['ali_brute', 9]],
       ['ali_strider', ['ali_lobber', 3], ['hum_tank', 9]],
-      ['hum_paladin', ['hum_artillery', 3], ['ali_spitter', 15]],
-      ['ali_strider', ['ali_lobber', 3], ['hum_rocketeer', 15]],
+      // Twenty-four squads (fifteen before BAL-19): artillery now counters massed infantry, and three of it unshielded
+      // held off fifteen (losing 59% and 65% of their value) and twenty-one; twenty-four still destroy the line.
+      ['hum_paladin', ['hum_artillery', 3], ['ali_spitter', 24]],
+      ['ali_strider', ['ali_lobber', 3], ['hum_rocketeer', 24]],
     ] as [string, Spawn, Spawn][]) {
       expect(stand(hero, back, enemy).backLost, `${hero} shields against ${enemy[0]}`).toBeLessThanOrEqual(10);
       expect(stand(null, back, enemy).backLost, `unshielded against ${enemy[0]}`).toBeGreaterThanOrEqual(90);

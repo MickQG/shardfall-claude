@@ -164,7 +164,8 @@ export interface BuildingDef {
 export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, number>>>> = {
   pierce: { light: 100, heavy: 40, structure: 30, air: 100 },
   rocket: { light: 45, heavy: 150, structure: 80, air: 120 },
-  blast: { light: 80, heavy: 90, structure: 150, air: 0 },
+  // light 110 (was 80) since BAL-19 (owner, round 6): artillery counters massed infantry.
+  blast: { light: 110, heavy: 90, structure: 150, air: 0 },
   claw: { light: 110, heavy: 80, structure: 60, air: 0 },
   // Small raiders' bites and slashes: deadly to infantry, little more than a nuisance to armour (BAL-3).
   bite: { light: 110, heavy: 40, structure: 50, air: 0 },
@@ -217,8 +218,11 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
   ...SHARDBORN_BUILDINGS,
 };
 
-/** Ticks an artillery shell is in the air (CMB-18): it lands where its target stood when it was fired, so a target on the move can get clear. */
-export const ARTILLERY_FLIGHT = 30;
+/**
+ * Ticks an artillery shell is in the air (CMB-18): it lands where its target stood when it was fired, so a target on the move
+ * can get clear. 20 (1 s) since the owner's round 6 (issue #227); it was 30.
+ */
+export const ARTILLERY_FLIGHT = 20;
 /** Artillery cannot fire at anything within this many tiles of it (CMB-19). */
 export const ARTILLERY_MIN_RANGE = 4;
 
@@ -243,8 +247,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 38, range: 5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
   },
   hum_artillery: {
-    faction: 'human', name: 'Hammer Artillery', speed: 24, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
-    weapon: { damage: 64, range: 13, cooldown: 60, type: 'blast', antiAir: false, antiGround: true, splash: 1.5, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
+    faction: 'human', name: 'Hammer Artillery', speed: 26, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
+    weapon: { damage: 64, range: 13, cooldown: 60, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
   // A repair vehicle with no gun of its own (CMB-15): it mends one damaged friendly vehicle at a time and itself (CMB-16,
   // CMB-17), and carries one Rifleman or Rocketeer squad that fires from inside (SQD-3, SQD-4). It never crushes.
@@ -288,8 +292,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 58, range: 1.9, cooldown: 20, type: 'claw', antiAir: false, antiGround: true },
   },
   ali_lobber: {
-    faction: 'alien', name: 'Lobber', speed: 25, hp: 240, radius: 100, vision: 8, cost: 800, buildTime: 500, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, role: 'artillery',
-    weapon: { damage: 68, range: 13, cooldown: 56, type: 'blast', antiAir: false, antiGround: true, splash: 1.5, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
+    faction: 'alien', name: 'Lobber', speed: 26, hp: 240, radius: 100, vision: 8, cost: 800, buildTime: 500, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, role: 'artillery',
+    weapon: { damage: 68, range: 13, cooldown: 56, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
   ali_skimmer: {

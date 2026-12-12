@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ELEV_READY, ELEV_UP_MS, MAX_ELEV_WAIT, SETTLE_DRIVE, elevationReady, restingSettle, settleStep, slew } from '../../src/render3d/motion';
+import { ARTILLERY_FLIGHT } from '../../src/data/defs';
+import { ELEV_READY, ELEV_UP_MS, MAX_ELEV_WAIT, SETTLE_DRIVE, elevationReady, flightAfterWait, restingSettle, settleStep, slew } from '../../src/render3d/motion';
+import { TICKS_PER_SECOND } from '../../src/sim';
 import { WATER } from '../../src/render3d/noiseNormal';
 
 const read = (f: string): string => readFileSync(join(__dirname, '../..', f), 'utf8');
@@ -77,6 +79,11 @@ describe('the Hammer waits for its barrel (R3D-32)', () => {
     }
     expect(ms).toBeLessThan(MAX_ELEV_WAIT);
     expect(elevationReady(true, e, 0)).toBe(true);
+  });
+  it('R3D-32, CMB-18: a 1 s artillery shell still shows at least 300 ms of its arc after the longest barrel wait', () => {
+    const flightMs = (ARTILLERY_FLIGHT * 1000) / TICKS_PER_SECOND;
+    expect(flightMs).toBe(1000);
+    expect(flightAfterWait(flightMs, MAX_ELEV_WAIT)).toBeGreaterThanOrEqual(300);
   });
   it('R3D-32: both the match and the unit sheet hold the shot for the elevation', () => {
     expect(read('src/render3d/view3d.ts')).toContain("elevationReady(p.src.def.weapon === 'howitzer'");
