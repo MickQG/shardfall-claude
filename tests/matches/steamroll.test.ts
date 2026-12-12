@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { APPROACHES, DEFAULT_RULES, PERSONALITIES, type Personality } from '../../src/ai/ai';
 import { DIFFICULTIES } from './levels';
 import { lengthReport, playMatch, type ArmyAt, type EconomyAt, type MatchOptions, type MatchResult } from '../../src/ai/harness';
-import { STEAMROLL_DIFFICULTY, STEAMROLL_TUNING } from '../../src/ai/steamroll';
+import { LAUNCH_HOLD, STEAMROLL_DIFFICULTY, STEAMROLL_TUNING } from '../../src/ai/steamroll';
 import type { Faction } from '../../src/data/defs';
 import { aiRules, rulesLine } from './aiRules';
 import { playMatches } from './pool';
@@ -238,12 +238,10 @@ async function checkSeries(p: Personality, shardborn: boolean): Promise<void> {
     expect(s.produced.tank, where).toBeGreaterThan(0);
     expect(s.produced.inf, where).toBeGreaterThan(0);
     expect(s.retreats, where).toBe(0);
-    // Every attack sets out at its launch size.
+    // Every attack sets out once it has had its launch size and crushers, with at least LAUNCH_HOLD of that value left
+    // (round 6: shelling and raids used to take it below the size while it gathered, and it never set out).
     const t = { ...STEAMROLL_TUNING, ...g.o.steamroll };
-    for (const l of s.steamroll?.launches ?? []) {
-      expect(l.value, where).toBeGreaterThanOrEqual(t.launch);
-      expect(l.crushers, where).toBeGreaterThanOrEqual(t.crushers);
-    }
+    for (const l of s.steamroll?.launches ?? []) expect(l.value, where).toBeGreaterThanOrEqual(LAUNCH_HOLD * t.launch);
     // It goes on the attack in every game that lasts long enough to mass, unless the AI never let it: it never had the
     // launch size and crushers at a moment its base was not under attack (a Shardborn Raider raided it down on seed 7
     // and harassed its base without pause on seed 3, 2026-12-07). Whenever it had, it launched.
