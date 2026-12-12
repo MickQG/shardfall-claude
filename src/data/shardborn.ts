@@ -71,15 +71,16 @@ export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>>
 
 export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_tumbler: { faction: f, name: 'Tumbler', speed: 32, hp: 380, radius: 96, vision: 6, cost: 400, buildTime: 450, builtAt: 'shb_forge', requires: ['shb_root'], armor: 'heavy', capacity: 200, role: 'harvester', ...r },
-  // hp 120 (was 90) and the Splinter's 125 (was 95) since SHB-41 (round 6): tougher, now they leave no shards.
+  // hp 120 (was 90) and the Splinter's 125 (was 95) since SHB-41 (round 6): tougher, now they leave no shards. They cost
+  // more to match (130, was 110; the Splinter 280, was 240): at the old costs the Shardborn won 71% of decided games.
   shb_shardling: {
-    faction: f, name: 'Shardling', speed: 27, hp: 120, radius: 80, vision: 7, cost: 110, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
+    faction: f, name: 'Shardling', speed: 27, hp: 120, radius: 80, vision: 7, cost: 130, buildTime: 130, builtAt: 'shb_garden', requires: [], armor: 'light', squad: 3, role: 'infantry', ...r,
     // Fires a volley of three small crystal shards, not a beam (owner, 2026-12-05): the same damage a second against
     // infantry as the old prism beam (5 every 10 ticks), through the volley rules (SHB-12).
     weapon: { damage: 5, range: 4.5, cooldown: 30, type: 'pierce', antiAir: false, antiGround: true, flight: 3, salvo: { count: 3, gap: 3 } },
   },
   shb_lancer: {
-    faction: f, name: 'Splinter', speed: 26, hp: 125, radius: 80, vision: 7, cost: 240, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
+    faction: f, name: 'Splinter', speed: 26, hp: 125, radius: 80, vision: 7, cost: 280, buildTime: 200, builtAt: 'shb_garden', requires: ['shb_forge'], armor: 'light', squad: 3, role: 'antiarmor', ...r,
     // Fires a volley of three crystal shards, not a beam (owner, 2026-12-05).
     weapon: { damage: 12, range: 6, cooldown: 24, type: 'rocket', antiAir: true, antiGround: true, flight: 5, salvo: { count: 3, gap: 3 } },
   },
