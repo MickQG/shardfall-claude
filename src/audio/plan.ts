@@ -140,6 +140,8 @@ export const MUSIC_PARTIALS: Readonly<Record<MusicVoice, readonly number[]>> = {
 export interface VoicePatch {
   wave: OscillatorType | 'noise';
   lp?: readonly [from: number, to: number];
+  /** The low-pass's resonance, where the engine reads it from here. */
+  q?: number;
 }
 export const MUSIC_PATCHES: Readonly<Record<MusicVoice, VoicePatch>> = {
   pad: { wave: 'sine' },
@@ -151,7 +153,8 @@ export const MUSIC_PATCHES: Readonly<Record<MusicVoice, VoicePatch>> = {
   strings: { wave: 'triangle', lp: [450, 800] },
   march: { wave: 'square', lp: [600, 300] },
   hollow: { wave: 'square', lp: [700, 450] },
-  aura: { wave: 'sine', lp: [600, 1200] },
+  // Warm, not glassy (SHB-42): a gentle low-pass with no resonant peak.
+  aura: { wave: 'sine', lp: [500, 1100], q: 1 },
   pulse: { wave: 'sine' },
   swell: { wave: 'triangle', lp: [300, 1100] },
   riser: { wave: 'sine' },
@@ -229,16 +232,16 @@ export function battlePlan(seed: number, bars: number): Note[] {
 /**
  * The faction themes (AUD-14), beats from the motif's start, absolute pitches in A minor pentatonic. Aegis is martial
  * (a low, muted square pulse, never brass): dotted rhythms and rising fourths and fifths. Vrax is eerie and pulsing: a dark, hollow, amplitude-pulsed voice with a
- * falling contour, wide leaps and sparse timing. The Shardborn are slow, glassy and spacious (SHB-33): long, overlapping
- * resonant pads that climb by fifths and settle, with no struck note among them.
+ * falling contour, wide leaps and sparse timing. The Shardborn are slow, warm and spacious (SHB-33), a variation of the main
+ * score (SHB-42): one long, legato pad note per bar on that bar's chord root or fifth, so the line moves with the score's
+ * harmony, with no struck note among them.
  */
 export function motifFor(faction: Faction): Note[] {
   if (faction === 'crystal') {
-    // A E A' G D, each held well past the next one's start, so the pads ring into each other.
-    const semis = [12, 19, 24, 22, 17];
-    const beats = [0, 2, 4, 7, 10];
-    const durs = [5, 5, 6, 6, 6];
-    return semis.map((s, i) => ({ beat: beats[i] as number, freq: hz(s), dur: durs[i] as number, voice: 'aura' as const }));
+    // Over the loop's four chords (A, F, G, E): A, C (the F chord's fifth), G, E, a gentle falling line an octave over the
+    // score's pad, each held into the next bar so the pads flow into each other.
+    const tones = [0, 7, 0, 0];
+    return CHORD_ROOTS.map((root, bar) => ({ beat: bar * 4, freq: hz(root + (tones[bar] as number) + 24), dur: bar === CHORD_ROOTS.length - 1 ? 5 : 4.5, voice: 'aura' as const }));
   }
   if (faction === 'human') {
     // A D (fourth) A' (fifth), then G E G A'; semitones above A2.
@@ -268,7 +271,7 @@ export function themePlan(seed: number, bars: number, faction: Faction): Note[] 
     for (const n of motif) notes.push({ ...n, beat: bar * 4 + n.beat });
     // Aegis marches over a soft snare-like tick on every beat of the statement.
     if (faction === 'human') for (let i = 0; i < 8; i++) notes.push({ beat: bar * 4 + i, freq: 1800, dur: 0.1, voice: 'perc' });
-    // The Shardborn's pads float over a soft, low pulse on the home note, every other beat (SHB-33).
+    // The Shardborn's pads float over a soft, low pulse on the home note, every other beat, quiet under the bass (SHB-33, SHB-42).
     if (faction === 'crystal') for (let i = 0; i < 16; i += 2) notes.push({ beat: bar * 4 + i, freq: hz(-12), dur: 1.6, voice: 'pulse' });
   }
   return notes;

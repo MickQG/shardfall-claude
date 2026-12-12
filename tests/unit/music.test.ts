@@ -508,7 +508,7 @@ describe('music settings (AUD-16)', () => {
 });
 
 describe('the Shardborn theme (SHB-33)', () => {
-  it('SHB-33: the Shardborn motif is slow, spacious resonant pads in key, distinct from the Aegis and Vrax themes', () => {
+  it('SHB-33: the Shardborn motif is slow, spacious warm pads in key, distinct from the Aegis and Vrax themes', () => {
     const c = motifFor('crystal');
     expect(c.length).toBeGreaterThanOrEqual(4);
     expect(c.length).toBeLessThanOrEqual(8);
@@ -549,6 +549,54 @@ describe('the Shardborn theme (SHB-33)', () => {
     const src = readFileSync(new URL('../../src/audio/engine.ts', import.meta.url), 'utf8');
     const aura = src.slice(src.indexOf("case 'aura'"), src.indexOf("case 'pulse'"));
     expect(aura).toMatch(/env\([\d.]+, dur \* 0\.3/);
+  });
+
+  it('SHB-42: the Shardborn motif is a variation of the main score: one legato pad note per bar on the chord root or fifth of its bar, in the pad register', () => {
+    const c = motifFor('crystal');
+    // One note a bar, across the whole chord loop, each starting on its bar's downbeat and held into the next.
+    expect(c.map((n) => n.beat)).toEqual(CHORD_ROOTS.map((_r, i) => i * 4));
+    for (const n of c) expect(n.dur).toBeGreaterThanOrEqual(4);
+    for (const n of c) {
+      const root = CHORD_ROOTS[Math.floor(n.beat / 4) % CHORD_ROOTS.length] as number;
+      expect([0, 7], `${n.freq.toFixed(1)} Hz at beat ${n.beat}`).toContain(rel(n.freq, root));
+      expect(n.freq).toBeLessThanOrEqual(600);
+    }
+    // Woven into the score it still follows the harmony: every statement starts on a bar whose chord is the loop's first,
+    // so every aura note of a whole score sits on its own bar's chord root or fifth.
+    for (const plan of [themePlan(4, 32, 'crystal'), themePlan(5, 32, 'crystal'), menuThemePlan(9, 32, 'crystal')]) {
+      for (const n of plan.filter((x) => x.voice === 'aura')) {
+        const root = CHORD_ROOTS[Math.floor(n.beat / 4) % CHORD_ROOTS.length] as number;
+        expect([0, 7]).toContain(rel(n.freq, root));
+      }
+    }
+    // Not a drone: the line moves, and it stays the Shardborn's own, not the Aegis or Vrax melody.
+    expect(new Set(c.map((n) => n.freq)).size).toBeGreaterThanOrEqual(3);
+    for (const f of ['human', 'alien'] as const) expect(c.map((n) => n.freq)).not.toEqual(motifFor(f).map((n) => n.freq));
+  });
+
+  it('SHB-42: the Shardborn pad is warm, not glassy: a gentle low-pass (Q at most 1.5, cutoff at most 1.5 kHz) and a quiet pulse under the bass', () => {
+    expect(MUSIC_PATCHES.aura.wave).toBe('sine');
+    expect(MUSIC_PATCHES.aura.q).toBeLessThanOrEqual(1.5);
+    expect(Math.max(...MUSIC_PATCHES.aura.lp!)).toBeLessThanOrEqual(1500);
+    for (const r of MUSIC_PARTIALS.aura) expect(Number.isInteger(r)).toBe(true);
+    // Through the engine: no filter the Shardborn score builds is resonant.
+    const r = rig();
+    r.e.startMusic(3, false, 'crystal');
+    const before = r.nodes.length;
+    r.e.pumpMusic(64);
+    const filters = r.nodes.slice(before).filter((n) => n.kind === 'filter');
+    expect(filters.length).toBeGreaterThan(0);
+    for (const f of filters) expect((f.Q as FParam).value).toBeLessThanOrEqual(1.5);
+    // The pulse is quieter than the bass and swells in rather than kicks.
+    const src = readFileSync(new URL('../../src/audio/engine.ts', import.meta.url), 'utf8');
+    const peak = (voice: string, next: string): [number, number] => {
+      const m = src.slice(src.indexOf(`case '${voice}'`), src.indexOf(`case '${next}'`)).match(/env\(([\d.]+), ([\d.]+)/)!;
+      return [Number(m[1]), Number(m[2])];
+    };
+    const [pulse, pulseAtk] = peak('pulse', 'swell');
+    const [bass] = peak('bass', 'arp');
+    expect(pulse).toBeLessThan(bass * 0.6);
+    expect(pulseAtk).toBeGreaterThanOrEqual(0.1);
   });
 
   it('SHB-33: picking the Shardborn plays their theme through the music bus, in the menu and in a match', () => {

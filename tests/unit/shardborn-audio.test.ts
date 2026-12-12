@@ -4,8 +4,12 @@ import { BUILDING_DEFS, buildingDef, UNIT_DEFS, unitDef } from '../../src/data/d
 import { worldSoundFor, type SoundWho } from '../../src/audio/plan';
 import {
   ackRecipe,
+  ACK_KINDS,
+  CRYSTAL_ATTACK,
   CRYSTAL_ONLY,
+  CRYSTAL_RING,
   CRYSTAL_SOUNDS,
+  CRYSTAL_TOP,
   GLASS,
   MOVE_CLASSES,
   MOVE_LOOPS,
@@ -14,6 +18,7 @@ import {
   paletteOf,
   recipeFor,
   WORLD_SOUNDS,
+  type Layer,
   type Recipe,
   type WorldName,
 } from '../../src/audio/recipes';
@@ -182,7 +187,7 @@ describe('Shardborn movement (SHB-32)', () => {
 });
 
 describe('Shardborn acknowledgements (SHB-32)', () => {
-  it('SHB-32: Shardborn units answer in a crystal voice, pitched by kind: struck glass with soft attacks, no clicks or chitters', () => {
+  it('SHB-32: Shardborn units answer in a crystal voice, pitched by kind: a glass tone with soft attacks, no clicks or chitters', () => {
     for (const k of SHB_UNITS) {
       for (const mode of ['select', 'command'] as const) {
         const r = ackRecipe(k, mode)!;
@@ -242,5 +247,80 @@ describe('the sim tells the sound what grows and mines (SHB-32)', () => {
     expect(placed[0]).toMatchObject({ owner: 0, kind: 'shb_well', x: 15 * FP, y: 21 * FP });
     expect(worldSoundFor(placed[0]!, 0, { kindOf: () => undefined, factionOf: () => 'crystal', boomFaction: () => 'crystal' })).toMatchObject({ name: 'grow', faction: 'crystal' });
     expect(unitDef('shb_choir').repair?.area).toBe(true);
+  });
+});
+
+describe('the crystal sound sits with the main score (SHB-42)', () => {
+  /** The highest partial a layer sounds, Hz: a sine's top ratio over its highest pitch, or a noise layer's low-pass cutoff. */
+  const top = (l: Layer): number => {
+    if (l.src === 'noise') return Math.max(...(l.filters ?? []).map((f) => (f.type === 'lowpass' ? Math.max(f.f, f.to ?? 0) : Infinity)), l.filters?.length ? 0 : Infinity);
+    // Only a sine's partials are its ratios; any other wave carries harmonics without end.
+    if (l.wave !== 'sine') return Infinity;
+    return Math.max(l.freq ?? 440, l.to ?? 0) * Math.max(...(l.ratios ?? [1]));
+  };
+  /** How fast a layer swells in, s, as the engine plays it (its attack, at most a third of its length). */
+  const attack = (l: Layer): number => Math.min(l.attack ?? 0.004, l.dur / 3);
+  const shb = ACK_KINDS.filter((k) => k.startsWith('shb_'));
+  const all = (): [string, Recipe][] => [
+    ...CRYSTAL_SOUNDS.map((n): [string, Recipe] => [n, recipeFor(n, 'crystal')!]),
+    ...shb.flatMap((k) => (['select', 'command'] as const).map((m): [string, Recipe] => [`${k} ${m}`, ackRecipe(k, m)!])),
+    ['built', recipeFor('built', 'crystal')!],
+  ];
+
+  it('SHB-42: no partial of any crystal recipe, acknowledgement or building cue is above 1.6 kHz', () => {
+    expect(CRYSTAL_TOP).toBe(1600);
+    expect(all().length).toBe(CRYSTAL_SOUNDS.length + shb.length * 2 + 1);
+    for (const [name, r] of all()) for (const l of r.layers) expect(top(l), `${name} ${l.role} ${l.freq ?? 'noise'}`).toBeLessThanOrEqual(CRYSTAL_TOP);
+  });
+
+  it('SHB-42: no crystal partial starts faster than 0.015 s, and no ring lasts more than 1.2 s', () => {
+    expect(CRYSTAL_ATTACK).toBe(0.015);
+    expect(CRYSTAL_RING).toBe(1.2);
+    for (const [name, r] of all()) {
+      for (const l of r.layers) {
+        expect(attack(l), `${name} ${l.role} ${l.freq ?? 'noise'}`).toBeGreaterThanOrEqual(CRYSTAL_ATTACK);
+        // Every tone rings at most 1.2 s; only a deep fall (under 80 Hz) carries a great death's weight longer.
+        if (l.src === 'osc' && (l.freq ?? 0) >= 80) expect(l.dur, `${name} ${l.freq} Hz`).toBeLessThanOrEqual(CRYSTAL_RING);
+      }
+    }
+  });
+
+  it('SHB-42: a Shardborn acknowledgement is one soft glass tone, with no struck interval and no octave ping over it; the building cue is one soft low tone', () => {
+    /** Whether every layer of a recipe is the same glass tone: whole-number partials on one pitch, give or take a hair. */
+    const oneTone = (r: Recipe): boolean => {
+      const f0 = r.layers[0]!.freq!;
+      return r.layers.every((l) => l.src === 'osc' && l.wave === 'sine' && Math.abs(Math.log2(l.freq! / f0)) < 0.01 && JSON.stringify(l.ratios) === JSON.stringify(GLASS));
+    };
+    for (const k of shb) {
+      for (const m of ['select', 'command'] as const) {
+        const r = ackRecipe(k, m)!;
+        expect(oneTone(r), `${k} ${m}`).toBe(true);
+        // Soft: no attack layer struck over it.
+        expect(r.layers.every((l) => l.role !== 'attack'), `${k} ${m}`).toBe(true);
+      }
+    }
+    const b = recipeFor('built', 'crystal')!;
+    expect(oneTone(b)).toBe(true);
+    expect(b.layers[0]!.freq).toBeLessThanOrEqual(330);
+    expect(b.layers.every((l) => l.role !== 'attack')).toBe(true);
+  });
+
+  it('SHB-42: the sounds stay distinct and audible: different recipes per name, deaths heavier than shots, and levels kept', () => {
+    const seen = new Set<string>();
+    for (const n of CRYSTAL_SOUNDS) {
+      const key = JSON.stringify(recipeFor(n, 'crystal'));
+      expect(seen.has(key), n).toBe(false);
+      seen.add(key);
+    }
+    // Deaths and blasts carry a low weight and last longer than the shots.
+    for (const death of ['pop', 'boom', 'bigboom', 'colossus', 'sw_strike'] as const) {
+      expect(length(recipeFor(death, 'crystal')!), death).toBeGreaterThan(length(recipeFor('zap', 'crystal')!));
+      expect(gains(recipeFor(death, 'crystal')!), death).toBeGreaterThan(gains(recipeFor('zap', 'crystal')!));
+    }
+    // Focus is fuller than one lens.
+    expect(gains(recipeFor('focus', 'crystal')!)).toBeGreaterThan(gains(recipeFor('lance', 'crystal')!));
+    // Not silenced: every crystal sound is at least half as loud, summed, as the quieter of the Aegis and Vrax ones of its name
+    // (bar the Choir's heal, kept a soft shimmer by design).
+    for (const n of WORLD_SOUNDS.filter((x) => x !== 'weld')) expect(gains(recipeFor(n, 'crystal')!), n).toBeGreaterThan(0.5 * Math.min(gains(recipeFor(n, 'human')!), gains(recipeFor(n, 'alien')!)));
   });
 });
