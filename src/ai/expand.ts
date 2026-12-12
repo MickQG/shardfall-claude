@@ -14,8 +14,12 @@ export const SERVE_R = 9;
 export const CRAWL_SAFE = 150;
 /** ... within this many tiles of its centre (AI-44). */
 export const CRAWL_SAFE_R = 8;
-/** A mined field with less than this share of its shards left starts a crawl to the next field (AI-44). */
-export const CRAWL_LOW = 0.25;
+/**
+ * A mined field with less than this share of its shards left starts a crawl to the next field, and pushes it with a power
+ * plant toward it whatever the bank (AI-44). Half since round 6 (was a quarter): with regrowth a third as fast (ECO-4) a
+ * home field runs dry by minute 10, so the next field must be under way by about minute 7.
+ */
+export const CRAWL_LOW = 0.5;
 /**
  * Opening ramp (AI-43): until its second factory stands the AI keeps the old three haulers a refinery, so its opening
  * (AI-3, AI-22) is unchanged; the ideal counts apply from then on.
@@ -115,7 +119,7 @@ export function minedFields(fields: readonly ShardField[], initial: readonly num
 
 /**
  * Whether the AI crawls toward a new field now (AI-44): it mines at least one field, and every field it mines has its
- * ideal hauler count (`staffed`), or any of them has less than a quarter of its shards left.
+ * ideal hauler count (`staffed`), or any of them has less than CRAWL_LOW (half) of its shards left.
  */
 export function wantsCrawl(mined: readonly MinedField[], staffed: (m: MinedField) => boolean): boolean {
   return mined.length > 0 && (mined.every(staffed) || mined.some((m) => m.low));

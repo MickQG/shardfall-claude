@@ -18,9 +18,10 @@ import { createGame, snapshot } from '../../src/sim';
  * group of harassers or an early raid for a scout, and 945232785 with the second, which let a small threat leave the next
  * wave free). The round's Scout Buggy that shoots up (SHB-40) left it as it was. Round 6 (issue #227): slower regrowth
  * (ECO-4) and the artillery buff (CMB-18, BAL-19); 2929092244 before it, 3516595084 with it until the AI's field plan
- * stopped counting tiles holding only a few regrown shards (AI-43, ECO-8).
+ * stopped counting tiles holding only a few regrown shards (AI-43, ECO-8), 841724803 from then until the AI's answer to
+ * slow regrowth: the crawl from half a field and its push, with the lab ahead of attack turrets (AI-44, round 6).
  */
-const AEGIS_VRAX_HASH = 841724803;
+const AEGIS_VRAX_HASH = 894679710;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

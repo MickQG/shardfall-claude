@@ -74,8 +74,10 @@ describe('AI-43: the ideal hauler count on each mined field', () => {
     shards[15 * 40 + 30] = 3000;
     const mined = minedFields([f, far], [21000, 3000], [refinery(4, 4, [7, 5])], shards, 40, 'hum_hauler', 400);
     expect(mined).toEqual([{ index: 0, want: idealHaulers('hum_hauler', 7, 3), low: false }]);
-    // Below a quarter of its starting shards it is low (AI-44).
-    for (const t of f.tiles) shards[t] = 600;
+    // Below half its starting shards it is low (AI-44; a quarter until round 6).
+    for (const t of f.tiles) shards[t] = 1600;
+    expect(minedFields([f], [21000], [refinery(4, 4, [7, 5])], shards, 40, 'hum_hauler', 400)[0]!.low).toBe(false);
+    for (const t of f.tiles) shards[t] = 1400;
     expect(minedFields([f], [21000], [refinery(4, 4, [7, 5])], shards, 40, 'hum_hauler', 400)[0]!.low).toBe(true);
   });
 });
@@ -83,7 +85,7 @@ describe('AI-43: the ideal hauler count on each mined field', () => {
 describe('AI-44: crawling toward a new field', () => {
   const m = (index: number, want: number, low = false): MinedField => ({ index, want, low });
 
-  it('AI-44: it crawls when every mined field has its ideal count, or any has less than a quarter of its shards left', () => {
+  it('AI-44: it crawls when every mined field has its ideal count, or any has less than half its shards left', () => {
     const loads = new Map([
       [0, 6],
       [1, 4],
@@ -181,5 +183,43 @@ describe('AI-43, AI-44 in a skirmish on Crossroads', () => {
     const held = target(true)!;
     expect(near({ tiles: [], cx: held.cx, cy: held.cy }, FORWARD)).toBe(false);
     expect(near({ tiles: [], cx: held.cx, cy: held.cy }, CENTRE)).toBe(true);
+  });
+
+  it('AI-44: with a field it mines below half its shards and the next field out of reach, it orders a power plant toward it whatever the bank (round 6)', () => {
+    const cfg = skirmishConfig(1);
+    const home = shardFields(cfg.map).find((f) => near(f, { x: 22.5, y: 12.5 }))!;
+    // Its opening, production, lab and power for the superweapon stand; 1 000 credits, under the filler’s 1 500 bank.
+    const first = (left: number): string | undefined => {
+      const shards = [...(cfg.map.shards ?? [])];
+      for (const t of home.tiles) shards[t] = Math.min(shards[t] ?? 0, left);
+      const g = createGame({
+        ...cfg,
+        map: { ...cfg.map, shards },
+        players: [{ faction: 'human', credits: 1000 }, cfg.players![1]!],
+        buildings: [
+          ...cfg.buildings!,
+          { owner: 0, kind: 'hum_refinery', tx: 13, ty: 19 },
+          ...[[6, 6], [3, 6], [3, 3], [6, 3], [0, 0], [3, 0], [6, 0]].map(([tx, ty]) => ({ owner: 0, kind: 'hum_reactor', tx: tx!, ty: ty! })),
+          { owner: 0, kind: 'hum_barracks', tx: 6, ty: 10 },
+          { owner: 0, kind: 'hum_barracks', tx: 3, ty: 10 },
+          { owner: 0, kind: 'hum_factory', tx: 5, ty: 14 },
+          { owner: 0, kind: 'hum_factory', tx: 1, ty: 14 },
+          { owner: 0, kind: 'hum_factory', tx: 5, ty: 18 },
+          { owner: 0, kind: 'hum_lab', tx: 1, ty: 18 },
+        ],
+      });
+      // Its home fields explored, so it sees how much they hold.
+      for (const f of shardFields(cfg.map).slice(0, 2)) for (const t of f.tiles) g.state.fog[0]![t]! |= EXPLORED;
+      const ai = new AI(0, 'human', DIFFICULTIES.hard, cfg.map, 1, 'balanced');
+      tick(g);
+      const cmds = ai.think(snapshot(g, 0));
+      const hq = g.state.buildings.find((b) => b.owner === 0 && buildingDef(b.kind).hq)!;
+      for (const c of cmds) if (c.type === 'produce' && c.source === hq.id) return c.kind;
+      return undefined;
+    };
+    // Its home field at 3 000 a tile: no crawl, nothing due at 1 000 credits.
+    expect(first(3000)).toBeUndefined();
+    // Under half (1 400 of 3 000 a tile): a power plant toward the forward field.
+    expect(first(1400)).toBe('hum_reactor');
   });
 });
