@@ -415,3 +415,22 @@ Issue #227. The owner: "rework shardborn music so that it is more in line with m
 - **SHB-42**: The Shardborn sound sits with the main score (round 6: "the chimes are annoying").
   - Theme (amends SHB-33): the Shardborn theme is a variation of the main score, not a separate drone. Its motif is a slow pad line built on the main score's chord loop (`CHORD_ROOTS`, A minor pentatonic), one note per bar on each chord's root or fifth, in the same register as the main score's pad (at most 600 Hz). The pad's filter is gentle (resonance Q at most 1.5), so it reads warm rather than glassy, and the low pulse is quiet under the bass. AUD-14's rules hold.
   - Effects (amends SHB-32): the crystal palette is soft and low. No partial of any crystal recipe, acknowledgement or building cue is above 1.6 kHz; no crystal partial starts faster than 0.015 s; no ring lasts more than 1.2 s. A Shardborn acknowledgement is one soft glass tone (a ring of whole-number partials), with no struck interval and no octave ping over it. The building-finished cue is one soft low tone. The loudness rules hold (AUD-7, AUD-9, AUD-12).
+
+### Round 6 measurements (2026-12-12, commit `67ec7f6`)
+
+Sharded Balance runs report tallies only; their pass marks were checked by hand from the summed lines.
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, CI series (seeds 1-2, 36 games) | CI 48920944931 | Aegis 6 - Vrax 6; Aegis 7 - Shardborn 5; Vrax 5 - Shardborn 7. Totals: Aegis 13 of 24 (54%), Vrax 11 of 24 (46%), Shardborn 12 of 24 (50%) | each pairing at most 75%, each faction at most 60% |
+| SHB-34, seeds 1-8 (144 games) | 48918870973 (same code) | Aegis 26 - Vrax 22; Aegis 25 - Shardborn 23; Vrax 29 - Shardborn 19, 0 undecided. Totals: Aegis 51 of 96 (53%), Vrax 51 of 96 (53%), Shardborn 42 of 96 (44%) | the same |
+| SHB-35, SHB-21 series (seeds 1-2) | 48920950939 | against Aegis 5 of 12 (42%), against Vrax 7 of 12 (58%) | at least 35% each |
+| SHB-35, seeds 1-8 | 48918870973 | against Aegis 23 of 48 (48%), against Vrax 19 of 48 (40%) | at least 35% each |
+| SHB-23 to SHB-28, SHB-21 series | 48920950939 | three Root Spires at minute 12 in 14 of 18 games; Heartstone in 18 of 18; a Choir by minute 10 in 20 of 20; 57% of lens shots focused; 12.7 linked allies; haulers at minute 5 median 9 against 9 | as each |
+| SHB-36 | 48920941000 (all checks green) | Raider 20, Balanced 19, Doomsday 12 of 32 | 16, 7, 6 |
+| SHB-37 | 48920944261 | without Menders 11 / 16 / 16, with them 6 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 48920947396 | Raider's first waves 1.3 to 2.1 min, 30 of 30 early waves at the economy (a Shardborn Balanced 22 of 24), won 2 of 6 decided. Doomsday's Vault at about 2.3 min against Balanced's 6.6 to 7.0, tech share 0.762 against 0.763 (mark amended above), Doomsday 6 - Balanced 2 | as SHB-38 |
+| AI-25 (Aegis and Vrax, CI) | CI 48920944931 | Raider 22, Balanced 22, Doomsday 20 of 32 | 12, 13, 2 |
+| AI-19 (CI, sixteen games) | CI 48920944931 | mean share 0.126, 13 of 16 above 0.08 | mean above 0.12, two thirds above 0.08 |
+
+The Shardborn's share went from 58% (round 5) to 71% with the new hit points at the old costs, and to 33% once the AI pushed its expansions (AI-44) with the Shardling at 130 and the Splinter at 280; SHB-41 lists the steps. At 120 and 250, expanding by Root Spires rather than the push, they hold every mark above.
