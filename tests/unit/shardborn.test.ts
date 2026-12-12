@@ -89,7 +89,7 @@ describe('Owner round 6 (spec 035)', () => {
     }
     // They cost more to pay for it (110 and 240 before).
     expect(UNIT_DEFS.shb_shardling!.cost).toBe(120);
-    expect(UNIT_DEFS.shb_lancer!.cost).toBe(260);
+    expect(UNIT_DEFS.shb_lancer!.cost).toBe(250);
   });
 });
 
