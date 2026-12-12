@@ -33,8 +33,8 @@ function bounds(def: RigDef): THREE.Vector3 {
 }
 
 describe('Shardborn roster (spec 035)', () => {
-  it('SHB-1: the draft roster has 9 unit and 8 building kinds, prefixed shb_, with names, and fills every slot the AI kit needs', () => {
-    expect(UNITS).toHaveLength(9);
+  it('SHB-1, HVY-1: the roster has 10 unit and 8 building kinds, prefixed shb_, with names, and fills every slot the AI kit needs', () => {
+    expect(UNITS).toHaveLength(10);
     expect(BUILDINGS).toHaveLength(8);
     for (const [k, d] of [...Object.entries(SHARDBORN_UNITS), ...Object.entries(SHARDBORN_BUILDINGS)]) {
       expect(k).toMatch(/^shb_/);
@@ -59,7 +59,7 @@ describe('Shardborn roster (spec 035)', () => {
     expect(hauler && SHARDBORN_BUILDINGS[hauler.builtAt], 'a factory').toBeDefined();
     expect(infantry && SHARDBORN_BUILDINGS[infantry.builtAt], 'a barracks').toBeDefined();
     expect(infantry!.builtAt).not.toBe(hauler!.builtAt);
-    for (const role of ['harvester', 'infantry', 'antiarmor', 'scout', 'tank', 'artillery', 'support', 'walker'] as const) expect(u.some((d) => d.role === role), role).toBe(true);
+    for (const role of ['harvester', 'infantry', 'antiarmor', 'scout', 'tank', 'artillery', 'support', 'walker', 'heavyinf'] as const) expect(u.some((d) => d.role === role), role).toBe(true);
     expect(u.some((d) => d.hero)).toBe(true);
     for (const d of u) {
       expect(SHARDBORN_BUILDINGS[d.builtAt], `${d.name} is trained at a Shardborn building`).toBeDefined();

@@ -137,6 +137,23 @@ describe('squads scatter from crushers (AI-24)', () => {
     expect(scatters(decide(base({ army: squads, credits: 0 }), ai('balanced', { rules: { scatter: false } }), 1, 0, near))).toHaveLength(0);
   }, LONG);
 
+  it('AI-24, HVY-4: heavy infantry does not scatter from a tank or walker that cannot crush it; from a hero it does; rifles beside it still scatter', () => {
+    const mixed = ['hum_bastion', 'hum_rifleman'];
+    const near = (kind: string) => (gm: Game): Foe[] => {
+      const u = gm.state.units.find((x) => x.owner === 0 && x.kind === 'hum_bastion')!;
+      return [{ kind, tx: Math.floor(u.x / FP + 2), ty: Math.floor(u.y / FP) }];
+    };
+    const told = (kind: string): { bastion: boolean; rifle: boolean } => {
+      const g = base({ army: mixed, credits: 0 });
+      const ids = scatters(decide(g, ai(), 1, 0, near(kind))).flatMap((c) => c.units);
+      const id = (k: string): number => g.state.units.find((x) => x.owner === 0 && x.kind === k)!.id;
+      return { bastion: ids.includes(id('hum_bastion')), rifle: ids.includes(id('hum_rifleman')) };
+    };
+    expect(told('ali_brute')).toEqual({ bastion: false, rifle: true });
+    expect(told('ali_thresher')).toEqual({ bastion: false, rifle: true });
+    expect(told('ali_strider')).toEqual({ bastion: true, rifle: true });
+  }, LONG);
+
   it('AI-24: a squad told to scatter keeps its wave membership, and the order comes out of the crush orders share of the command budget (BAL-5)', () => {
     const army = [...squads, ...squads, 'hum_tank', 'hum_tank', 'hum_tank', 'hum_tank', 'hum_tank', 'hum_tank'];
     const g = base({ army, credits: 0 });

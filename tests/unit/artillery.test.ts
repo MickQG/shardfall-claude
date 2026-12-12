@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { artilleryNeeded, chooseUnitKind, type Intel } from '../../src/ai/ai';
 
 const intel = (squads: number, total: number): Intel => ({ air: 0, heavy: 1 - squads, light: squads, squads, total });
-const counts = { inf: 4, at: 2, tank: 3, art: 3, air: 0, scout: 1, walker: 0 };
+const counts = { inf: 4, at: 2, tank: 3, art: 3, air: 0, scout: 1, walker: 0, hvy: 0 };
 const cands = ['hum_rifleman', 'hum_tank', 'hum_artillery'];
 
 describe('AI artillery against infantry', () => {

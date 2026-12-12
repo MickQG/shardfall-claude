@@ -275,7 +275,7 @@ describe('the AI crushes', () => {
 
   it('BAL-6: against an infantry-heavy enemy the AI builds tanks and rifles rather than more anti-armour', () => {
     const cands = ['hum_rifleman', 'hum_rocketeer', 'hum_tank'];
-    const counts: Record<Role, number> = { inf: 3, at: 2, tank: 2, art: 0, air: 0, scout: 1, walker: 0 };
+    const counts: Record<Role, number> = { inf: 3, at: 2, tank: 2, art: 0, air: 0, scout: 1, walker: 0, hvy: 0 };
     const pickMany = (squads: number): string[] => {
       const c = { ...counts };
       const out: string[] = [];

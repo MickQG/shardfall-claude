@@ -113,12 +113,12 @@ describe('the walkers in the simulation', () => {
     expect(shotsAt(true)).toBe(0);
   });
 
-  it('WLK-4: a walker crushes every enemy ground unit but heroes and other walkers; a hero crushes walkers; tanks still crush only squads', () => {
+  it('WLK-4, HVY-2: a walker crushes every enemy ground unit but heroes, other walkers and heavy infantry; a hero crushes walkers; tanks still crush only squads', () => {
     const ground = Object.keys(UNIT_DEFS).filter((k) => !unitDef(k).air);
     for (const w of WALKERS)
       for (const v of ground) {
         if (unitDef(v).faction === unitDef(w).faction) continue;
-        expect(canCrush(w, v), `${w} ${v}`).toBe(!unitDef(v).hero && !unitDef(v).walker);
+        expect(canCrush(w, v), `${w} ${v}`).toBe(!unitDef(v).hero && !unitDef(v).walker && !unitDef(v).uncrushable);
       }
     expect(canCrush(SEN, THR)).toBe(false);
     expect(canCrush(THR, SEN)).toBe(false);
@@ -382,20 +382,20 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
       ['alien', 'Thresher', true],
     ] as const) {
       const c = card(faction, name);
-      expect(c, name).toMatchObject({ role: 'Anti-armour', toughness: 'Very tough', speed: 'Slow', range: 'Long', hitsAir: false, regenerates: regen, canAttack: true, crushes: 'Infantry and smaller vehicles (not heroes or other walkers)' });
+      expect(c, name).toMatchObject({ role: 'Anti-armour', toughness: 'Very tough', speed: 'Slow', range: 'Long', hitsAir: false, regenerates: regen, canAttack: true, crushes: 'Infantry and smaller vehicles (not heavy infantry, heroes or other walkers)' });
       expect(factsHtml(c)).toContain('<b>Crushes:</b> Infantry and smaller vehicles');
       expect(factsHtml(c)).toContain('Ground only');
     }
     // Other crushers say what they crush; units that crush nothing say nothing.
-    expect(card('human', 'Bulwark Tank').crushes).toBe('Infantry squads');
+    expect(card('human', 'Bulwark Tank').crushes).toBe('Infantry squads (not heavy infantry)');
     expect(card('human', 'Paladin').crushes).toBe('Every ground unit but a hero');
     expect(card('alien', 'Glare Skimmer').crushes).toBeNull();
     expect(factsHtml(card('alien', 'Glare Skimmer'))).not.toContain('Crushes');
   });
 
   it('WLK-13: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
-    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Sentinel', 'Paladin'] }]);
+    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
+    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Bastion', 'Sentinel', 'Paladin'] }]);
     expect(card('human', 'Sentinel').weak).toContain('Spitter');
     expect(card('alien', 'Thresher').weak).toContain('Rocketeer');
     expect(card('human', 'Sentinel').weak).not.toContain('Brute');

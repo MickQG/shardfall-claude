@@ -116,7 +116,7 @@ describe('information and adaptation', () => {
   });
 
   it('AI-4: adapts its army: anti-air against aircraft, anti-armour against armour', () => {
-    const counts: Record<Role, number> = { inf: 4, at: 2, tank: 4, art: 0, air: 0, scout: 1, walker: 0 };
+    const counts: Record<Role, number> = { inf: 4, at: 2, tank: 4, art: 0, air: 0, scout: 1, walker: 0, hvy: 0 };
     const none: Intel = { air: 0, heavy: 0, light: 0, total: 0 };
     const cands = ['hum_rifleman', 'hum_rocketeer', 'hum_buggy', 'hum_tank'];
     const air = chooseUnitKind(['hum_tank', 'hum_rifleman', 'hum_buggy'], { ...counts, inf: 0 }, { air: 0.7, heavy: 0, light: 0.3, total: 8 });

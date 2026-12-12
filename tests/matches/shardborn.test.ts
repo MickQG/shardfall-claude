@@ -220,7 +220,7 @@ describe('the AI plays the Shardborn', () => {
     expect(won / Math.max(1, decided)).toBeGreaterThanOrEqual(0.35);
   }, LONG);
 
-  it('SHB-35: the Shardborn win at least 35% of the decided games against each opponent', async () => {
+  it('SHB-35, HVY-7: the Shardborn win at least 35% of the decided games against each opponent', async () => {
     const m = await measured();
     if (sharded()) return;
     for (const foe of ['Aegis', 'Vrax']) {
