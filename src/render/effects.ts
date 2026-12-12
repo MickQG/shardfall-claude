@@ -106,7 +106,8 @@ export class Effects {
     }, a.y);
     if (e.flight > 0) {
       const life = e.flight * TICK_MS;
-      const arc = e.weapon === 'blast';
+      // Artillery lobs its blast shells; a hero's blast cannon (HERO-11, flight 5) fires flat.
+      const arc = e.weapon === 'blast' && e.flight > 10;
       this.add(life, now, (k, g) => {
         const x = a.x + (b.x - a.x) * k;
         const y = aY + (b.y - aY) * k - (arc ? Math.sin(k * Math.PI) * 60 : 0);

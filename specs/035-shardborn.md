@@ -421,6 +421,7 @@ Issue #227. The owner: "rework shardborn music so that it is more in line with m
 
 The owner: "Shardborn music horns or whatever is a bit annoying change that or make it lower pitch or reduce the volume." The "horn" was the theme's pad line: a swell at 440 to 523 Hz with an octave partial over it, rising out of the score every eight bars.
 
+- **SHB-44**: The Choir regrows 4 hit points a second (owner, round 7: "Choir has slightly faster repair speed like 4/s"; it was 4 until round 5 cut it to 2). Its reach, boost and escort are unchanged (SHB-15).
 - **SHB-43**: The Shardborn theme is low and quiet (amends SHB-42's register). Its pad line sits in the main score's own pad register, at most 300 Hz (A3 to C4, an octave below round 6), with no octave partial (`MUSIC_PARTIALS.aura` is `[1]`), swells in over nearly half of each note, and peaks below the main score's pad. The low pulse is quieter too. SHB-33's and SHB-42's other rules hold.
 
 ### Round 6 measurements (2026-12-12, commit `67ec7f6`)

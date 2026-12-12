@@ -53,7 +53,8 @@ describe('crushing', () => {
       return n > 0;
     };
     expect(crushes('ali_brute', 'hum_rifleman')).toBe(true);
-    expect(crushes('hum_paladin', 'ali_skitter')).toBe(true);
+    // A hero crushes even heavy infantry (HVY-2); a Skitterer no longer lives to be run over by the Paladin's blast cannon (HERO-11).
+    expect(crushes('hum_paladin', 'ali_carapace')).toBe(true);
     expect(crushes('hum_hauler', 'ali_skitter')).toBe(false);
     expect(crushes('hum_artillery', 'ali_skitter')).toBe(false);
     // Only infantry squads are crushed, not light vehicles or scouts.
@@ -412,7 +413,8 @@ describe('artillery against infantry', () => {
       expect(unitDef(k).weapon!.splash, k).toBe(1.75);
     }
     expect(unitDef('hum_artillery').speed).toBeLessThan(Math.min(...['hum_rifleman', 'hum_rocketeer', 'ali_spitter'].map((k) => unitDef(k).speed)));
-    expect(DAMAGE_PCT.blast).toEqual({ light: 110, heavy: 90, structure: 150, air: 0 });
+    // air 100 since HERO-11 (the heroes' cannons); artillery cannot aim at aircraft.
+    expect(DAMAGE_PCT.blast).toEqual({ light: 110, heavy: 90, structure: 150, air: 100 });
     // One Hammer shell on a clump of three Rifleman squads.
     const g = game([
       { owner: 0, kind: 'hum_artillery', tx: 5, ty: 10 },
@@ -489,8 +491,10 @@ describe('heroes as meat shields', () => {
     for (const [hero, enemy] of [
       ['hum_paladin', ['ali_brute', 13]],
       ['ali_strider', ['hum_tank', 13]],
-      ['hum_paladin', ['ali_spitter', 31]],
-      ['ali_strider', ['hum_rocketeer', 25]],
+      // Forty Spitters and thirty-four Rocketeers (31 and 25 before HERO-11): the heroes' blast cannons now hurt infantry
+      // at 110%, so a lone hero outlasted the smaller crowds' four minutes.
+      ['hum_paladin', ['ali_spitter', 40]],
+      ['ali_strider', ['hum_rocketeer', 34]],
     ] as [string, Spawn][]) {
       const now = stand(hero, null, enemy).lived;
       // It still falls to that force (the fight is capped at four minutes).

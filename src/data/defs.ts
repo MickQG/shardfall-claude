@@ -166,8 +166,10 @@ export interface BuildingDef {
 export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, number>>>> = {
   pierce: { light: 100, heavy: 40, structure: 30, air: 100 },
   rocket: { light: 45, heavy: 150, structure: 80, air: 120 },
-  // light 110 (was 80) since BAL-19 (owner, round 6): artillery counters massed infantry.
-  blast: { light: 110, heavy: 90, structure: 150, air: 0 },
+  // light 110 (was 80) since BAL-19 (owner, round 6): artillery counters massed infantry. air 100 (was 0) since HERO-11
+  // (owner, round 7): the heroes' main guns fire blast shells and still hit the aircraft they aim at; artillery cannot aim
+  // at aircraft (`antiAir: false`), so for it nothing changes.
+  blast: { light: 110, heavy: 90, structure: 150, air: 100 },
   claw: { light: 110, heavy: 80, structure: 60, air: 0 },
   // Small raiders' bites and slashes: deadly to infantry, little more than a nuisance to armour (BAL-3).
   bite: { light: 110, heavy: 40, structure: 50, air: 0 },
@@ -276,7 +278,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // time, and it slowly repairs itself. Heroes fire slow, heavy shots that burst over an area (HERO-4).
   hum_paladin: {
     faction: 'human', name: 'Paladin', speed: 20, hp: 6000, radius: 180, vision: 9, cost: 3000, buildTime: 900, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', regen: 2, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 256, turnRate: 4, role: 'tank',
-    weapon: { damage: 105, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
+    // Blast shells (HERO-11; owner, round 7: it was rocket).
+    weapon: { damage: 105, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
     // The shoulder missile pods (HERO-7): a salvo of four every 4 s at range 9, ground and air.
     weapon2: { damage: 18, range: 9, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 12, splash: 1, indirect: true, arc: 43, salvo: { count: 4, gap: 3 } },
   },
@@ -324,7 +327,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // it regenerates.
   ali_strider: {
     faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 6000, radius: 150, vision: 10, cost: 3000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
-    weapon: { damage: 120, range: 7, cooldown: 36, type: 'rocket', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
+    // Blast shells (HERO-11; owner, round 7: it was rocket).
+    weapon: { damage: 120, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
   },
 
   // ---- Shardborn (spec 035): after the Aegis and Vrax kinds, which keep their order (SHB-6) ----

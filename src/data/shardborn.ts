@@ -27,7 +27,8 @@ export const CHOIR_LINK = 5;
 // 2 hit points a second (was 4) since the owner's round 5 (2026-12-06): escorting the front line (SHB-15), and with the AI's
 // money going to fighting units (SHB-28), the Choir at 4 lifted the Shardborn to 71% of their decided games (SHB-34: 60%).
 /** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
-export const CHOIR_HEAL = { rate: 2, range: 3 } as const;
+// 4 hit points a second again since SHB-44 (owner, round 7: "Choir has slightly faster repair speed like 4/s").
+export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
 /** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
 export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
 /**
