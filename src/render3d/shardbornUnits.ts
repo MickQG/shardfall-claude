@@ -908,68 +908,113 @@ function heartstone(): RigDef {
   };
 }
 
-/** Where the Facetguard's lance points: its tip, from the hips (the pink beam leaves here). */
-const FACET_TIP: V3 = [0.36, 0.1, 0.07];
+/** How high the Facetguard's crystal core floats: the middle of its body, over the ground (SHB-2, HVY-5). */
+const FACET_FLOAT = 0.25;
+/** Where its lance's root sits on the core, and the lance's tip from there (the pink beam leaves here). */
+const FACET_LANCE: V3 = [0.07, 0.04, 0];
+const FACET_TIP = 0.4;
+/** Its guarding plates: [angle about the core from ahead (radians, toward +Z), height, size], round the front. */
+const FACET_PLATES: readonly (readonly [number, number, number])[] = [
+  [1.05, 0.0, 1],
+  [-1.05, 0.0, 1],
+  [0, -0.085, 0.62],
+];
 
 /**
- * Facetguard (`shb_facetguard`, HVY-1, HVY-5): Shardborn heavy infantry, the faction's one upright figure, a third bigger
- * than a rifleman. A broad faceted crystal torso in deep violet with a team-coloured chest facet and a glowing teal
- * heart, crystal spikes jutting up from its shoulders, a pointed crystal head with a pink eye; on its left arm a tall
- * kite-shaped shield shard rimmed in team colour, in its right a long crystal lance with a pink core, from whose point
- * it fires the pink prism beam (SHB-19: its rail is drawn as the Monolith's are). Walks on two faceted crystal legs.
- * A squad of two.
+ * One guarding plate of the Facetguard: a tall, thin, faceted crystal plate standing `r` out from the core at `angle`,
+ * its broad face turned outward and leaning back a little, a team-coloured facet set in its face.
+ */
+function guardPlate(s: Shape, angle: number, y: number, k: number): void {
+  const r = 0.13;
+  const at: V3 = [Math.cos(angle) * r, y, Math.sin(angle) * r];
+  const out: V3 = [Math.cos(angle) * (r + 0.016), y + 0.01 * k, Math.sin(angle) * (r + 0.016)];
+  const rot: V3 = [0, -angle, 0.18];
+  const h = 0.13 * k;
+  const w = 0.062 * k;
+  s.lathe([[0, -h], [w, -h * 0.25], [w * 0.85, h * 0.45], [0, h]], SHARD_LIGHT, { at, rot, scale: [0.32, 1, 1], seg: 4 });
+  s.lathe([[0, -h * 0.55], [w * 0.55, -h * 0.1], [w * 0.45, h * 0.35], [0, h * 0.6]], 'team', { at: out, rot, scale: [0.3, 1, 1], seg: 4, shadow: false });
+}
+
+/**
+ * Facetguard (`shb_facetguard`, HVY-1, HVY-5): Shardborn heavy infantry, not a figure but a heavy crystal formation
+ * (owner, round 7: "more crystal like and not like humanoids"). A squat cluster of deep violet and teal prisms, an
+ * obelisk with shorter crystals grown against its back and a team-coloured crown point, floats low over a soft teal
+ * glow, clearly bulkier than the Shardling and the Splinter. Three tall, thin crystal plates with team-coloured facets
+ * stand guard round its front and slowly sway about it, and three small shards turn round its crown. From a pink-lit
+ * heart in its front a long pale crystal lance juts forward, a pink seam glowing down it, and from its point it fires
+ * the pink prism beam (SHB-19: its rail is drawn as the Monolith's are), jolting back with each shot. It hovers and
+ * banks like the Shardling, bobbing gently; it does not walk. A squad of two.
  */
 function facetguard(): RigDef {
   return {
-    move: 'walker',
-    scale: 1.5,
-    stride: 0.48,
-    turn: 8,
+    move: 'hover',
+    scale: 1.4,
+    turn: 6,
     radius: 0.55,
-    height: 0.5,
+    height: 0.62,
     weapon: 'prism',
     shapes: {
-      leg: () => {
-        const s = shape();
-        gem(s, [0, 0.01, 0], [0.012, -0.11, 0], 0.03, SHARD_DEEP, { base: 0.15, tip: 0.15, seg: 5 }); // thigh
-        gem(s, [0.012, -0.1, 0], [0.004, -0.2, 0], 0.026, SHARD, { base: 0.15, tip: 0.2, seg: 5, taper: 0.8 }); // shin
-        gem(s, [0.02, -0.085, 0], [0.034, -0.135, 0], 0.03, 'team', { base: 0.3, tip: 0.3, seg: 4 }); // knee facet
-        gem(s, [-0.03, -0.2, 0], [0.07, -0.2, 0], 0.022, LILAC, { base: 0.2, tip: 0.4, seg: 4 }); // pointed foot
-        return s;
-      },
+      // The core (named body, the mount its lance recoils into, AIM-2).
       body: () => {
         const s = shape();
-        gem(s, [0, -0.02, 0], [0, 0.17, 0], 0.075, SHARD_DEEP, { base: 0.2, tip: 0.25, taper: 1.25, seg: 5 }); // torso
-        gem(s, [0.045, 0.04, 0], [0.05, 0.15, 0], 0.04, 'team', { base: 0.3, tip: 0.3, seg: 4 }); // chest facet
-        s.ball(0.022, TEAL, { at: [0.07, 0.1, 0], seg: 4, glow: true }); // heart
-        // Shoulder spikes, raked up and back.
-        for (const z of [1, -1]) {
-          s.rock(0.04, LILAC, z > 0 ? 3 : 4, { at: [0, 0.15, z * 0.085], detail: 0, rough: 0.2 });
-          gem(s, [0, 0.15, z * 0.085], [-0.05, 0.26, z * 0.12], 0.025, SHARD_LIGHT, { tip: 0.5, seg: 4 });
-          gem(s, [0.01, 0.15, z * 0.09], [0.02, 0.22, z * 0.14], 0.016, VIOLET, { tip: 0.5, seg: 4 });
+        // The obelisk, pointed below and above, and the crystals grown against its back and flanks.
+        gem(s, [0, -0.13, 0], [0, 0.25, 0], 0.09, SHARD_DEEP, { base: 0.2, tip: 0.28, seg: 6 });
+        gem(s, [-0.03, -0.09, 0.04], [-0.1, 0.18, 0.1], 0.058, SHARD, { base: 0.2, tip: 0.35, seg: 5 });
+        gem(s, [-0.03, -0.09, -0.04], [-0.09, 0.15, -0.1], 0.054, SHARD, { base: 0.2, tip: 0.35, seg: 5 });
+        gem(s, [-0.04, -0.06, 0], [-0.21, 0.06, 0], 0.055, SHARD_DARK, { base: 0.2, tip: 0.4, seg: 4 });
+        gem(s, [-0.03, 0.0, 0.06], [-0.08, 0.03, 0.13], 0.033, LILAC, { base: 0.2, tip: 0.45, seg: 4 });
+        gem(s, [-0.03, 0.0, -0.06], [-0.08, 0.03, -0.13], 0.033, LILAC, { base: 0.2, tip: 0.45, seg: 4 });
+        // The crown point, team-coloured, and teal light in the seams.
+        gem(s, [0, 0.16, 0], [0.015, 0.34, 0], 0.05, 'team', { base: 0.25, tip: 0.4, seg: 5 });
+        for (const z of [1, -1]) gem(s, [0.07, -0.06, z * 0.04], [0.04, 0.16, z * 0.065], 0.012, TEAL, { base: 0.2, tip: 0.2, seg: 3, glow: true });
+        // The pink heart the lance grows from.
+        s.ball(0.045, PINK, { at: [FACET_LANCE[0], FACET_LANCE[1], 0], seg: 5, glow: true });
+        return s;
+      },
+      // The lance (named barrel: it recoils into the core as it fires).
+      barrel: () => {
+        const s = shape();
+        gem(s, [-0.08, 0, 0], [FACET_TIP, 0, 0], 0.034, SHARD_LIGHT, { base: 0.2, tip: 0.3, seg: 4 });
+        gem(s, [0.0, 0.026, 0], [FACET_TIP - 0.08, 0.026, 0], 0.009, PINK, { base: 0.15, tip: 0.3, seg: 3, glow: true });
+        gem(s, [0.02, 0, 0], [0.11, 0, 0], 0.046, 'team', { base: 0.3, tip: 0.3, seg: 4 });
+        for (const z of [1, -1]) gem(s, [0.2, 0, z * 0.02], [0.12, 0.005, z * 0.06], 0.012, SHARD_DEEP, { tip: 0.5, seg: 4 });
+        return s;
+      },
+      plates: () => {
+        const s = shape();
+        for (const [a, y, k] of FACET_PLATES) guardPlate(s, a, y, k);
+        return s;
+      },
+      halo: () => {
+        const s = shape();
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const c = Math.cos(a);
+          const sn = Math.sin(a);
+          gem(s, [c * 0.1, -0.02, sn * 0.1], [c * 0.11 - sn * 0.04, 0.08, sn * 0.11 + c * 0.04], 0.022, i === 0 ? SHARD : LILAC, { base: 0.3, tip: 0.35, seg: 4, shadow: false });
         }
-        // A pointed crystal head with a pink eye facet.
-        gem(s, [0, 0.17, 0], [0.01, 0.28, 0], 0.036, SHARD, { base: 0.3, tip: 0.45, seg: 5 });
-        s.ball(0.011, PINK, { at: [0.03, 0.215, 0], scale: [0.6, 0.6, 1.8], seg: 4, glow: true });
-        // Left arm and the kite-shaped shield shard on it, facing out and forward.
-        gem(s, [0.01, 0.14, -0.09], [0.07, 0.06, -0.1], 0.022, SHARD_DEEP, { base: 0.2, tip: 0.2, seg: 4 });
-        const kite: [number, number][] = [[0.0, -0.14], [0.065, 0.0], [0.04, 0.12], [-0.04, 0.12], [-0.065, 0.0]];
-        s.slab(kite, 0.022, SHARD_LIGHT, { at: [0.08, 0.06, -0.125], rot: [0, 0.35, 0], bevel: 0.006 });
-        s.slab(kite.map(([x, y]) => [x * 0.7, y * 0.7 + 0.005] as [number, number]), 0.03, 'team', { at: [0.08, 0.06, -0.125], rot: [0, 0.35, 0], bevel: 0.004 });
-        s.ball(0.016, TEAL, { at: [0.085, 0.075, -0.142], seg: 4, glow: true });
-        // Right arm and the crystal lance along +X: a long team-banded prism with a pink core.
-        gem(s, [0.01, 0.14, 0.09], [0.06, 0.08, FACET_TIP[2]], 0.022, SHARD_DEEP, { base: 0.2, tip: 0.2, seg: 4 });
-        gem(s, [-0.12, FACET_TIP[1], FACET_TIP[2]], FACET_TIP, 0.02, SHARD_LIGHT, { base: 0.15, tip: 0.18, seg: 4 });
-        gem(s, [0.0, FACET_TIP[1], FACET_TIP[2]], [0.3, FACET_TIP[1], FACET_TIP[2]], 0.009, PINK, { base: 0.1, tip: 0.3, seg: 3, glow: true });
-        gem(s, [0.02, FACET_TIP[1], FACET_TIP[2]], [0.09, FACET_TIP[1], FACET_TIP[2]], 0.028, 'team', { base: 0.3, tip: 0.3, seg: 4 });
+        return s;
+      },
+      // The soft glow it floats on.
+      under: () => {
+        const s = shape();
+        s.ball(0.085, TEAL, { at: [0, 0.1, 0], scale: [1, 0.22, 1], seg: 6, glow: true });
         return s;
       },
     },
     root: {
       kids: [
-        { geo: 'leg', at: [0, 0.21, 0.04], anim: { k: 'gait', axis: 'z', amp: 0.3, phase: 0, kneel: 0.8, drop: 0.07, carry: true } },
-        { geo: 'leg', at: [0, 0.21, -0.04], anim: { k: 'gait', axis: 'z', amp: 0.3, phase: Math.PI, kneel: -0.8, drop: 0.07, carry: true } },
-        { geo: 'body', at: [0, 0.21, 0], anim: { k: 'body', drop: 0.07 }, kids: [{ muzzle: true, at: FACET_TIP }] },
+        {
+          anim: { k: 'body', drop: 0.03 },
+          at: [0, FACET_FLOAT, 0],
+          kids: [
+            { geo: 'body', anim: { k: 'breathe', amp: 0.03, rate: 1.6 } },
+            { geo: 'plates', anim: { k: 'flap', axis: 'y', amp: 0.18, rate: 0.7 } },
+            { geo: 'halo', at: [0, 0.22, 0], anim: { k: 'spin', axis: 'y', rate: 0.6 } },
+            { at: FACET_LANCE, kids: [{ geo: 'barrel', anim: { k: 'barrel', recoil: 0.05 }, kids: [{ muzzle: true, at: [FACET_TIP + 0.01, 0, 0] }] }] },
+          ],
+        },
+        { geo: 'under', anim: { k: 'breathe', amp: 0.12, rate: 2.2 } },
       ],
     },
   };

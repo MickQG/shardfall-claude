@@ -312,7 +312,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
-  // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair spitting acid spines, trained at the Spawn Nest once an
+  // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an
   // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.
   ali_carapace: {
     faction: 'alien', name: 'Carapace', speed: 36, hp: 330, radius: 88, vision: 8, cost: 430, buildTime: 300, builtAt: 'ali_nest', requires: ['ali_evolver'], armor: 'heavy', regen: 2, squad: 2, uncrushable: true, role: 'heavyinf',

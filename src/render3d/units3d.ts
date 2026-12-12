@@ -1124,7 +1124,8 @@ const CARAPACE_MUZZLE: V3 = [0.25, 0.075, 0.085];
  * team-coloured chitin shell of three overlapping plates covers its back and hunched shoulders, ridged with bone; a low
  * armoured head with a bone crest and green eyes juts from under it; a quiver of acid-tipped spines rises from the shell;
  * the right forearm is a bone spine launcher with a glowing acid throat, the left a heavy bone blade. Thick digitigrade
- * legs. It fires acid spines (the `spine` look). A squad of two.
+ * legs. It hurls a large, glowing green blob of acid from its launcher's throat on a gentle arc (the `acidBlob` look;
+ * owner, round 7), which splatters where it lands. A squad of two.
  */
 function carapace(): RigDef {
   return {
@@ -1135,7 +1136,7 @@ function carapace(): RigDef {
     turn: 8,
     radius: 0.55,
     height: 0.5,
-    weapon: 'spine',
+    weapon: 'acidBlob',
     shapes: {
       leg: () => digitigrade(0.24, 0.034, CHITIN2),
       body: () => {

@@ -472,8 +472,8 @@ const MOVE_CLASS: Readonly<Record<string, MoveClass>> = {
   ali_gorger: 'walker', ali_brute: 'walker', ali_lobber: 'walker', ali_strider: 'walker', ali_thresher: 'walker', ali_skitter: 'swarm', ali_spitter: 'swarm', ali_stalker: 'swarm', ali_skimmer: 'skim',
   // Shardborn (SHB-32): floaters and flyers hum, legged crystals step on glass, the Geode rolls and grinds, squads patter.
   shb_tumbler: 'glassHum', shb_flicker: 'glassHum', shb_choir: 'glassHum', shb_monolith: 'glassStep', shb_lens: 'glassStep', shb_heartstone: 'glassStep', shb_geode: 'glassRoll', shb_shardling: 'glassPatter', shb_lancer: 'glassPatter',
-  // Heavy infantry (HVY-5): Aegis power armour marches, Vrax chitin scuttles, the Facetguard's crystal feet step on glass.
-  hum_bastion: 'infantry', ali_carapace: 'swarm', shb_facetguard: 'glassStep',
+  // Heavy infantry (HVY-5): Aegis power armour marches, Vrax chitin scuttles, the Facetguard hums as it floats (owner, round 7).
+  hum_bastion: 'infantry', ali_carapace: 'swarm', shb_facetguard: 'glassHum',
 };
 /** The movement sound class of a unit kind, or null for kinds that make none. */
 export const moveClass = (kind: string): MoveClass | null => MOVE_CLASS[kind] ?? null;

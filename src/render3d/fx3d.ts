@@ -48,6 +48,8 @@ interface Look {
   shard?: number;
   /** A held beam that starts this far ahead of its muzzle, tiles, along the muzzle's aim: the Focus junction (SHB-14). */
   ahead?: number;
+  /** A round glob (the Carapace's acid blob, HVY-5): drawn as a glowing ball of this radius, tiles, with no streak behind it. */
+  blob?: number;
 }
 
 /** Vrax bioluminescence: body glow and the deep green it fades to. */
@@ -134,6 +136,13 @@ export function focusJunction(muzzle: THREE.Object3D, out: THREE.Vector3): THREE
   return out.addScaledVector(AXIS_X.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize(), FOCUS_AHEAD);
 }
 
+/**
+ * The Paladin's red (HERO-12; owner, round 7): its cannon shells and pod missiles, their flash and the burst where they
+ * land, its own look so no other unit's shots change; and the hot red-orange of its flashes' edges.
+ */
+export const PALADIN_RED = 0xff3a2a;
+export const PALADIN_FLASH = 0xff5a3c;
+
 /** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
 export const PRISM_PINK = 0xff5fd0;
 const PRISM_HOT = 0xffc2f0;
@@ -147,15 +156,18 @@ export const LOOKS: Record<WeaponLook, Look> = {
   cannon: { color: 0xffd090, intensity: 2.2, speed: 0, len: 0.32, width: 0.026, arc: 0, flash: 0.55, flashColor: 0xffc068, smokeTrail: false, hit: 'blast', shake: 0.04 },
   // The Paladin's twin heavy cannons (HERO-1, HERO-4): a slow, heavy shell lobbed on a visible arc with a smoke trail, a
   // huge flash with side jets from the muzzle brakes, a shock ring and a rolling cloud of gun smoke, and a great burst
-  // with a shockwave and thrown earth where it lands.
-  heroCannon: { color: 0xffe2a8, intensity: 2.6, speed: 0, len: 0.7, width: 0.065, arc: 0, flash: 1.05, flashColor: 0xffc068, smokeTrail: true, hit: 'blast', shake: 0.1 },
+  // with a shockwave and thrown earth where it lands. All of it red (HERO-12).
+  heroCannon: { color: PALADIN_RED, intensity: 2.6, speed: 0, len: 0.7, width: 0.065, arc: 0, flash: 1.05, flashColor: PALADIN_FLASH, smokeTrail: true, hit: 'blast', shake: 0.1 },
   howitzer: { color: 0xffb060, intensity: 2.2, speed: 0, len: 0.22, width: 0.035, arc: 0.38, flash: 0.8, flashColor: 0xffb050, smokeTrail: true, hit: 'blast', shake: 0.08 },
   rocket: { color: 0xffa040, intensity: 2.6, speed: 0, len: 0.14, width: 0.03, arc: 0.12, flash: 0.22, flashColor: 0xffb060, smokeTrail: true, hit: 'blast', shake: 0.02 },
-  // The Paladin's pod missiles (HERO-7): small, quick rockets lobbed on a steep arc with a smoke trail.
-  missile: { color: 0xffc860, intensity: 2.4, speed: 0, len: 0.55, width: 0.028, arc: MISSILE_ARC, flash: 0.3, flashColor: 0xffb060, smokeTrail: true, hit: 'blast', shake: 0.02 },
+  // The Paladin's pod missiles (HERO-7): small, quick rockets lobbed on a steep arc with a smoke trail, red (HERO-12).
+  missile: { color: PALADIN_RED, intensity: 2.4, speed: 0, len: 0.55, width: 0.028, arc: MISSILE_ARC, flash: 0.3, flashColor: PALADIN_FLASH, smokeTrail: true, hit: 'blast', shake: 0.02 },
   claw: { color: 0xd8ffb0, intensity: 2.5, speed: 0, len: 0, width: 0.02, arc: 0, flash: 0, flashColor: 0, smokeTrail: false, hit: 'slash', shake: 0, bio: true },
   acid: { color: 0xb8ff40, intensity: 2, speed: 0, len: 0.1, width: 0.05, arc: 0.28, flash: 0.16, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0, bio: true },
   acidBig: { color: 0xb8ff40, intensity: 2.4, speed: 0, len: 0.16, width: 0.09, arc: 0.45, flash: 0.35, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.05, bio: true },
+  // The Carapace's shot (HVY-5; owner, round 7: "a large green acid blob"): a big round glowing glob of acid, far larger
+  // than the Spitter's spit, on a gentle arc, splattering green where it lands.
+  acidBlob: { color: 0x74ff3c, intensity: 1.7, speed: 0, len: 0.12, width: 0.07, arc: 0.18, flash: 0.32, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.02, bio: true, blob: 0.14 },
   // The Dreadstrider's acid cannon (HERO-2, HERO-4): a great glob of acid hurled on a high arc after a spray from the
   // maw, landing in a wide splash with a green shock ring and a burning pool.
   heroAcid: { color: 0xc8ff50, intensity: 2.6, speed: 0, len: 0.5, width: 0.12, arc: 0, flash: 0.75, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.09, bio: true },
@@ -728,10 +740,10 @@ export class CombatFx {
     for (const side of [1, -1]) {
       for (let i = 0; i < 3; i++) {
         const sp = r.range(1.6, 3);
-        this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (sx * side + dir.x * 0.3) * sp, vy: r.range(0, 0.4), vz: (sz * side + dir.z * 0.3) * sp, life: 90 + i * 25, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: 0xffa040, alpha: 1.1, drag: 6 }, now);
+        this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (sx * side + dir.x * 0.3) * sp, vy: r.range(0, 0.4), vz: (sz * side + dir.z * 0.3) * sp, life: 90 + i * 25, size0: 0.32, size1: 0.12, color0: 0xffffff, color1: PALADIN_RED, alpha: 1.1, drag: 6 }, now);
       }
     }
-    this.ring(at, 1.5, 300, now, 0xffe0b0);
+    this.ring(at, 1.5, 300, now, PALADIN_FLASH);
     // Dust kicked up off the ground under the guns by the blast.
     const g = this.groundAt(at.x, at.z);
     for (let i = 0; i < (this.quality.rich && !this.busy ? 6 : 2); i++) {
@@ -1075,19 +1087,24 @@ export class CombatFx {
       // Aegis shells and rockets burst dimmer than a death, so a firefight does not flood the screen with light.
       else if (L === LOOKS.heroCannon) {
         // A Paladin shell lands hard (HERO-4): a great burst, a shockwave and thrown earth, still dimmer than a death.
-        this.explosion(at, 0.95, now, 0xffa040, SHOT_BLAST_DIM);
-        this.ring(at, 1.9, 480, now, 0xd8c0a0);
+        this.explosion(at, 0.95, now, PALADIN_RED, SHOT_BLAST_DIM);
+        this.ring(at, 1.9, 480, now, PALADIN_FLASH);
         this.shake = Math.max(this.shake, 0.07);
         for (let i = 0; i < (this.quality.rich ? 12 : 4); i++) {
           const a = r.range(0, Math.PI * 2);
           const sp = r.range(1, 2.6);
           this.smoke.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(2.2, 4), vz: Math.sin(a) * sp, life: r.range(600, 1000), size0: 0.07, size1: 0.05, color0: 0x3a3228, alpha: 0.9, gravity: 9 }, now);
         }
-      } else this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : L === LOOKS.cannon ? 0.45 : 0.32, now, 0xffa040, SHOT_BLAST_DIM);
+      } else if (L === LOOKS.missile) this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : 0.32, now, PALADIN_RED, SHOT_BLAST_DIM);
+      else this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : L === LOOKS.cannon ? 0.45 : 0.32, now, 0xffa040, SHOT_BLAST_DIM);
       return;
     }
     if (L.hit === 'acid') {
-      this.acidBurst(at, 0.25, now);
+      if (L === LOOKS.acidBlob) {
+        // The Carapace's blob splatters wide, with a green ring (HVY-5).
+        this.acidBurst(at, 0.45, now);
+        this.ring(at, 0.8, 300, now, BIO);
+      } else this.acidBurst(at, 0.25, now);
       return;
     }
     if (L.hit === 'slash') {
@@ -1969,7 +1986,11 @@ export class CombatFx {
         const d = this.v.distanceTo(this.w);
         if (d > 1e-4) this.w.sub(this.v).multiplyScalar(L.len / d).add(this.v);
         // A flying crystal leaves only its glowing motes: no streak behind it, so it never reads as an arrow's shaft.
-        if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
+        if (L.blob) {
+          // A round glob: a glowing ball of acid, a bright heart in a green body, every frame where it is (HVY-5).
+          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: 40, size0: L.blob * 2, size1: L.blob * 1.8, color0: s.color, alpha: 1.4 }, now);
+          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: 40, size0: L.blob * 0.8, size1: L.blob * 0.7, color0: 0xd8ff98, alpha: 0.8 }, now);
+        } else if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
         if (now - s.lastTrail > 16) {
           s.lastTrail = now;
           if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);

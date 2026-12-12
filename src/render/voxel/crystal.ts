@@ -85,32 +85,34 @@ function splinter(): UnitModel {
 }
 
 /**
- * Facetguard (HVY-5): an upright crystal figure on two legs, the Shardborn's only one, with a faceted violet torso and a
- * team chest facet, shoulder spikes, a pointed head with a pink eye, a tall shield shard on its left and a long crystal
- * lance with a pink tip on its right.
+ * Facetguard (HVY-5): not a figure but a heavy crystal formation floating low (owner, round 7): a squat violet obelisk
+ * with dusky crystals grown against its back and a team-coloured crown point, three tall pale plates with team facets
+ * guarding its front (two angled at its flanks, a low one under the lance), and a long pale crystal lance with a pink
+ * heart at its root and a pink point jutting forward.
  */
 function facetguard(): UnitModel {
-  const m = unit(18, 14, 18);
-  for (const y of [4, 8]) {
-    box(m, 5, y, 0, 3, 2, 1, PALE); // pointed feet
-    box(m, 5, y, 1, 2, 2, 5, DEEP); // legs
+  const m = unit(20, 16, 20);
+  const c = 8;
+  diamond(m, 7, c, 3, 3.8, 13, DEEP); // the obelisk, floating
+  diamond(m, 7, c, 5, 2.4, 9, VIO);
+  line(m, [6, c - 2, 5], [3, c - 5, 12], DUSK, 2); // crystals grown against its back
+  line(m, [6, c + 2, 5], [3, c + 5, 11], DUSK, 2);
+  line(m, [5, c, 5], [1, c, 9], DEEP, 2);
+  spike(m, 7, c, 14, 1.8, 6, TEAM); // crown point
+  box(m, 9, c - 1, 7, 2, 2, 2, PINK); // the heart
+  box(m, 9, c - 3, 4, 1, 1, 6, TEAL); // teal light in its seams
+  box(m, 9, c + 2, 4, 1, 1, 6, TEAL);
+  box(m, 10, c - 1, 8, 9, 1, 1, PALE); // the lance
+  box(m, 11, c - 1, 9, 6, 1, 1, PALE);
+  box(m, 11, c - 2, 8, 2, 3, 2, TEAM); // its collar
+  box(m, 19, c - 1, 8, 1, 1, 2, PINK); // its pink point
+  for (const side of [-1, 1]) {
+    // A guarding plate at each front flank, angled out, a team facet in its face.
+    for (let i = 0; i < 3; i++) box(m, 9 + i, c + side * (6 - i), 3, 1, 1, 9, PALE);
+    box(m, 10, c + side * 5, 5, 1, 1, 4, TEAM);
   }
-  box(m, 6, 4, 4, 1, 1, 1, TEAM); // knee facets
-  box(m, 6, 9, 4, 1, 1, 1, TEAM);
-  diamond(m, 6, 7, 5, 3.8, 9, VIO); // faceted torso
-  box(m, 9, 6, 8, 1, 3, 3, TEAM); // chest facet
-  box(m, 10, 7, 9, 1, 1, 1, TEAL); // heart
-  spike(m, 5, 3, 11, 1.5, 5, PALE); // shoulder spikes
-  spike(m, 5, 11, 11, 1.5, 5, PALE);
-  diamond(m, 6, 7, 13, 1.8, 5, DUSK); // pointed head
-  box(m, 7, 7, 15, 1, 1, 1, PINK); // eye
-  box(m, 8, 0, 3, 2, 2, 9, PALE); // shield shard on the left
-  box(m, 9, 0, 5, 1, 2, 5, TEAM);
-  box(m, 9, 0, 2, 1, 1, 1, TEAL);
-  box(m, 3, 11, 8, 13, 2, 1, PALE); // lance on the right
-  box(m, 7, 11, 9, 8, 1, 1, TEAL);
-  box(m, 7, 11, 7, 2, 2, 1, TEAM);
-  box(m, 16, 11, 8, 2, 2, 1, PINK); // its pink point
+  box(m, 13, c - 2, 2, 1, 4, 5, PALE); // the low plate under the lance
+  box(m, 14, c - 1, 3, 1, 2, 2, TEAM);
   return { hull: m };
 }
 
