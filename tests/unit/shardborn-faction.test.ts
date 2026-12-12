@@ -21,9 +21,9 @@ import { createGame, snapshot } from '../../src/sim';
  * stopped counting tiles holding only a few regrown shards (AI-43, ECO-8), 841724803 from then until the AI's answer to
  * slow regrowth: the crawl from half a field and its push, with the lab ahead of attack turrets (AI-44, round 6).
  * Owner's round 7: Aegis and Vrax heavy infantry, HVY-1 (the Bastion and Carapace, which the AI trains, HVY-4); 894679710
- * before it.
+ * before it; 3171344458 with it until the Bulwark Tank's range went back to 6 (BAL-18, round 7).
  */
-const AEGIS_VRAX_HASH = 3171344458;
+const AEGIS_VRAX_HASH = 1238651135;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

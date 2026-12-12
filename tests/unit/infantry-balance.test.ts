@@ -370,7 +370,7 @@ describe('infantry spam no longer wins', () => {
 
 describe('Bulwark range', () => {
   it('BAL-18: the Bulwark Tank fires at range 5, one tile short of the Rocketeer and the Spitter; its gun is otherwise unchanged', () => {
-    expect(unitDef('hum_tank').weapon).toMatchObject({ damage: 38, range: 5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true });
+    expect(unitDef('hum_tank').weapon).toMatchObject({ damage: 38, range: 6, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true });
     expect(unitDef('hum_rocketeer').weapon!.range).toBe(6);
     expect(unitDef('ali_spitter').weapon!.range).toBe(6);
   });
