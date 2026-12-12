@@ -548,7 +548,7 @@ describe('the Shardborn theme (SHB-33)', () => {
     // Pads swell in slowly: the engine gives the aura a long attack, so no note is struck.
     const src = readFileSync(new URL('../../src/audio/engine.ts', import.meta.url), 'utf8');
     const aura = src.slice(src.indexOf("case 'aura'"), src.indexOf("case 'pulse'"));
-    expect(aura).toMatch(/env\([\d.]+, dur \* 0\.3/);
+    expect(aura).toMatch(/env\([\d.]+, dur \* 0\.[3-9]/);
   });
 
   it('SHB-42: the Shardborn motif is a variation of the main score: one legato pad note per bar on the chord root or fifth of its bar, in the pad register', () => {
@@ -597,6 +597,20 @@ describe('the Shardborn theme (SHB-33)', () => {
     const [bass] = peak('bass', 'arp');
     expect(pulse).toBeLessThan(bass * 0.6);
     expect(pulseAtk).toBeGreaterThanOrEqual(0.1);
+  });
+
+  it('SHB-43: the Shardborn pad is low and quiet, no horn: in the main pad register (at most 300 Hz), no octave partial, below the pad level', () => {
+    for (const n of [...themePlan(1, 32, 'crystal'), ...menuThemePlan(2, 32, 'crystal')].filter((x) => x.voice === 'aura')) expect(n.freq).toBeLessThanOrEqual(300);
+    // As low as the score's own pad: never above its highest note (the fifth over the chord root, an octave up).
+    const padTop = Math.max(...musicPlan(1, 8).filter((n) => n.voice === 'pad').map((n) => n.freq));
+    for (const n of motifFor('crystal')) expect(n.freq).toBeLessThanOrEqual(padTop);
+    expect(MUSIC_PARTIALS.aura).toEqual([1]);
+    const src = readFileSync(new URL('../../src/audio/engine.ts', import.meta.url), 'utf8');
+    const peak = (voice: string, next: string): number => Number(src.slice(src.indexOf(`case '${voice}'`), src.indexOf(`case '${next}'`)).match(/env\(([\d.]+)/)![1]);
+    expect(peak('aura', 'pulse')).toBeLessThan(peak('pad', 'bass'));
+    // No oscillator an octave over the note.
+    const aura = src.slice(src.indexOf("case 'aura'"), src.indexOf("case 'pulse'"));
+    expect(aura).not.toMatch(/f \* 2/);
   });
 
   it('SHB-33: picking the Shardborn plays their theme through the music bus, in the menu and in a match', () => {
