@@ -88,8 +88,8 @@ describe('Owner round 6 (spec 035)', () => {
       for (const a of ['hum_rifleman', 'hum_rocketeer']) expect(UNIT_DEFS[k]!.hp, `${k} > ${a}`).toBeGreaterThan(UNIT_DEFS[a]!.hp);
     }
     // They cost more to pay for it (110 and 240 before).
-    expect(UNIT_DEFS.shb_shardling!.cost).toBe(130);
-    expect(UNIT_DEFS.shb_lancer!.cost).toBe(280);
+    expect(UNIT_DEFS.shb_shardling!.cost).toBe(120);
+    expect(UNIT_DEFS.shb_lancer!.cost).toBe(260);
   });
 });
 

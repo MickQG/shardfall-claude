@@ -1954,8 +1954,9 @@ export class AI {
     const turrets = production >= TURRETS_FROM || this.attacks > 0;
     if (this.attacks > 0 && n(k.turret) < turretsWanted) return k.turret;
     // A field it mines is running low and the field it crawls to is out of reach: a power plant toward it now, whatever
-    // the bank (AI-44 push, round 6), so the next field is mined before this one runs dry.
-    if (this.rules.expand && this.expansion(c).push) return k.power;
+    // the bank (AI-44 push, round 6), so the next field is mined before this one runs dry. Not the Shardborn: they expand
+    // by rooting Spires near the base (SHB-23).
+    if (!this.rooted && this.rules.expand && this.expansion(c).push) return k.power;
     // Rooted expansion (SHB-23): another mining refinery over a field near the base while one has enough shards out of
     // their reach, up to ROOT_MAX of them; after the lab, ahead of turrets and the superweapon.
     if (this.rooted && this.rules.expand && refineries < ROOT_MAX && this.rootSite(c)) return powered(k.refinery);
