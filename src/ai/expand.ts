@@ -14,8 +14,12 @@ export const SERVE_R = 9;
 export const CRAWL_SAFE = 150;
 /** ... within this many tiles of its centre (AI-44). */
 export const CRAWL_SAFE_R = 8;
-/** A mined field with less than this share of its shards left starts a crawl to the next field (AI-44). */
-export const CRAWL_LOW = 0.25;
+/**
+ * A mined field with less than this share of its shards left starts a crawl to the next field, and pushes it with a power
+ * plant toward it whatever the bank (AI-44). Half since round 6 (was a quarter): with regrowth a third as fast (ECO-4) a
+ * home field runs dry by minute 10, so the next field must be under way by about minute 7.
+ */
+export const CRAWL_LOW = 0.5;
 /**
  * Opening ramp (AI-43): until its second factory stands the AI keeps the old three haulers a refinery, so its opening
  * (AI-3, AI-22) is unchanged; the ideal counts apply from then on.
@@ -32,13 +36,21 @@ export function buildingGap(b: BuildingSnap, x: number, y: number): number {
   return Math.max(b.tx - x, x - (b.tx + d.w - 1), 0, b.ty - y, y - (b.ty + d.h - 1));
 }
 
-/** Shards left on a field, and its tiles still holding shards. */
+/**
+ * A tile counts toward a field's plan (its size and pad distance, AI-43) only while it holds at least this many shards.
+ * An emptied tile regrows a few shards at a time (ECO-4) that the next hauler takes at once; counted, such tiles made
+ * the ideal counts flicker by two or more as they came and went, and the AI moved haulers back and forth between its
+ * home fields (AI-18, ECO-8).
+ */
+export const STOCK_MIN = 25;
+
+/** Shards left on a field, and its tiles still holding shards (STOCK_MIN or more). */
 export function fieldStock(shards: ArrayLike<number>, f: ShardField): { left: number; tiles: number } {
   let left = 0;
   let tiles = 0;
   for (const t of f.tiles) {
     const s = shards[t] as number;
-    if (s > 0) {
+    if (s >= STOCK_MIN) {
       left += s;
       tiles++;
     }
@@ -62,12 +74,12 @@ export function servingRefinery(buildings: readonly BuildingSnap[], f: ShardFiel
   return best;
 }
 
-/** Tiles from a refinery's dock pad (its footprint centre while it has none) to the nearest tile of a field still holding shards (ECO-10). */
+/** Tiles from a refinery's dock pad (its footprint centre while it has none) to the nearest tile of a field still holding shards (STOCK_MIN or more; ECO-10). */
 export function padDistance(ref: BuildingSnap, f: ShardField, shards: ArrayLike<number>, width: number): number {
   const d = buildingDef(ref.kind);
   const [px, py] = ref.pad ?? [ref.tx + (d.w - 1) / 2, ref.ty + (d.h - 1) / 2];
   let best = Infinity;
-  for (const t of f.tiles) if ((shards[t] as number) > 0) best = Math.min(best, Math.hypot((t % width) - px, Math.floor(t / width) - py));
+  for (const t of f.tiles) if ((shards[t] as number) >= STOCK_MIN) best = Math.min(best, Math.hypot((t % width) - px, Math.floor(t / width) - py));
   return best;
 }
 
@@ -107,7 +119,7 @@ export function minedFields(fields: readonly ShardField[], initial: readonly num
 
 /**
  * Whether the AI crawls toward a new field now (AI-44): it mines at least one field, and every field it mines has its
- * ideal hauler count (`staffed`), or any of them has less than a quarter of its shards left.
+ * ideal hauler count (`staffed`), or any of them has less than CRAWL_LOW (half) of its shards left.
  */
 export function wantsCrawl(mined: readonly MinedField[], staffed: (m: MinedField) => boolean): boolean {
   return mined.length > 0 && (mined.every(staffed) || mined.some((m) => m.low));

@@ -139,26 +139,34 @@ const VRAX: Record<CommonName, Recipe> = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// Shardborn (crystal, SHB-32): glassy and resonant. Struck and bowed glass: sine partials on whole-number ratios (a glass
-// rings sweet, where a metal bar clangs inharmonic), soft attacks, long rings, and a slow beat between two glasses tuned a
-// hair apart. No formant noise, no gurgles, no hard clicks: never the Aegis metal or the Vrax wet noise.
+// Shardborn (crystal, SHB-32, SHB-42): glass, soft and low. Sine partials on whole-number ratios (a glass rings sweet,
+// where a metal bar clangs inharmonic), and a slow beat between two glasses tuned a hair apart. Since round 6 (SHB-42) the
+// palette sits with the main score's warmth: no partial above CRYSTAL_TOP, nothing that swells in faster than
+// CRYSTAL_ATTACK, and no ring longer than CRYSTAL_RING. Sounds tell apart by pitch, length, weight and soft noise rather
+// than high pings. No formant noise, no gurgles, no hard clicks: never the Aegis metal or the Vrax wet noise.
 // ---------------------------------------------------------------------------------------------------------------
 /** The partials of a ringing glass, as ratios of its fundamental: whole numbers only. */
 export const GLASS = [1, 2, 3] as const;
-/** The soft strike of a glass: a high sine ping that swells in over a few milliseconds instead of a click. */
-const cPing = (f: number, gain: number, at = 0, dur = 0.05): Layer => osc('attack', 'sine', f, undefined, at, dur, gain, { attack: 0.006 });
-/** A glass ringing on after it is struck; `beat` adds a second glass a hair sharp, so the two shimmer against each other. */
-const cRing = (f: number, to: number | undefined, dur: number, gain: number, at = 0, role: Layer['role'] = 'tail'): Layer => osc(role, 'sine', f, to, at, dur, gain, { ratios: GLASS, attack: 0.01 });
+/** The highest any partial of a crystal sound, acknowledgement or building cue reaches, Hz (SHB-42). */
+export const CRYSTAL_TOP = 1600;
+/** The fastest any crystal layer swells in, s (SHB-42): no struck, pinging start. */
+export const CRYSTAL_ATTACK = 0.015;
+/** The longest any crystal ring lasts, s (SHB-42). Only a deep fall under 80 Hz may run longer. */
+export const CRYSTAL_RING = 1.2;
+/** The soft touch of a glass: a low sine that swells in over a breath instead of a click or a ping. */
+const cTap = (f: number, gain: number, at = 0, dur = 0.07): Layer => osc('attack', 'sine', f, undefined, at, dur, gain, { attack: 0.018 });
+/** A glass ringing on after it is touched; `cBeat` adds a second glass a hair sharp, so the two shimmer against each other. */
+const cRing = (f: number, to: number | undefined, dur: number, gain: number, at = 0, role: Layer['role'] = 'tail'): Layer => osc(role, 'sine', f, to, at, dur, gain, { ratios: GLASS, attack: 0.02 });
 const cBeat = (f: number, dur: number, gain: number, at = 0): Layer[] => [cRing(f, undefined, dur, gain, at), cRing(f * 1.006, undefined, dur, gain * 0.8, at)];
-/** Bowed glass: a soft triangle tone that swells in slowly and sings, under a gentle low-pass. */
+/** Bowed glass: a soft sine and its octave that swell in slowly and sing, under a warm low-pass. */
 const cBow = (f: number, to: number | undefined, dur: number, gain: number, at = 0, role: Layer['role'] = 'body', swell = 0.3): Layer =>
-  osc(role, 'triangle', f, to, at, dur, gain, { ratios: [1, 2], attack: dur * swell, filters: [lp(2600)] });
-/** The low weight of a crystal mass landing or bursting: a falling sine. */
-const cThump = (f: number, to: number, dur: number, gain: number, at = 0): Layer => osc('body', 'sine', f, to, at, dur, gain);
-/** A shatter: glass pings scattered over a moment, high and bright, each a little softer than the last. */
-const cShards = (fs: readonly number[], gain: number, at = 0, gap = 0.025): Layer[] => fs.map((f, i) => cPing(f, gain * (1 - i * 0.12), at + i * gap, 0.06));
-/** Fine fragments settling: noise through one high-pass, with a soft attack (no formants, no click). */
-const cDust = (f: number, at: number, dur: number, gain: number): Layer => noise('tail', [hp(f)], at, dur, gain, { attack: 0.004 });
+  osc(role, 'sine', f, to, at, dur, gain, { ratios: [1, 2], attack: Math.max(0.03, dur * swell), filters: [lp(1400)] });
+/** The low weight of a crystal mass landing or bursting: a falling sine, rounded at the start. */
+const cThump = (f: number, to: number, dur: number, gain: number, at = 0): Layer => osc('body', 'sine', f, to, at, dur, gain, { attack: CRYSTAL_ATTACK });
+/** A shatter: a few low glass touches scattered over a moment, each a little softer than the last. */
+const cShards = (fs: readonly number[], gain: number, at = 0, gap = 0.03): Layer[] => fs.map((f, i) => cTap(f, gain * (1 - i * 0.15), at + i * gap, 0.08));
+/** Fine fragments settling: a soft, dark rustle of noise through one low-pass (no formants, no click). */
+const cDust = (at: number, dur: number, gain: number): Layer => noise('tail', [lp(1400, 500)], at, dur, gain, { attack: 0.02 });
 
 /**
  * When a colossus's death sound shatters, s after it starts: the end of its crack, as the 3D view's COLOSSUS_CRACK_MS
@@ -168,64 +176,64 @@ export const COLOSSUS_BURST = 0.5;
 
 const CRYSTAL: Record<WorldName, Recipe> = {
   // The Shardling's shard volley (SHB-12): a flicked chip of glass.
-  zap: { layers: [cPing(3200, 0.035), osc('body', 'sine', 1800, 1300, 0.002, 0.05, 0.025, { ratios: GLASS, attack: 0.004 }), cRing(2400, undefined, 0.12, 0.014, 0.006)] },
-  // The prism beam (SHB-8): a bright glass tone that sings for the beam's moment.
-  laser: { layers: [cPing(3000, 0.03), osc('body', 'sine', 1500, 1480, 0.003, 0.13, 0.035, { ratios: GLASS, attack: 0.012 }), ...cBeat(2250, 0.18, 0.014, 0.01)] },
+  zap: { layers: [cTap(1100, 0.035), osc('body', 'sine', 520, 400, 0.004, 0.06, 0.03, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(420, undefined, 0.12, 0.016, 0.006)] },
+  // The prism beam (SHB-8): a glass tone that sings for the beam's moment.
+  laser: { layers: [cTap(1200, 0.03), osc('body', 'sine', 500, 495, 0.003, 0.13, 0.035, { ratios: GLASS, attack: 0.02 }), ...cBeat(375, 0.18, 0.014, 0.01)] },
   // The Lens Array's held laser (SHB-13): a bowed glass that swells and holds over the beam's half second, rising a little.
-  lance: { layers: [cPing(2200, 0.022), cBow(660, 700, 0.5, 0.035, 0.004), cBow(663, 703, 0.5, 0.028, 0.004), cRing(1320, 1400, 0.45, 0.012, 0.05)] },
-  // The Geode's and Monolith's rail beams (SHB-19): a short swell of glass, then a hard bright crack and a deep ring.
-  rail: { layers: [cBow(400, 1600, 0.05, 0.03, 0, 'body', 0.6), cPing(2800, 0.07, 0.045, 0.04), cThump(160, 70, 0.15, 0.1, 0.045), ...cBeat(1200, 0.4, 0.02, 0.05)] },
+  lance: { layers: [cTap(900, 0.022), cBow(330, 350, 0.5, 0.035, 0.004), cBow(331.5, 351.5, 0.5, 0.028, 0.004), cRing(440, 466, 0.45, 0.012, 0.05)] },
+  // The Geode's and Monolith's rail beams (SHB-19): a short swell of glass, then a firm touch, a deep weight and a ring.
+  rail: { layers: [cBow(200, 600, 0.06, 0.03, 0, 'body', 0.6), cTap(1000, 0.07, 0.045, 0.06), cThump(160, 70, 0.15, 0.1, 0.045), ...cBeat(400, 0.4, 0.02, 0.05)] },
   // Only the Vrax claw and bite; the crystal palette keeps a glass version for completeness (AUD-6).
-  slash: { layers: [cPing(3600, 0.04), osc('body', 'sine', 2400, 1600, 0, 0.07, 0.03, { ratios: GLASS, attack: 0.005 }), cRing(1800, undefined, 0.12, 0.014, 0.008)] },
+  slash: { layers: [cTap(1300, 0.04), osc('body', 'sine', 600, 450, 0, 0.07, 0.03, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(480, undefined, 0.12, 0.014, 0.008)] },
   // The Splinter's shard volley: a heavier spinning shard that whirs away and rings.
-  rocket: { layers: [cPing(2000, 0.04), osc('body', 'triangle', 900, 500, 0.004, 0.2, 0.035, { ratios: [1, 2], attack: 0.02 }), ...cBeat(1400, 0.25, 0.016, 0.01)] },
+  rocket: { layers: [cTap(800, 0.045), osc('body', 'sine', 450, 250, 0.004, 0.2, 0.04, { ratios: [1, 2], attack: 0.02 }), ...cBeat(350, 0.25, 0.016, 0.01)] },
   // The Heartstone's blast leaving (spec 035): a deep resonant thump under a sung glass.
-  cannon: { layers: [cPing(1500, 0.06), cThump(120, 55, 0.25, 0.2), cBow(330, 220, 0.3, 0.04, 0.005, 'body', 0.1), ...cBeat(660, 0.5, 0.025, 0.01)] },
-  // A Monolith or Heartstone falling (SHB-39): the body cracks with light, a bowed glass swelling and rising under a faint
-  // shimmer, then, as it shatters (COLOSSUS_BURST), a great shatter, deeper and longer than any other death: a deep fall,
-  // fragments raining a long while, and two low glasses ringing on.
+  cannon: { layers: [cTap(600, 0.06), cThump(120, 55, 0.25, 0.2), cBow(330, 220, 0.3, 0.04, 0.005, 'body', 0.1), ...cBeat(330, 0.5, 0.025, 0.01)] },
+  // A Monolith or Heartstone falling (SHB-39): the body cracks with light, a bowed glass swelling and rising, then, as it
+  // shatters (COLOSSUS_BURST), a great shatter, deeper and longer than any other death: a deep fall, a dark rush of
+  // fragments a long while, and two low glasses ringing on.
   colossus: {
     layers: [
-      cPing(2600, 0.03),
+      cTap(700, 0.03),
       cBow(110, 196, COLOSSUS_BURST, 0.05, 0, 'body', 0.9),
-      cBow(880, 1320, COLOSSUS_BURST, 0.02, 0.05, 'body', 0.9),
-      cPing(1800, 0.14, COLOSSUS_BURST),
+      cBow(440, 660, COLOSSUS_BURST, 0.02, 0.05, 'body', 0.9),
+      cTap(500, 0.14, COLOSSUS_BURST, 0.1),
       cThump(55, 18, 1.8, 0.5, COLOSSUS_BURST),
-      noise('tail', [lp(2200, 200)], COLOSSUS_BURST + 0.02, 2, 0.18, { attack: 0.01 }),
-      ...cShards([3300, 2500, 4100, 2900, 3700, 2200, 3500], 0.06, COLOSSUS_BURST + 0.02, 0.06),
-      ...cBeat(220, 2.2, 0.05, COLOSSUS_BURST + 0.04),
+      noise('tail', [lp(1500, 200)], COLOSSUS_BURST + 0.02, 2, 0.18, { attack: 0.02 }),
+      ...cShards([1300, 1000, 1450, 1150], 0.06, COLOSSUS_BURST + 0.02, 0.08),
+      ...cBeat(220, CRYSTAL_RING, 0.05, COLOSSUS_BURST + 0.04),
     ],
   },
-  // A crystal blast bursting: a low thump, a spray of glass and a long ring.
-  boom: { layers: [cPing(2400, 0.08), cThump(90, 35, 0.45, 0.26), ...cShards([3100, 4200, 2700, 3600], 0.045, 0.01), cDust(4000, 0.005, 0.25, 0.04), ...cBeat(880, 0.6, 0.03, 0.02)] },
+  // A crystal blast bursting: a low thump, a few glass fragments, a dark rustle and a ring.
+  boom: { layers: [cTap(800, 0.08), cThump(90, 35, 0.45, 0.26), ...cShards([1200, 950, 1400], 0.045, 0.01), cDust(0.005, 0.25, 0.04), ...cBeat(294, 0.6, 0.03, 0.02)] },
   // A small death: the unit shatters.
-  pop: { layers: [cPing(3000, 0.06), ...cShards([3800, 2600, 4400], 0.04, 0.02), cThump(300, 150, 0.1, 0.08), cDust(5000, 0.005, 0.14, 0.03), cRing(1700, undefined, 0.3, 0.025, 0.006)] },
+  pop: { layers: [cTap(1000, 0.06), ...cShards([1300, 900], 0.04, 0.02), cThump(300, 150, 0.1, 0.08), cDust(0.005, 0.14, 0.03), cRing(440, undefined, 0.3, 0.025, 0.006)] },
   // A big death: a great crystal shatters, deep and long, its fragments raining down.
   bigboom: {
-    layers: [cPing(2200, 0.12), cThump(70, 24, 1.1, 0.48), noise('tail', [lp(2500, 300)], 0.02, 1.2, 0.18, { attack: 0.01 }), ...cShards([3300, 2500, 4100, 2900, 3700], 0.06, 0.02, 0.05), ...cBeat(440, 1.2, 0.05, 0.03)],
+    layers: [cTap(700, 0.12), cThump(70, 24, 1.1, 0.48), noise('tail', [lp(1500, 250)], 0.02, 1.2, 0.18, { attack: 0.02 }), ...cShards([1250, 950, 1450], 0.06, 0.02, 0.06), ...cBeat(220, CRYSTAL_RING, 0.05, 0.03)],
   },
   // A squad crushed (BAL-2): a quick crunch of glass under weight.
-  crunch: { layers: [cPing(2600, 0.07), cThump(75, 40, 0.12, 0.16), ...cShards([3400, 2200, 3900], 0.05, 0.005, 0.015), cRing(1100, undefined, 0.16, 0.025, 0.006)] },
-  // The Starfall Engine charging (SHB-16): two bowed glasses rising an octave and a fifth, swelling slowly.
-  sw_launch: { layers: [cPing(1760, 0.05), cBow(220, 880, 1.2, 0.08, 0.01, 'body', 0.5), cBow(330, 1320, 1.2, 0.05, 0.05, 'body', 0.5), ...cBeat(1760, 1.1, 0.025, 0.1)] },
+  crunch: { layers: [cTap(900, 0.07), cThump(75, 40, 0.12, 0.16), ...cShards([1200, 850], 0.05, 0.005, 0.02), cRing(370, undefined, 0.16, 0.025, 0.006)] },
+  // The Starfall Engine charging (SHB-16): two bowed glasses rising two octaves, swelling slowly.
+  sw_launch: { layers: [cTap(660, 0.05), cBow(110, 440, 1.2, 0.08, 0.01, 'body', 0.5), cBow(165, 660, 1.2, 0.05, 0.05, 'body', 0.5), ...cBeat(440, 1.1, 0.025, 0.1)] },
   // The Starfall strike: a huge shatter, a deep fall and fragments raining a long while.
   sw_strike: {
-    layers: [cPing(2000, 0.2), cThump(55, 20, 1.6, 0.6), noise('tail', [lp(2000, 60)], 0.02, 1.7, 0.4, { attack: 0.01 }), ...cShards([3600, 2800, 4400, 3200, 2400], 0.08, 0.02, 0.06), ...cBeat(220, 1.4, 0.08, 0.03)],
+    layers: [cTap(600, 0.2), cThump(55, 20, 1.6, 0.6), noise('tail', [lp(1500, 60)], 0.02, 1.7, 0.4, { attack: 0.02 }), ...cShards([1300, 1000, 1450, 1150], 0.08, 0.02, 0.07), ...cBeat(165, CRYSTAL_RING, 0.08, 0.03)],
   },
   // The Choir regrowing its army (SHB-15): a soft, rising glassy shimmer.
-  weld: { layers: [osc('attack', 'sine', 2600, undefined, 0, 0.06, 0.015, { attack: 0.02 }), cBow(880, 990, 0.25, 0.02, 0, 'body', 0.35), ...cBeat(1760, 0.3, 0.01, 0.03)] },
+  weld: { layers: [osc('attack', 'sine', 880, undefined, 0, 0.08, 0.015, { attack: 0.025 }), cBow(440, 495, 0.25, 0.02, 0, 'body', 0.35), ...cBeat(440, 0.3, 0.01, 0.03)] },
   // Only the Aegis carriers board squads; a glass version for completeness (AUD-6).
-  clunk: { layers: [cPing(1200, 0.04), cThump(150, 70, 0.12, 0.18), cRing(600, undefined, 0.2, 0.03, 0.008)] },
-  // A prism beam bouncing on to a second unit (SHB-8): a higher, shorter glint.
-  bounce: { layers: [cPing(3600, 0.025), osc('body', 'sine', 2200, 2600, 0.002, 0.06, 0.022, { ratios: GLASS, attack: 0.006 }), cRing(3300, undefined, 0.1, 0.012, 0.006)] },
+  clunk: { layers: [cTap(500, 0.04), cThump(150, 70, 0.12, 0.18), cRing(300, undefined, 0.2, 0.03, 0.008)] },
+  // A prism beam bouncing on to a second unit (SHB-8): a shorter, lighter glint, rising.
+  bounce: { layers: [cTap(1400, 0.025), osc('body', 'sine', 520, 600, 0.002, 0.06, 0.022, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(500, undefined, 0.1, 0.012, 0.006)] },
   // Lens Arrays joining their beams (SHB-14): a bowed glass chord, root, fifth and octave, fuller than one lens.
-  focus: { layers: [cPing(1800, 0.03), cBow(440, 460, 0.55, 0.04), cBow(660, 690, 0.55, 0.03, 0.01), cBow(880, 920, 0.55, 0.025, 0.02), cRing(1760, undefined, 0.5, 0.012, 0.05)] },
-  // Shatter's shard patch forming where a unit died (SHB-11): a little tinkle of glass settling.
-  shatter: { layers: [cPing(3400, 0.02), ...cShards([4100, 2900], 0.016, 0.03, 0.04), cRing(2200, undefined, 0.25, 0.014, 0.01, 'body')] },
+  focus: { layers: [cTap(880, 0.03), cBow(220, 230, 0.55, 0.04), cBow(330, 345, 0.55, 0.03, 0.01), cBow(440, 460, 0.55, 0.025, 0.02), cRing(440, undefined, 0.5, 0.012, 0.05)] },
+  // Shatter's shard patch forming where a unit died (SHB-11): a little glass settling.
+  shatter: { layers: [cTap(1100, 0.02), ...cShards([1350], 0.016, 0.03), cRing(500, undefined, 0.25, 0.014, 0.01, 'body')] },
   // A building growing out of the ground (SHB-3): a low swell of bowed glass rising an octave, a soft weight and a ring.
-  grow: { layers: [osc('attack', 'sine', 900, undefined, 0, 0.1, 0.025, { attack: 0.02 }), cBow(110, 220, 0.9, 0.06, 0, 'body', 0.5), cBow(165, 330, 0.9, 0.04, 0.05, 'body', 0.5), cThump(60, 45, 0.4, 0.08), ...cBeat(660, 0.8, 0.018, 0.3)] },
+  grow: { layers: [osc('attack', 'sine', 450, undefined, 0, 0.1, 0.025, { attack: 0.025 }), cBow(110, 220, 0.9, 0.06, 0, 'body', 0.5), cBow(165, 330, 0.9, 0.04, 0.05, 'body', 0.5), cThump(60, 45, 0.4, 0.08), ...cBeat(330, 0.8, 0.018, 0.3)] },
   // A Root Spire drawing shards up (SHB-10): a faint, short glassy draw, quiet enough to sit under everything.
-  mine: { layers: [cPing(2400, 0.012), cBow(520, 600, 0.2, 0.012, 0, 'body', 0.4), cRing(1560, undefined, 0.2, 0.008, 0.03)] },
+  mine: { layers: [cTap(800, 0.012), cBow(260, 300, 0.2, 0.012, 0, 'body', 0.4), cRing(390, undefined, 0.2, 0.008, 0.03)] },
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -243,10 +251,10 @@ const UI: Record<UiName, Recipe> = {
 };
 
 /**
- * A building of the Shardborn's finishing (SHB-32): the construction-finished cue in glass, a struck fifth that rings on.
- * Every other UI sound is the same for all factions.
+ * A building of the Shardborn's finishing (SHB-32, SHB-42): the construction-finished cue in glass, one soft low tone (a
+ * glass on A3 and its twin a hair sharp, swelling in and ringing on). Every other UI sound is the same for all factions.
  */
-const CRYSTAL_BUILT: Recipe = { layers: [osc('attack', 'sine', 1320, undefined, 0, 0.05, 0.05, { attack: 0.006 }), osc('body', 'sine', 660, undefined, 0, 0.3, 0.07, { ratios: GLASS, attack: 0.01 }), osc('tail', 'sine', 990, undefined, 0.09, 0.35, 0.07, { ratios: GLASS, attack: 0.01 })] };
+const CRYSTAL_BUILT: Recipe = { layers: [osc('body', 'sine', 220, undefined, 0, 0.42, 0.08, { ratios: GLASS, attack: 0.03 }), osc('tail', 'sine', 220 * 1.004, undefined, 0.01, 0.42, 0.05, { ratios: GLASS, attack: 0.04 })] };
 
 /** The world palette of a faction (AUD-6, SHB-32). */
 const palette = (faction: Faction): Partial<Record<WorldName, Recipe>> => (faction === 'alien' ? VRAX : faction === 'crystal' ? CRYSTAL : AEGIS);
@@ -284,8 +292,9 @@ export function paletteOf(faction: Faction): { inharmonic: number; ringing: numb
 const ACK_PITCH: Readonly<Record<string, number>> = {
   hum_hauler: 300, hum_rifleman: 880, hum_rocketeer: 760, hum_buggy: 1040, hum_tank: 420, hum_artillery: 340, hum_paladin: 200, hum_mender: 560, hum_sentinel: 250,
   ali_gorger: 180, ali_skitter: 1200, ali_spitter: 900, ali_stalker: 1400, ali_brute: 150, ali_lobber: 260, ali_skimmer: 340, ali_thresher: 220, ali_strider: 120,
-  // Shardborn (SHB-32): struck glass, pitched by kind as the others are.
-  shb_tumbler: 310, shb_shardling: 900, shb_lancer: 780, shb_flicker: 1080, shb_geode: 430, shb_lens: 350, shb_choir: 580, shb_monolith: 265, shb_heartstone: 210,
+  // Shardborn (SHB-32): a glass tone, pitched by kind as the others are; an octave below the others (SHB-42), so even the
+  // highest kind's glass partials stay under CRYSTAL_TOP.
+  shb_tumbler: 155, shb_shardling: 450, shb_lancer: 390, shb_flicker: 495, shb_geode: 215, shb_lens: 175, shb_choir: 290, shb_monolith: 132, shb_heartstone: 105,
 };
 export const ACK_KINDS: readonly string[] = Object.keys(ACK_PITCH);
 
@@ -312,22 +321,18 @@ function vraxAck(f: number, mode: 'select' | 'command'): Recipe {
 }
 
 /**
- * Shardborn (SHB-32): a crystal voice. Select is one struck glass that rings on, with a bowed swell under the heavy kinds;
- * command is two glasses struck a fifth apart, rising, over a soft ring an octave up.
+ * Shardborn (SHB-32, SHB-42): a crystal voice, one soft glass tone (a ring of whole-number partials) with its twin a hair
+ * sharp, so the two shimmer as one. No struck interval and no ping over it. Select rings briefly on the kind's pitch;
+ * command swells in a little slower and leans up a semitone as it rings, longer.
  */
 function crystalAck(f: number, mode: 'select' | 'command'): Recipe {
-  const heavy = f < 500;
   if (mode === 'select') {
-    const l = [cPing(f * 3, 0.035, 0, 0.03), osc('body', 'sine', f, undefined, 0.004, 0.16, 0.06, { ratios: GLASS, attack: 0.008 })];
-    if (heavy) l.push(cBow(f * 0.5, f * 0.5, 0.2, 0.035, 0.01, 'tail', 0.4));
-    return { layers: l };
+    return { layers: [osc('body', 'sine', f, undefined, 0, 0.2, 0.07, { ratios: GLASS, attack: 0.02 }), osc('tail', 'sine', f * 1.004, undefined, 0.005, 0.2, 0.04, { ratios: GLASS, attack: 0.025 })] };
   }
   return {
     layers: [
-      cPing(f * 3, 0.03, 0, 0.03),
-      osc('body', 'sine', f, undefined, 0.004, 0.12, 0.055, { ratios: GLASS, attack: 0.008 }),
-      osc('body', 'sine', f * 1.5, undefined, 0.07, 0.18, 0.055, { ratios: GLASS, attack: 0.008 }),
-      cRing(f * 2, undefined, 0.24, 0.02, 0.07),
+      osc('body', 'sine', f, f * 1.06, 0, 0.28, 0.065, { ratios: GLASS, attack: 0.03 }),
+      osc('tail', 'sine', f * 1.004, f * 1.064, 0.01, 0.28, 0.04, { ratios: GLASS, attack: 0.035 }),
     ],
   };
 }

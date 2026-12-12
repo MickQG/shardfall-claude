@@ -102,12 +102,21 @@ describe('harvesting', () => {
     expect(resumed.load !== stopped.load || credits(g) > cBefore).toBe(true); // the loop is running again
   });
 
-  it('ECO-4: emptied tiles regrow slowly toward half of their seed amount', () => {
+  it('ECO-4: emptied tiles regrow slowly toward half of their seed amount: 5 shards every 300 ticks', () => {
     const g = createGame(base({ map: open({ '20,20': 40 }) }));
     g.state.shards[20 * W + 20] = 0;
-    run(g, 100);
+    // Regrowth comes on ticks 0, 300, 600, ...: 5 each time and nothing in between (it was 5 every 100 before round 6).
+    run(g, 1);
     expect(g.state.shards[20 * W + 20]).toBe(5);
-    run(g, 1000);
+    run(g, 299);
+    expect(g.state.shards[20 * W + 20]).toBe(5);
+    run(g, 1);
+    expect(g.state.shards[20 * W + 20]).toBe(10);
+    run(g, 299);
+    expect(g.state.shards[20 * W + 20]).toBe(10);
+    run(g, 1);
+    expect(g.state.shards[20 * W + 20]).toBe(15);
+    run(g, 3000);
     expect(g.state.shards[20 * W + 20]).toBe(20); // seed 40 -> cap 20
   });
 });

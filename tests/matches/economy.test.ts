@@ -56,7 +56,9 @@ function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): numbe
 
 /** Matches per map and side, and the seeds tried in order for them: those with no window to judge are passed over. */
 const MATCHES = 2;
-const SEEDS = [1, 2, 3, 4, 5, 6];
+// 1 to 20 since round 6 (was 1 to 6): with slower regrowth (ECO-4) Riverbed with Aegis on side 0 ended before minute 6
+// (rushes, which happened on main too) or had a field overrun on every seed up to 7, leaving no game to judge.
+const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 /**
  * Shards gathered per hauler per minute between minutes 5 and 6 in the match below. Measured per hauler so that it

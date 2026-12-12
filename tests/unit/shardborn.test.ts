@@ -80,6 +80,19 @@ describe('Shardborn roster (spec 035)', () => {
   });
 });
 
+describe('Owner round 6 (spec 035)', () => {
+  it('SHB-41: the Shardling and Splinter are tougher than the Aegis Rifleman and Rocketeer, and cost more', () => {
+    expect(UNIT_DEFS.shb_shardling!.hp).toBe(120); // was 90
+    expect(UNIT_DEFS.shb_lancer!.hp).toBe(125); // was 95
+    for (const k of ['shb_shardling', 'shb_lancer']) {
+      for (const a of ['hum_rifleman', 'hum_rocketeer']) expect(UNIT_DEFS[k]!.hp, `${k} > ${a}`).toBeGreaterThan(UNIT_DEFS[a]!.hp);
+    }
+    // They cost more to pay for it (110 and 240 before).
+    expect(UNIT_DEFS.shb_shardling!.cost).toBe(120);
+    expect(UNIT_DEFS.shb_lancer!.cost).toBe(250);
+  });
+});
+
 describe('Shardborn models (spec 035)', () => {
   it('SHB-2: every Shardborn unit has a model that builds, sized like its counterparts, armed ones with a muzzle', () => {
     for (const kind of UNITS) {

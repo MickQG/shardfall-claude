@@ -136,7 +136,7 @@ export const HUMAN_HERO_LINE = 'Paladin, a giant assault walker with cannons and
 export const MENU_FACTIONS = [
   { id: 'human', sub: 'Humans · armour and firepower', text: 'Structured combined arms: rifle squads, rocketeers, tanks and artillery behind pulse turrets.', hero: HUMAN_HERO_LINE },
   { id: 'alien', sub: 'Aliens · speed and regeneration', text: 'Fast, organic swarms: skitterers, spitters and brutes that heal between fights.', hero: 'Dreadstrider, a towering six-legged walker with an acid cannon.' },
-  { id: 'crystal', sub: 'Crystal beings · focus and volleys', text: 'Silent faceted crystals: shard beams that bounce, lenses that focus into one laser, and fallen units that leave shards behind.', hero: 'Heartstone, a crystal colossus that fires blasts in threes.' },
+  { id: 'crystal', sub: 'Crystal beings · focus and volleys', text: 'Silent faceted crystals: shard beams that bounce, lenses that focus into one laser, and fallen heavies that leave shards behind.', hero: 'Heartstone, a crystal colossus that fires blasts in threes.' },
 ] as const;
 
 export function showMenu(): void {

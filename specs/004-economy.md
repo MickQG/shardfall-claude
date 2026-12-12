@@ -5,7 +5,7 @@ Shards are the single resource. Haulers gather shards and deliver them to refine
 - **ECO-1**: Players start with the credits and buildings given in the game config; a player snapshot exposes the viewer's credits and power balance.
 - **ECO-2**: A hauler gathers shards from a field into its load, drives to the nearest own refinery, unloads, and the delivered amount is added to credits while the field shrinks by the same amount.
 - **ECO-3**: A hauler repeats this loop on its own; with no refinery it waits instead of wandering and resumes once one exists; a stop order halts the loop until a harvest order.
-- **ECO-4**: Shard tiles deplete when emptied and seed tiles regrow slowly.
+- **ECO-4**: Shard tiles deplete when emptied and seed tiles regrow slowly: 5 shards every 300 ticks (15 s), up to half their starting amount. Shards that Shatter or a superweapon leave never regrow. Amended 2026-12-12 (owner, round 6, issue #227: "shards in field regrow slower; this forces players to expand while keeping an effective unit composition"): regrowth is a third of what it was (5 every 100 ticks), so a field mined out stays poor and an economy grows by taking new fields.
 - **ECO-5**: Power output and drain are summed from completed buildings; while drain exceeds output, production progresses at half speed.
 - **PRD-1**: Queueing an item needs its prerequisites and enough credits, deducts the cost, and cancelling refunds it in full.
 - **PRD-2**: An item completes after its build time in ticks at full power, and after twice as long at low power.

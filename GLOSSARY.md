@@ -21,7 +21,7 @@
 - **Rooted** – of a Root Spire: placed over a shard field and mining it by itself, without haulers.
 - **Refraction** – a Shardborn `prism` beam bouncing from its target to a second enemy nearby for half damage.
 - **Focus** – Lens Arrays standing together joining their beams on one target into a single stronger beam.
-- **Shatter** – the small shard patch a Shardborn unit leaves where it dies, which anyone can mine.
+- **Shatter** – the small shard patch a Shardborn Geode, Monolith or Heartstone leaves where it dies, which anyone can mine.
 - **Map** – the battlefield a skirmish is played on, chosen before the game: a hand-made map (Crossroads, Riverbed or Highlands) or a generated map; every map is the same for both players, turned half a turn.
 - **Generated map** – a map produced from a map seed; the same seed always gives the same map.
 - **Map seed** – the number that identifies a generated map; shown so a map can be replayed or shared.

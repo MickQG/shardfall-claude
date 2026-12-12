@@ -1005,7 +1005,7 @@ export class AI {
   /** Each field's shards at the start (AI-44), by its index in `fields`. */
   private fieldStart: number[] = [];
   /** The economy plan worked out this decision (AI-43, AI-44), the field it crawls to (an index in `fields`, or -1), and whether its second factory has stood. */
-  private expandPlan: { tick: number; mined: MinedField[]; want: number; target: ShardField | null; reachable: boolean } | null = null;
+  private expandPlan: { tick: number; mined: MinedField[]; want: number; target: ShardField | null; reachable: boolean; push: boolean } | null = null;
   private crawlTo = -1;
   private rampDone = false;
   /** The exact centre of our HQ, in tiles; on a point-symmetric map the two players' centres mirror exactly. */
@@ -1946,12 +1946,17 @@ export class AI {
     if (grow) return powered(grow);
     // A refinery at the field it crawls to once that is in reach (AI-44); with the rule off, a third refinery (AI-18).
     if (this.rules.expand ? this.expansion(c).reachable : refineries < 3 && haulers >= 4 && c.credits > 1100) return powered(k.refinery);
-    // Turrets wait for six production buildings or an attack on the base (AI-22); after an attack they come ahead of the lab.
+    // The lab comes once it has five production buildings and the growth rule has nothing to build (AI-22); it saves for
+    // it (see production). Since round 6 it comes ahead of the turrets an attack calls for (AI-44: with fields that run
+    // dry the expansion competes for money, and the lab no longer waits behind both).
+    if (teching && n(k.lab) === 0 && production >= LAB_FROM) return powered(k.lab);
+    // Turrets wait for six production buildings or an attack on the base (AI-22); after an attack they come next.
     const turrets = production >= TURRETS_FROM || this.attacks > 0;
     if (this.attacks > 0 && n(k.turret) < turretsWanted) return k.turret;
-    // The lab comes once it has five production buildings and the growth rule has nothing to build (AI-22); it saves for
-    // it (see production).
-    if (teching && n(k.lab) === 0 && production >= LAB_FROM) return powered(k.lab);
+    // A field it mines is running low and the field it crawls to is out of reach: a power plant toward it now, whatever
+    // the bank (AI-44 push, round 6), so the next field is mined before this one runs dry. Not the Shardborn: they expand
+    // by rooting Spires near the base (SHB-23).
+    if (!this.rooted && this.rules.expand && this.expansion(c).push) return k.power;
     // Rooted expansion (SHB-23): another mining refinery over a field near the base while one has enough shards out of
     // their reach, up to ROOT_MAX of them; after the lab, ahead of turrets and the superweapon.
     if (this.rooted && this.rules.expand && refineries < ROOT_MAX && this.rootSite(c)) return powered(k.refinery);
@@ -2390,7 +2395,7 @@ export class AI {
    * their sum (three a refinery at most until its second factory stands, so the opening is unchanged), and the field it
    * crawls to with whether a refinery can go there now.
    */
-  private expansion(c: Ctx): { tick: number; mined: MinedField[]; want: number; target: ShardField | null; reachable: boolean } {
+  private expansion(c: Ctx): { tick: number; mined: MinedField[]; want: number; target: ShardField | null; reachable: boolean; push: boolean } {
     if (this.expandPlan?.tick === c.tick) return this.expandPlan;
     const { snap } = c;
     const W = snap.mapWidth;
@@ -2424,7 +2429,9 @@ export class AI {
     const target = !ready ? null : going ? prev : crawlTarget(candidates, safe, { x: W / 2, y: snap.mapHeight / 2 });
     this.crawlTo = target ? this.fields.indexOf(target) : -1;
     const reachable = target !== null && inReach(target, c.buildings, fog, W, known);
-    this.expandPlan = { tick: c.tick, mined, want, target, reachable };
+    // The push (AI-44): a field running low and the target not yet in reach.
+    const push = target !== null && !reachable && mined.some((m) => m.low);
+    this.expandPlan = { tick: c.tick, mined, want, target, reachable, push };
     return this.expandPlan;
   }
 

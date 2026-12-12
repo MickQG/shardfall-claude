@@ -44,6 +44,11 @@ export interface SteamrollTuning {
   /** How deep its unit queues may be (HAR-7), so its credits go into factories before queues; 0: its deeper calibrated queues. */
   queue: number;
 }
+/**
+ * Once it has its launch size it is committed (HAR-5, round 6): it gathers and sets out even if harassment or shelling
+ * takes its army's value below the launch size meanwhile, while the army is still worth this share of it.
+ */
+export const LAUNCH_HOLD = 0.75;
 export const STEAMROLL_TUNING: Readonly<SteamrollTuning> = { launch: 14000, crushers: 6, bonus: STEAMROLL_DIFFICULTY.bonus, antiArmour: 0.55, barracks: 5, factories: 5, fields: 3, haulers: 4, tankspam: 0, kite: 0, menders: 1, queue: 0 };
 
 /**
@@ -174,6 +179,8 @@ export class SteamrollAI extends AI {
   private target: ShardField | null = null;
   private reachable = false;
   private lastLaunch = { value: 0, crushers: 0 };
+  /** Whether it has had its launch size since its last attack set out (HAR-5): it is committed to the next one. */
+  private committed = false;
 
   constructor(player: number, faction: Faction, private readonly terrain: MapDef, seed = 0, readonly tuning: Readonly<SteamrollTuning> = STEAMROLL_TUNING) {
     super(player, faction, { ...STEAMROLL_DIFFICULTY, bonus: tuning.bonus }, terrain, seed, 'balanced');
@@ -194,7 +201,9 @@ export class SteamrollAI extends AI {
         this.lastLaunch = { value: Math.round(value), crushers };
         const ready = value >= tuning.launch && crushers >= tuning.crushers;
         if (ready && this.stats.steamroll) this.stats.steamroll.ready++;
-        return ready;
+        if (ready) this.committed = true;
+        else if (value < LAUNCH_HOLD * tuning.launch) this.committed = false;
+        return this.committed;
       },
       ...(tuning.queue > 0 ? { depth: () => tuning.queue } : {}),
       scouts: false,
@@ -319,7 +328,10 @@ export class SteamrollAI extends AI {
       if (kite.length > 0) out = [...out.slice(0, Math.max(0, this.diff.maxCommands - kite.length)), ...kite];
       sr.kites += kite.length;
     }
-    if (this.stats.waves > waves) sr.launches.push({ tick: snap.tick, ...this.lastLaunch });
+    if (this.stats.waves > waves) {
+      sr.launches.push({ tick: snap.tick, ...this.lastLaunch });
+      this.committed = false;
+    }
     const n = (f: (kind: string) => boolean): number => own.filter((b) => f(b.kind)).length;
     sr.peakRefineries = Math.max(sr.peakRefineries, n((x) => !!buildingDef(x).refinery));
     sr.peakBarracks = Math.max(sr.peakBarracks, n((x) => x === k.barracks));
