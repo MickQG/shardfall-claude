@@ -13,4 +13,21 @@ Once walkers (spec 034) and tanks rule the late game, a squad on foot has no ans
 - **HVY-4**: The AI trains heavy infantry. Once its lab stands, its barracks keeps about an eighth (12%) of its army's value in heavy infantry, a fifth (20%) when crushers (tanks, walkers and heroes) are at least 30% of the armed enemy units it has seen in the last two minutes. The share is of the credits' worth of its armed units, alive and queued (haulers and Field Menders apart), as for walkers (WLK-7); heavy infantry that is due comes ahead of the barracks' usual mix (its hero, standing scout, rifle floor, artillery floor and Field Menders still come first, and so does artillery the mix wants while artillery is under a fifth of its army's value), and only once it has at least three rifle or anti-armour squads (alive and queued), so it never starves the cheap squads. Its squads scatter from a crusher (AI-24) only when that crusher can crush them: heavy infantry holds its ground before tanks and walkers. Every difficulty and personality, each faction; the steamroll opponent (HAR-5) trains none. An AI rule, `heavies` (default on), turns heavy infantry training off for measurement (HAR-6).
 - **HVY-5**: Each heavy infantry unit has its own look and sound: an original 3D model in its faction's style (the Bastion in grounded science-fiction power armour, spec 029; the Carapace in chitin, the Facetguard in crystal, SHB-4), drawn as a squad of two figures that is clearly bulkier than the faction's rifle infantry; a classic-view voxel model; its own acknowledgement sound (AUD-7); and a movement sound with heavy footfalls in the movement class of walkers and heroes or a class of its own (AUD-8). Its shots have a look of their own in its faction's style (the Bastion a gauss rail, the Carapace acid spines, the Facetguard the Shardborn's pink beam, SHB-19).
 - **HVY-6**: The unit sheet (INF-1 to INF-4) shows heavy infantry like every unit, and says that it cannot be crushed by tanks or walkers.
-- **HVY-7**: Balance: with heavy infantry in the game the Shardborn pass marks SHB-34, SHB-35, SHB-36, SHB-37 and SHB-38, the Hard AI against the steamroll (AI-25), the faction balance between the Aegis and Vrax (ROS-4) and the AI's artillery against infantry (AI-19) still hold. *Measurements are recorded here once the Balance workflow has run on this change.*
+- **HVY-7**: Balance: with heavy infantry in the game the Shardborn pass marks SHB-34, SHB-35, SHB-36, SHB-37 and SHB-38, the Hard AI against the steamroll (AI-25), the faction balance between the Aegis and Vrax (ROS-4) and the AI's artillery against infantry (AI-19) still hold. Measured below.
+
+## Round 7 measurements (2026-12-12, commit `070a212`, starting values unchanged)
+
+Sharded Balance runs report tallies only; their pass marks were checked by hand from the summed lines.
+
+| Mark | Run | Measured | Mark |
+|---|---|---|---|
+| SHB-34, ROS-4, seeds 1-8 (144 games) | 48966006590 | Aegis 22 - Vrax 26; Aegis 23 - Shardborn 24, 1 undecided; Vrax 24 - Shardborn 24. Totals: Aegis 45 of 95 (47%), Vrax 50 of 96 (52%), Shardborn 48 of 95 (51%) | each pairing at most 75%, each faction at most 60% |
+| SHB-35, SHB-21 series | 48966013942 | against Aegis 6 of 12, against Vrax 6 of 12; three Root Spires at minute 12 in 11 of 16 | at least 35% each; half |
+| AI-25 | 48966018442 | Raider 25, Balanced 22, Doomsday 22 of 32 | 12, 13, 2 |
+| SHB-36 | 48966578582 | Raider 21, Balanced 20, Doomsday 13 of 32 | 16, 7, 6 |
+| SHB-37 | 48966684478 | without Menders 11 / 16 / 16, with them 6 / 16 / 16 of 16 | 8 / 14 / 14, 3 / 14 / 14 |
+| SHB-38 | 48966670036 | Raider's first waves 1.3 to 2.1 min, all early waves at the economy; Doomsday 4 - Balanced 4, tech share 0.837 | as SHB-38 |
+| AI-19 | 48966034420 | mean share 0.127, 13 of 16 above 0.08 | above 0.12, two thirds above 0.08 |
+| AI-32 | 48966038625 | without Menders 13 / 13 / 16 of 16, with them 12 / 16 / 16 | |
+
+Every mark held at the starting values, so none were changed.
