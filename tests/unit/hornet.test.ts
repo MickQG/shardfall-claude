@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildingDef, canCrush, DAMAGE_PCT, UNIT_DEFS, unitDef, type UnitDef } from '../../src/data/defs';
+import { buildingDef, canCrush, DAMAGE_PCT, isInfantry, UNGUIDED_HIT_RADIUS, UNIT_DEFS, unitDef, type UnitDef } from '../../src/data/defs';
 import { NET_VERSION, sanitizeCommand } from '../../src/net/protocol';
 import { createGame, damageAgainst, FP, submit, tick, type Game, type MapDef, type SimEvent, type UnitSpawn } from '../../src/sim';
 import type { Unit } from '../../src/sim/state';
@@ -132,6 +132,124 @@ describe('HRN-7: the Field Mender is gone from the simulation', () => {
     }
     expect(sanitizeCommand({ type: 'board', units: [1], carrier: 2 }, 0)).toBeNull();
     expect(sanitizeCommand({ type: 'unload', units: [1] }, 0)).toBeNull();
-    expect(NET_VERSION).toBe(17);
+    expect(NET_VERSION).toBe(18);
+  });
+});
+
+describe('HRN-8: rockets track vehicles, fly unguided at infantry', () => {
+  type Shot = Extract<SimEvent, { t: 'shot' }>;
+  /**
+   * The Hornet at (10, 14) attacks a still-standing, unkillable `kind` of player 1 at (tx, ty); when `to` is given the
+   * target starts moving there `lead` ticks before the order, at full speed. Counts the Hornet's first barrage: its shot
+   * events (with the tick each went out) and the rockets that hurt the target.
+   */
+  const barrage = (kind: string, tx: number, ty: number, to?: [number, number], lead = 10): { hits: number; shots: { tick: number; e: Shot }[]; per: number } => {
+    const g = game([
+      { owner: 0, kind: 'hum_hornet', tx: 10, ty: 14 },
+      { owner: 1, kind, tx, ty },
+    ]);
+    const h = one(g, 'hum_hornet');
+    const target = bag(one(g, kind, 1));
+    if (to) {
+      // The Hornet holds its fire while the target gets going.
+      h.cooldown = lead + 1;
+      submit(g, { type: 'move', player: 1, units: [target.id], x: centre(to[0]), y: centre(to[1]) });
+      for (let i = 0; i < lead; i++) tick(g);
+    }
+    submit(g, { type: 'attack', player: 0, units: [h.id], target: target.id });
+    const shots: { tick: number; e: Shot }[] = [];
+    let hits = 0;
+    for (let i = 0; i < 60; i++) {
+      const before = target.hp;
+      tick(g);
+      for (const e of g.state.events) if (e.t === 'shot' && e.src === h.id && shots.length < 6) shots.push({ tick: g.state.tick, e });
+      if (shots.length > 0 && target.hp < before && g.state.tick <= shots[0]!.tick + 6 + 10) hits++;
+    }
+    return { hits, shots, per: damageAgainst(rockets, unitDef(kind).armor) };
+  };
+
+  it('HRN-8: the Hornet\'s weapon is unguided against infantry only; infantry-class means a ground unit of several figures, squads and heavy infantry of every faction', () => {
+    expect(rockets.unguidedVs).toBe('infantry');
+    for (const [k, d] of Object.entries(UNIT_DEFS) as [string, UnitDef][]) {
+      if (k !== 'hum_hornet') expect(d.weapon?.unguidedVs, k).toBeUndefined();
+      expect(isInfantry(k), k).toBe(!d.air && (d.squad ?? 1) > 1);
+    }
+    for (const k of ['hum_rifleman', 'hum_rocketeer', 'hum_bastion', 'ali_skitter', 'ali_spitter', 'ali_carapace', 'shb_shardling', 'shb_lancer', 'shb_facetguard']) expect(isInfantry(k), k).toBe(true);
+    for (const k of ['hum_tank', 'hum_buggy', 'hum_sentinel', 'hum_paladin', 'ali_stalker', 'ali_brute', 'ali_thresher', 'ali_strider', 'shb_flicker', 'shb_choir']) expect(isInfantry(k), k).toBe(false);
+    // The hit radius: more than the widest infantry, less than the slowest infantry covers in one rocket's flight.
+    const inf = (Object.entries(UNIT_DEFS) as [string, UnitDef][]).filter(([k]) => isInfantry(k)).map(([, d]) => d);
+    expect(UNGUIDED_HIT_RADIUS).toBe(128);
+    expect(UNGUIDED_HIT_RADIUS).toBeGreaterThan(Math.max(...inf.map((d) => d.radius)));
+    expect(UNGUIDED_HIT_RADIUS).toBeLessThan(Math.min(...inf.map((d) => d.speed)) * rockets.flight!);
+  });
+
+  it('HRN-8: a squad standing still is hit by all six rockets; each goes out on its own launch tick, aimed at the ground under it', () => {
+    const { hits, shots } = barrage('hum_rifleman', 14, 14);
+    expect(hits).toBe(6);
+    expect(shots).toHaveLength(6);
+    expect(shots.map((s) => s.tick - shots[0]!.tick)).toEqual([0, 2, 4, 6, 8, 10]);
+    for (const [i, { e }] of shots.entries()) {
+      expect(e).toMatchObject({ ground: true, volley: i, flight: 6, tx: centre(14), ty: centre(14) });
+      expect(e.delay).toBeUndefined();
+    }
+  });
+
+  it('HRN-8: a squad crossing at full speed is missed by most of a barrage: each rocket lands where the squad stood as it launched', () => {
+    const { hits, shots } = barrage('hum_rifleman', 14, 8, [14, 28]);
+    expect(shots).toHaveLength(6);
+    // Measured: 0 of 6 rockets hit a Rifleman squad (speed 28) crossing in front of the Hornet.
+    expect(hits).toBe(0);
+    // Each rocket aims where the squad was on its own launch tick: 2 ticks of walking apart.
+    for (let i = 1; i < 6; i++) {
+      const a = shots[i - 1]!.e;
+      const b = shots[i]!.e;
+      expect(b.tx).toBe(a.tx);
+      expect(b.ty - a.ty).toBe(2 * unitDef('hum_rifleman').speed);
+    }
+    // Every infantry-class kind crossing at full speed is missed by every rocket, from the slowest (Splinter, 26) to the
+    // fastest (Skitterer swarm, 47); walking straight at the Hornet or away from it, too.
+    for (const k of Object.keys(UNIT_DEFS).filter(isInfantry)) expect(barrage(k, 14, 8, [14, 28]).hits, k).toBe(0);
+    expect(barrage('hum_rifleman', 16, 14, [2, 14]).hits).toBe(0);
+    expect(barrage('hum_rifleman', 14, 14, [28, 14]).hits).toBe(0);
+  });
+
+  it('HRN-8: a missed rocket hurts another enemy infantry squad standing where it lands, but never a vehicle there', () => {
+    const g = game([
+      { owner: 0, kind: 'hum_hornet', tx: 10, ty: 14 },
+      { owner: 1, kind: 'hum_rifleman', tx: 14, ty: 14 },
+      { owner: 1, kind: 'hum_rifleman', tx: 14, ty: 18 },
+    ]);
+    const h = one(g, 'hum_hornet');
+    const [a, b] = g.state.units.filter((u) => u.kind === 'hum_rifleman').map(bag);
+    submit(g, { type: 'attack', player: 0, units: [h.id], target: a!.id });
+    // The first rocket is aimed at a's spot; then a steps away and b steps in.
+    let launched = false;
+    for (let i = 0; i < 40 && !launched; i++) {
+      tick(g);
+      launched = g.state.events.some((e) => e.t === 'shot' && e.src === h.id);
+    }
+    expect(launched).toBe(true);
+    const spot = { x: a!.x, y: a!.y };
+    a!.y -= 2 * FP;
+    b!.x = spot.x + 40;
+    b!.y = spot.y;
+    const before = b!.hp;
+    for (let i = 0; i < 7; i++) tick(g);
+    expect(before - b!.hp).toBe(damageAgainst(rockets, 'light'));
+  });
+
+  it('HRN-8: a tank driving across is hit by all six rockets: they track it', () => {
+    const { hits, shots, per } = barrage('hum_tank', 14, 8, [14, 28]);
+    expect(per).toBeGreaterThan(0);
+    expect(shots).toHaveLength(6);
+    expect(shots.every((s) => s.e.ground === undefined)).toBe(true);
+    expect(hits).toBe(6);
+  });
+
+  it('HRN-8: an aircraft flying across is hit by all six rockets: they track it', () => {
+    const { hits, shots } = barrage('shb_flicker', 14, 8, [14, 28]);
+    expect(shots).toHaveLength(6);
+    expect(shots.every((s) => s.e.ground === undefined && s.e.air)).toBe(true);
+    expect(hits).toBe(6);
   });
 });

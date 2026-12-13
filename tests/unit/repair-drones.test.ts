@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_DEFS, buildingDef, DRONE_COUNT, DRONE_RANGE, DRONE_RATE, unitDef } from '../../src/data/defs';
+import { BUILDING_DEFS, buildingDef, DRONE_COUNT, DRONE_RANGE, DRONE_RATE, isInfantry, unitDef } from '../../src/data/defs';
 import { createGame, FP, hash, maxHpOf, REPAIR_EVERY, snapshot, tick, type BuildingSpawn, type Game, type MapDef, type SimEvent, type UnitSpawn } from '../../src/sim';
 import type { Building, Unit } from '../../src/sim/state';
 
@@ -116,19 +116,29 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     expect([edge.hp, beyond.hp, diagIn.hp, diagOut.hp]).toEqual([105, 100, 105, 100]);
   });
 
-  it('DRN-1: infantry squads, heavy infantry, walkers and heroes are mended too', () => {
+  it('DRN-1: walkers and heroes are mended, but no infantry squad or heavy infantry, even the most damaged, and they take no pick from a vehicle', () => {
+    expect(['hum_rifleman', 'hum_rocketeer', 'hum_bastion'].every(isInfantry)).toBe(true);
+    expect(['hum_tank', 'hum_hornet', 'hum_buggy', 'hum_sentinel', 'hum_paladin', 'hum_hauler'].some(isInfantry)).toBe(false);
     const g = game([
       { owner: 0, kind: 'hum_rifleman', tx: 15, ty: 8 },
+      { owner: 0, kind: 'hum_rocketeer', tx: 15, ty: 10 },
       { owner: 0, kind: 'hum_paladin', tx: 6, ty: 16 },
       { owner: 0, kind: 'hum_bastion', tx: 15, ty: 13 },
+      { owner: 0, kind: 'hum_tank', tx: 8, ty: 15 },
     ]);
     const squad = units(g, 'hum_rifleman')[0]!;
+    const rockets = units(g, 'hum_rocketeer')[0]!;
     const hero = units(g, 'hum_paladin')[0]!;
     const heavy = units(g, 'hum_bastion')[0]!;
-    for (const u of [squad, hero, heavy]) u.hp = Math.floor(unitDef(u.kind).hp / 2);
-    const ev = run(g, 1);
-    expect(new Set(mends(ev).map((e) => e.to))).toEqual(new Set([squad.id, hero.id, heavy.id]));
-    expect(squad.hp).toBe(Math.floor(unitDef('hum_rifleman').hp / 2) + 5);
+    const tank = units(g, 'hum_tank')[0]!;
+    // The infantry are the worst hurt; the hero and the tank only lightly.
+    for (const u of [squad, rockets, heavy]) u.hp = Math.floor(unitDef(u.kind).hp / 4);
+    hero.hp = unitDef('hum_paladin').hp - 100;
+    tank.hp = unitDef('hum_tank').hp - 100;
+    const ev = run(g, 60);
+    expect(new Set(mends(ev).map((e) => e.to))).toEqual(new Set([hero.id, tank.id]));
+    for (const u of [squad, rockets, heavy]) expect(u.hp, u.kind).toBe(Math.floor(unitDef(u.kind).hp / 4));
+    expect(pool(g).drones.every((id) => id === hero.id || id === tank.id)).toBe(true);
 
     const w = game([{ owner: 0, kind: 'hum_sentinel', tx: 16, ty: 11 }]);
     const walker = units(w, 'hum_sentinel')[0]!;

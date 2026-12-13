@@ -392,7 +392,11 @@ export function hash(game: Game): number {
   }
   for (const f of s.fog) for (const v of f) h.int(v);
   for (const v of s.shards) h.int(v);
-  for (const p of s.projectiles) h.int(p.hit).int(p.targetId).int(p.damage);
+  for (const p of s.projectiles) {
+    h.int(p.hit).int(p.targetId).int(p.damage);
+    // An unguided shot's landing point (HRN-8).
+    if (p.ground) h.int(p.x).int(p.y);
+  }
   for (const k of s.strikes) h.int(k.hit).int(k.x).int(k.y);
   for (const u of s.sightUntil) for (const v of u) h.int(v);
   h.int(s.over ? 1 : 0).int(s.winner ?? -1);
