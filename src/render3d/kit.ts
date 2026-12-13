@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -246,6 +247,15 @@ export class Shape {
     const low = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, width), bevelEnabled: false, curveSegments: 1 });
     low.translate(0, 0, -width / 2);
     return this.add(geo, paint, o, low);
+  }
+
+  /**
+   * A faceted solid: the convex hull of the given corner points, every face flat and sharp-edged (the Hornet's sealed
+   * stealth hull, HRN-3). Its shadow is the same few triangles.
+   */
+  facets(points: readonly V3[], paint: Paint, o: PieceOpts = {}): this {
+    const pts = points.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    return this.add(new ConvexGeometry(pts), paint, o, new ConvexGeometry(pts));
   }
 
   /** A half cylinder lying along X with its flat side down (hangar roofs, arches). */

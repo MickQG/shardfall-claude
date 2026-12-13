@@ -4,8 +4,8 @@ import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
 import { chargeDelay, CombatFx, focusJunction, LOOKS, RAIL_CHARGE_MS } from './fx3d';
 import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { bodyTurnsToAim, flyExtra, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
-import { newMember, stepSquad, type Member } from './squad3d';
+import { bodyTurnsToAim, flyExtra, poseRig, recoil, rigFootprint, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
+import { FIGURE_GAP, newMember, stepSquad, type Footprint, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
 import { crystalMaterial, modelMaterials } from './surface3d';
@@ -104,6 +104,23 @@ const SQUAD_SLOTS: readonly (readonly [number, number])[] = [
   [-0.5, 0],
 ];
 
+/**
+ * Where figure `i` of a squad of `n` stands on the plinth, tiles. Heavy infantry (`fp`, its footprint) stands wide
+ * enough apart that no two figures overlap (HVY-8): the formation widens until neighbours stand a footprint apart.
+ */
+export function previewSlot(i: number, n: number, fp: Footprint | null): [number, number] {
+  if (n <= 1) return [0, 0];
+  const [x, z] = SQUAD_SLOTS[i] ?? [0, 0];
+  const wide = fp ? Math.max(1, (fp.z1 - fp.z0 + FIGURE_GAP * 2) / 0.3) : 1;
+  return [x, z * wide];
+}
+
+/** The footprint a squad kind's figures keep apart by (HVY-8): heavy infantry's, none for the others. */
+export function spacedFootprint(kind: string, def: RigDef): Footprint | null {
+  const d = UNIT_DEFS[kind];
+  return d && (d.squad ?? 1) > 1 && d.role === 'heavyinf' ? rigFootprint(def) : null;
+}
+
 interface Model {
   kind: string;
   group: THREE.Group;
@@ -111,6 +128,8 @@ interface Model {
   def: RigDef;
   radius: number;
   centreY: number;
+  /** Heavy infantry's figure footprint, by which its figures stand apart (HVY-8); null for other units. */
+  fp: Footprint | null;
 }
 
 /** A playing preview's state: the same quantities the game keeps for a unit on the map (view3d's UnitObj). */
@@ -267,6 +286,7 @@ export class UnitPreview {
     const team = OWNER_COLORS[owner] ?? 0xffffff;
     const group = new THREE.Group();
     const n = this.unitOf(kind)?.squad ?? 1;
+    const fp = spacedFootprint(kind, def);
     const lit = this.material(rigStyle(def));
     const trees: RigTree[] = [];
     for (let i = 0; i < n; i++) {
@@ -281,8 +301,8 @@ export class UnitPreview {
         }
         if (g.glow) d.obj.add(new THREE.Mesh(g.glow, this.glow));
       }
-      const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, airLift(def), slot[1]!);
+      const slot = previewSlot(i, n, fp);
+      tree.root.position.set(slot[0], airLift(def), slot[1]);
       tree.root.scale.setScalar(def.scale ?? 1);
       group.add(tree.root);
       trees.push(tree);
@@ -292,7 +312,7 @@ export class UnitPreview {
     const size = box.getSize(new THREE.Vector3());
     // Squad members wander up to SQUAD_SPREAD (0.45 tiles) from the squad's spot, so leave room for that.
     const radius = Math.max(0.35, Math.hypot(size.x, size.z) / 2, size.y * 0.6, n > 1 ? 0.75 : 0);
-    return { kind, group, trees, def, radius, centreY: Math.max(0.15, size.y * 0.45) };
+    return { kind, group, trees, def, radius, centreY: Math.max(0.15, size.y * 0.45), fp };
   }
 
   private show(m: Model, owner: number): void {
@@ -342,8 +362,8 @@ export class UnitPreview {
     if (!m) return;
     const n = m.trees.length;
     m.trees.forEach((tree, i) => {
-      const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-      tree.root.position.set(slot[0]!, airLift(m.def), slot[1]!);
+      const slot = previewSlot(i, n, m.fp);
+      tree.root.position.set(slot[0], airLift(m.def), slot[1]);
       tree.root.rotation.set(0, 0, 0);
       poseRig(tree, { turret: 0.3, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: i * 1.7, stride: 0, dist: 0, turnRate: 0, time: 0, reach: m.def.radius * 0.25, walker: m.def.move === 'walker', crouch: n > 1 ? i % 2 : 0, load: 1 });
     });
@@ -388,7 +408,7 @@ export class UnitPreview {
     s.turretYaw = turnToward(s.turretYaw, firing ? s.aim : mo.heading, TURRET_RATE * dt);
     const squad = s.members.length > 0;
     if (squad) {
-      stepSquad(s.members, { x: s.follow.x, z: s.follow.z, vx: s.follow.vx, vz: s.follow.vz, heading: mo.heading, aiming: firing, aim: s.aim, alive: s.members.length, t: now, dt, seed: SEED, free: () => true });
+      stepSquad(s.members, { x: s.follow.x, z: s.follow.z, vx: s.follow.vx, vz: s.follow.vz, heading: mo.heading, aiming: firing, aim: s.aim, alive: s.members.length, t: now, dt, seed: SEED, free: () => true, fp: m.fp });
     } else if (bodyTurnsToAim(def)) s.figureYaw = turnToward(s.figureYaw, walkerFacing(firing, s.aim, mo.heading), 8 * dt);
     // Shots, as the game fires them: once the turret is on target, every standing figure a beat apart (R3D-9).
     if (firing && def.weapon && now >= s.nextShot) {
@@ -711,7 +731,7 @@ export class UnitPreview {
       tz: 0,
       follow: { x: 0, z: 0, vx: 0, vz: 0 },
       motion: restingMotion(0),
-      members: n > 1 ? m.trees.map((_, i) => newMember({ x: 0, z: 0, heading: 0, seed: SEED }, i, n)) : [],
+      members: n > 1 ? m.trees.map((_, i) => newMember({ x: 0, z: 0, heading: 0, seed: SEED }, i, n, m.fp)) : [],
       figureYaw: 0,
       turretYaw: 0,
       aim: 0,
@@ -911,8 +931,8 @@ export function restFitPoints(kind: string): V3[] {
       const b = def.shapes[d.geo]?.().build(0xffffff);
       for (const g of [b?.lit, b?.glow]) if (g) d.obj.add(new THREE.Mesh(g, mat));
     }
-    const slot = n > 1 ? (SQUAD_SLOTS[i] ?? [0, 0]) : [0, 0];
-    tree.root.position.set(slot[0]!, 0, slot[1]!);
+    const slot = previewSlot(i, n, spacedFootprint(kind, def));
+    tree.root.position.set(slot[0], 0, slot[1]);
     tree.root.scale.setScalar(def.scale ?? 1);
     group.add(tree.root);
   }

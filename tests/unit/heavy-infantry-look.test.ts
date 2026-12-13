@@ -9,7 +9,7 @@ import { BASTION_LASER_2D, CARAPACE_ACID_2D, CARAPACE_BLOB_2D, ELITE_SHOT_2D, mu
 import { BASTION_LASER, CARAPACE_ACID, chargeDelay, LOOKS, PRISM_PINK, REPAIR_COLOR } from '../../src/render3d/fx3d';
 import { muzzleCount, rigStyle, rigTree, type RigDef } from '../../src/render3d/rig';
 import { planShot } from '../../src/render3d/shotPlan';
-import { BASTION_EYE, BASTION_EYE_SWEEP, CHROME, CHROME2, UNIT_RIGS } from '../../src/render3d/units3d';
+import { BASTION_ARM, BASTION_EYE, BASTION_EYE_SWEEP, CHROME, CHROME2, UNIT_RIGS } from '../../src/render3d/units3d';
 import { factsHtml } from '../../src/ui/unitSheet';
 import { UNCRUSHABLE_TEXT, unitCards } from '../../src/ui/unitInfo';
 
@@ -154,7 +154,17 @@ describe('heavy infantry look and sound (HVY-5)', () => {
     expect(r!.x).toBeCloseTo(l!.x, 6);
     expect(r!.z).toBeCloseTo(-l!.z, 6);
     expect(Math.abs(r!.z)).toBeGreaterThan(0.1);
-    expect(r!.x).toBeGreaterThan(0.25);
+    expect(r!.x).toBeGreaterThan(0.15);
+    // Forearms in proportion (owner, round 9: "arms are to long"): the blaster tips reach under 0.2 model units ahead of
+    // the hips (they reached 0.26), and each muzzle sits at its blaster's end, the furthest point forward on that arm.
+    expect(r!.x).toBeLessThan(0.2);
+    let tip = -Infinity;
+    for (const p of bastion.shapes.body!().pieces) {
+      const pos = p.geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getZ(i) - BASTION_ARM[2]) < 0.03) tip = Math.max(tip, pos.getX(i));
+    }
+    expect(Math.abs(tip - BASTION_ARM[0])).toBeLessThan(0.012);
+    expect(r!.x).toBeCloseTo(BASTION_ARM[0], 6); // the body node stands at x 0
     // Classic view: red bolts, the Carapace and others as before.
     expect(shotColor2D('rail', 'hum_bastion')).toBe(BASTION_LASER_2D);
     expect(shotColor2D('rail', 'hum_bastion', true)).toBe(ELITE_SHOT_2D);

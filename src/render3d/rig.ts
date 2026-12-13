@@ -94,6 +94,11 @@ export interface RigNode {
   anim?: Anim;
   /** A muzzle point: where shots leave (no geometry). */
   muzzle?: boolean;
+  /**
+   * A muzzle's place in firing order, when the order is not the tree's (the Hornet's two pods take turns, HRN-3):
+   * muzzles with an order come first, lowest first; the rest keep the tree's order after them.
+   */
+  order?: number;
   kids?: RigNode[];
 }
 
@@ -221,6 +226,7 @@ export function rigTree(def: RigDef): RigTree {
   const drawn: DrawnNode[] = [];
   const anims: AnimatedNode[] = [];
   const muzzles: THREE.Object3D[] = [];
+  const order = new Map<THREE.Object3D, number>();
   const make = (n: RigNode, cargo: boolean): THREE.Object3D => {
     const o = new THREE.Group();
     if (n.at) o.position.set(...n.at);
@@ -229,7 +235,10 @@ export function rigTree(def: RigDef): RigTree {
     if (n.geo) drawn.push({ obj: o, geo: n.geo, cargo: inCargo });
     const animated: AnimatedNode | null = n.anim ? { obj: o, anim: n.anim, pos: o.position.clone(), rot: o.rotation.clone() } : null;
     if (animated) anims.push(animated);
-    if (n.muzzle) muzzles.push(o);
+    if (n.muzzle) {
+      muzzles.push(o);
+      order.set(o, n.order ?? Infinity);
+    }
     for (const k of n.kids ?? []) o.add(make(k, inCargo));
     if (animated?.anim.k === 'step') {
       const shin = o.children[0]!;
@@ -247,6 +256,8 @@ export function rigTree(def: RigDef): RigTree {
     return o;
   };
   const root = make(def.root, false) as THREE.Group;
+  // Stable: muzzles of equal order keep the tree's order.
+  muzzles.sort((a, b) => order.get(a)! - order.get(b)! || 0);
   freezeStatic(root, anims);
   return { root, drawn, anims, muzzles };
 }
@@ -616,3 +627,34 @@ export function strikeWeights(t: number): [number, number] {
 
 /** Recoil over time since a shot: snaps back within 40 ms, then eases out. */
 export const recoil = (sinceMs: number): number => (sinceMs < 0 ? 0 : sinceMs < 40 ? sinceMs / 40 : Math.exp(-(sinceMs - 40) / 110));
+
+/**
+ * A squad figure's footprint (HVY-8): the box its drawn parts cover on the ground, in its own frame (x forward, z to its
+ * right), tiles at its scale, over every pose a squad member takes: standing, through a full stride, kneeling, firing,
+ * and a floating figure's plates swaying and turning over a few seconds. Builds the shapes; call once per kind.
+ */
+export function rigFootprint(def: RigDef): { x0: number; x1: number; z0: number; z1: number } {
+  const tree = rigTree(def);
+  const pts = tree.drawn.map((d) => {
+    const out: THREE.Vector3[] = [];
+    for (const p of def.shapes[d.geo]!().pieces) {
+      const pos = p.geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(pos, i));
+    }
+    return out;
+  });
+  const walker = def.move === 'walker';
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const crouch of [0, 1]) {
+    for (let k = 0; k < 16; k++) {
+      poseRig(tree, { turret: 0, kick: k % 4 === 0 ? 1 : 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: (k * Math.PI) / 8, stride: crouch ? 0 : 1, dist: k * 0.1, turnRate: 0, time: k * 311, reach: 0, walker, crouch });
+      tree.root.updateMatrixWorld(true);
+      tree.drawn.forEach((d, i) => {
+        for (const p of pts[i]!) box.expandByPoint(v.copy(p).applyMatrix4(d.obj.matrixWorld));
+      });
+    }
+  }
+  const s = def.scale ?? 1;
+  return { x0: box.min.x * s, x1: box.max.x * s, z0: box.min.z * s, z1: box.max.z * s };
+}

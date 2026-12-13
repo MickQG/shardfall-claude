@@ -19,10 +19,10 @@ import { Debris } from './debris3d';
 import { castFromStandIns, Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
 import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
-import { newMember, stepSquad, type Member } from './squad3d';
-import { bodyTurnsToAim, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
+import { newMember, stepSquad, type Crowd, type Footprint, type Member } from './squad3d';
+import { bodyTurnsToAim, poseRig, recoil, rigFootprint, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
 import { kindStyle } from './factionStyle';
-import { planShot } from './shotPlan';
+import { groundLanding, planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
@@ -170,6 +170,12 @@ interface UnitObj {
   /** Squads: each member's own movement (R3D-15), and members who fell, kept until they have sunk away. */
   members: Member[];
   fallen: { i: number; t0: number; side: number; x: number; z: number }[];
+  /**
+   * A squad figure's footprint (HVY-8), and whether the squad spaces its members by it and steps them clear of nearby
+   * squads' figures (heavy infantry); every squad's figures are kept clear of by those that do.
+   */
+  fp: Footprint | null;
+  spaced: boolean;
   /** World yaw the weapon points at, and until when a shot holds it. */
   aim: number;
   aimHold: number;
@@ -336,6 +342,11 @@ export class View3D {
   private scatterGroup = new THREE.Group();
   /** Per-frame lookups of `animateUnits`, reused (PERF-9). */
   private readonly unitById = new Map<number, RenderUnit>();
+  /** Each squad kind's figure footprint (HVY-8), measured once. */
+  private readonly footprints = new Map<string, Footprint>();
+  /** This frame's squads, and the ones near the squad being posed (HVY-8); reused, so a frame allocates nothing. */
+  private readonly squads: UnitObj[] = [];
+  private readonly nearSquads: Crowd[] = [];
   private readonly plantedIds = new Set<number>();
   private readonly buildingById = new Map<number, Snapshot['buildings'][number]>();
   private readonly seenIds = new Set<number>();
@@ -793,7 +804,9 @@ export class View3D {
     // Armies start facing each other across the map.
     const heading = u.owner === 0 ? Math.PI / 4 : (-3 * Math.PI) / 4;
     const seed = (u.id * 7919) % 1000;
-    const members = size > 1 ? figures.map((_, i) => newMember({ x: u.tx, z: u.ty, heading, seed }, i, size)) : [];
+    const fp = size > 1 ? this.footprintOf(u.kind, def) : null;
+    const spaced = fp !== null && d.role === 'heavyinf';
+    const members = size > 1 ? figures.map((_, i) => newMember({ x: u.tx, z: u.ty, heading, seed }, i, size, spaced ? fp : null)) : [];
     return {
       kind: u.kind,
       def,
@@ -806,6 +819,8 @@ export class View3D {
       follow: { x: u.tx, z: u.ty, vx: 0, vz: 0 },
       members,
       fallen: [],
+      fp,
+      spaced,
       x: u.tx,
       z: u.ty,
       groundY: this.groundAt(u.tx, u.ty),
@@ -879,6 +894,9 @@ export class View3D {
       }
       // How the shot is drawn (SHB-19): its look, its muzzle in a volley, a held laser, a prism bounce, a Focus feed.
       const plan = planShot(e, src?.def.weapon, this.msPerTick);
+      // An unguided rocket (HRN-8) lands exactly on its point on the ground, hit or miss: no scatter over a body.
+      const landing = groundLanding(e);
+      const endAt = (figure: number, kind: ScatterKind): THREE.Vector3 => (landing ? new THREE.Vector3(landing.x, this.groundAt(landing.x, landing.z) + 0.02, landing.z) : this.shotEnd(e.src, shot, figure, kind, tx, base, tz, dx, dz));
       const look = plan.look;
       // A sim splash weapon fired by something drawn with a body look still lands where its damage does.
       const kind = e.weapon === 'blast' ? scatterKind('howitzer') : e.weapon === 'claw' || e.weapon === 'bite' ? scatterKind('claw') : scatterKind(look);
@@ -907,14 +925,14 @@ export class View3D {
         const shard = src.def.charge && !this.fx.holding(src.figures[0]?.muzzles[0], look) ? src.def.charge : 0;
         const charge = chargeDelay(look) + shard;
         const extra = { ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}), ...(shard > 0 ? { charge: shard } : {}) };
-        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + plan.delayMs + i * 55 + charge, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz), ...extra });
+        for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + plan.delayMs + i * 55 + charge, src, figure: i, e, look, to: endAt(i, kind), ...extra });
         if (look === 'claw') {
           src.lunge = now;
           src.strikeAt = now;
           src.strikes++;
         }
       } else {
-        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz), ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
+        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: endAt(0, kind), ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
       }
       return;
     }
@@ -1502,6 +1520,9 @@ export class View3D {
     for (const b of snap?.buildings ?? []) buildingAt.set(b.id, b);
     const seen = this.seenIds;
     seen.clear();
+    // Squads on the map, so each can keep its figures clear of its neighbours' (HVY-8).
+    this.squads.length = 0;
+    for (const o of this.units.values()) if (o.fp && !o.dying) this.squads.push(o);
     for (const u of units) {
       seen.add(u.id);
       let o = this.units.get(u.id);
@@ -1695,7 +1716,7 @@ export class View3D {
         o.fallen.push({ i, t0: t, side: (o.seed + i) % 2 ? 1 : -1, x: m.x, z: m.z });
       }
       for (let i = o.alive; i < alive; i++) {
-        o.members[i] = newMember({ x: o.x, z: o.z, heading: o.motion.heading, seed: o.seed }, i, o.members.length);
+        o.members[i] = newMember({ x: o.x, z: o.z, heading: o.motion.heading, seed: o.seed }, i, o.members.length, o.spaced ? o.fp : null);
         o.figures[i]!.root.rotation.x = 0;
       }
       for (const m of o.members) m.next = 0;
@@ -1748,6 +1769,24 @@ export class View3D {
     return (this.heights[tz * this.mapW + tx] ?? 0) === 0 && !!this.blocked?.[tz * this.mapW + tx];
   }
 
+  /** A squad kind's figure footprint (HVY-8), measured from its model once. */
+  private footprintOf(kind: string, def: RigDef): Footprint {
+    let fp = this.footprints.get(kind);
+    if (!fp) {
+      fp = rigFootprint(def);
+      this.footprints.set(kind, fp);
+    }
+    return fp;
+  }
+
+  /** The other squads close enough that their figures could touch this one's (HVY-8). */
+  private squadsNear(o: UnitObj): readonly Crowd[] {
+    const near = this.nearSquads;
+    near.length = 0;
+    for (const q of this.squads) if (q !== o && Math.abs(q.x - o.x) < 2.5 && Math.abs(q.z - o.z) < 2.5) near.push(q);
+    return near;
+  }
+
   /** Pose a living unit: hull heading, body pose, gait, wheels, turret, recoil and lunge (R3D-10). */
   private poseUnit(o: UnitObj, aiming: boolean, t: number, dt: number): void {
     const def = o.def;
@@ -1771,6 +1810,8 @@ export class View3D {
         dt,
         seed: o.seed,
         free: (x, z) => Math.abs(this.groundAt(x, z) - y) < 1e-6 && !this.waterAt(x, z),
+        fp: o.spaced ? o.fp : null,
+        others: o.spaced ? this.squadsNear(o) : undefined,
       });
     }
     // Parts are posed only for units in or near the view (PERF-1); their walk and aim go on off screen, so nothing jumps.

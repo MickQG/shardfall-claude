@@ -67,7 +67,7 @@ const RED_EYE = mat(0xff2a1a, { glow: true });
  * team-capped shoulders, and both forearms held forward as blasters ending in red emitters.
  */
 function bastion(): UnitModel {
-  const m = unit(16, 12, 18, [CHROME, CHROME_D, RUBBER, TEAM, GUN, RED_EYE]);
+  const m = unit(13, 12, 18, [CHROME, CHROME_D, RUBBER, TEAM, GUN, RED_EYE]);
   box(m, 4, 3, 0, 4, 2, 2, 2); // heavy feet
   box(m, 4, 7, 0, 4, 2, 2, 2);
   box(m, 4, 3, 2, 3, 2, 5, 1); // chrome legs
@@ -85,10 +85,10 @@ function bastion(): UnitModel {
   box(m, 3, 9, 13, 5, 3, 1, 4);
   box(m, 4, 0, 9, 2, 2, 3, 2); // upper arms
   box(m, 4, 10, 9, 2, 2, 3, 2);
-  box(m, 6, 0, 9, 7, 2, 2, 1); // forearm blasters, held forward
-  box(m, 6, 10, 9, 7, 2, 2, 1);
-  box(m, 13, 0, 9, 1, 2, 2, 6); // their red emitters
-  box(m, 13, 10, 9, 1, 2, 2, 6);
+  box(m, 6, 0, 9, 4, 2, 2, 1); // forearm blasters, held forward, about as long as the upper arms are tall (owner, round 9)
+  box(m, 6, 10, 9, 4, 2, 2, 1);
+  box(m, 10, 0, 9, 1, 2, 2, 6); // their red emitters
+  box(m, 10, 10, 9, 1, 2, 2, 6);
   box(m, 4, 4, 13, 5, 4, 4, 1); // helmet
   box(m, 5, 5, 17, 3, 2, 1, 2); // crown fin
   box(m, 9, 4, 14, 1, 4, 1, 5); // dark visor slot
@@ -211,43 +211,41 @@ const SLATE = mat(0x6a7883, { metal: true });
 const SLATE_D = mat(0x404b54, { metal: true });
 
 /**
- * The Hornet in the classic view (HRN-3): a long, low wedge on two tracks, longer and flatter than the tank, with
- * team-coloured side panels and a team chevron on the glacis; on a low, flat turret, two rocket pods side by side, each
- * with three dark tube mouths.
+ * The Hornet in the classic view (HRN-3): a very low, flat wedge on two tracks, no longer than the tank and far flatter
+ * (owner, round 9), with team-coloured side plates and a team chevron on its raked glacis; no turret, but two big rocket
+ * pods on its shoulders, nose up, that swing together toward the target, each with dark tube mouths across its face.
  */
 function hornet(): UnitModel {
-  const h = unit(24, 12, 4, [SLATE, SLATE_D, RUBBER, TEAM, GLASS, WARM]);
+  const h = unit(19, 12, 3, [SLATE, SLATE_D, RUBBER, TEAM, GLASS, WARM]);
   for (const y of [0, 10]) {
-    box(h, 1, y, 0, 20, 2, 2, 2); // tracks
+    box(h, 1, y, 0, 16, 2, 2, 2); // tracks
     box(h, 0, y, 0, 1, 2, 1, 2);
-    box(h, 21, y, 0, 1, 2, 1, 2);
+    box(h, 17, y, 0, 1, 2, 1, 2);
   }
-  box(h, 0, 2, 1, 22, 8, 1, 1); // lower hull
-  box(h, 22, 3, 1, 2, 6, 1, 1); // the sharp nose
-  box(h, 1, 0, 1, 20, 1, 1, 1); // sloped side plates over the tracks
-  box(h, 1, 11, 1, 20, 1, 1, 1);
-  box(h, 1, 1, 2, 19, 10, 1, 0); // deck
-  box(h, 20, 2, 2, 2, 8, 1, 0); // glacis
-  box(h, 4, 0, 2, 13, 1, 1, 3); // team side panels
-  box(h, 4, 11, 2, 13, 1, 1, 3);
-  box(h, 17, 4, 3, 2, 1, 1, 3); // team chevron on the glacis
-  box(h, 17, 7, 3, 2, 1, 1, 3);
-  box(h, 18, 5, 3, 2, 2, 1, 3);
-  box(h, 1, 3, 3, 4, 6, 1, 1); // power vent at the tail
-  box(h, 0, 4, 2, 1, 4, 1, 4); // its lit slot
-  box(h, 23, 3, 1, 1, 1, 1, 4); // running lights
-  box(h, 23, 8, 1, 1, 1, 1, 4);
-  const t = unit(14, 14, 3, [SLATE, SLATE_D, TEAM, GUN, GLASS]);
-  cylinder(t, 7, 7, 0, 3.2, 2, 0); // low flat turret
-  cylinder(t, 7, 7, 2, 2.2, 1, 2); // team plate
-  for (const y of [0, 11]) {
-    box(t, 2, y, 0, 10, 3, 2, 1); // rocket pod
-    box(t, 12, y, 0, 1, 3, 2, 3); // its face, three tubes
-    box(t, 3, y + 1, 2, 6, 1, 1, 2); // team stripe on top
+  box(h, 0, 2, 0, 18, 8, 2, 1); // lower hull
+  box(h, 18, 3, 1, 1, 6, 1, 1); // the sharp nose
+  box(h, 1, 1, 2, 14, 10, 1, 0); // the flat deck
+  box(h, 3, 0, 2, 10, 1, 1, 3); // team side plates over the tracks
+  box(h, 3, 11, 2, 10, 1, 1, 3);
+  box(h, 15, 2, 1, 3, 8, 1, 0); // the raked glacis
+  box(h, 15, 4, 1, 2, 1, 1, 3); // team chevron on the glacis
+  box(h, 15, 7, 1, 2, 1, 1, 3);
+  box(h, 16, 5, 1, 2, 2, 1, 3);
+  box(h, 12, 5, 2, 2, 2, 1, 4); // sensor dome
+  box(h, 2, 4, 2, 3, 4, 1, 1); // power vent at the tail
+  box(h, 0, 4, 1, 1, 4, 1, 5); // its lit slot
+  box(h, 18, 3, 0, 1, 1, 1, 4); // running lights
+  box(h, 18, 8, 0, 1, 1, 1, 4);
+  const t = unit(12, 14, 4, [SLATE, SLATE_D, TEAM, GUN, GLASS]);
+  box(t, 3, 4, 0, 4, 6, 1, 1); // the low swivel frame between the pods
+  for (const y of [0, 10]) {
+    box(t, 1, y, 0, 9, 4, 2, 1); // a big rocket pod
+    box(t, 5, y, 2, 5, 4, 1, 1); // its raised front, nose up
+    box(t, 10, y, 0, 1, 4, 3, 3); // its face, the tube mouths
+    box(t, 2, y === 0 ? 0 : 13, 1, 7, 1, 1, 2); // team stripe along its outer side
+    box(t, 6, y + 1, 3, 3, 2, 1, 2); // team panel on top
+    box(t, 2, y + 1, 2, 1, 2, 1, 4); // a lit tab
   }
-  box(t, 5, 3, 0, 4, 1, 1, 1); // pylons
-  box(t, 5, 10, 0, 4, 1, 1, 1);
-  box(t, 10, 6, 2, 1, 2, 1, 4); // sensor
   return { hull: h, turret: { model: t, pivot: { x: -2, y: 0, z: 3 } } };
 }
 
