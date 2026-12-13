@@ -256,7 +256,27 @@ export function rigTree(def: RigDef): RigTree {
     }
     return o;
   };
-  return { root: make(def.root, false) as THREE.Group, drawn, anims, muzzles };
+  const root = make(def.root, false) as THREE.Group;
+  freezeStatic(root, anims);
+  return { root, drawn, anims, muzzles };
+}
+
+/**
+ * Nodes that never move against their parent keep the local matrix they were built with (PERF-8): only the root (which the
+ * view places), animated nodes and the links an animated leg poses are recomposed each frame. A frozen node still follows
+ * its parent, as its world matrix is rebuilt from the parent's. Code that moves a frozen node must thaw it first.
+ */
+export function freezeStatic(root: THREE.Object3D, anims: readonly AnimatedNode[]): void {
+  const moving = new Set<THREE.Object3D>([root]);
+  for (const a of anims) {
+    moving.add(a.obj);
+    for (const l of a.links ?? []) moving.add(l);
+  }
+  root.traverse((o) => {
+    if (moving.has(o)) return;
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
 }
 
 /** Everything that moves a rig's parts in one frame (R3D-9, R3D-10). Angles in radians, times in ms. */

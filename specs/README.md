@@ -40,5 +40,6 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `034-walkers.md` | Walkers: the Aegis Sentinel and the Vrax Thresher, tier 3 legged anti-armour crushers built in any number after the lab; the `rail` damage type, walker crushing, balance targets against a pre-tech army, AI use, models, rail shot, death and sounds | 34 |
 | `035-shardborn.md` | The Shardborn, a third faction: identity, the four mechanics (Resonance, Rooted economy, Refraction, Shatter), the draft roster, milestones and pass marks; milestone 0: roster data, 3D models, crystal material, mockup page | 35 |
 | `036-heavy-infantry.md` | Heavy infantry: the Aegis Bastion, Vrax Carapace and Shardborn Facetguard, tier 3 squads of two that tanks and walkers cannot crush, tank-stoppers with range 7; AI use, models, sounds, unit sheet and balance | 36 |
+| `037-locked-60.md` | A steady 60 fps on the owner's Intel-graphics laptop: frozen static model parts, nothing static recomposed, fewer draw calls (pooled ground marks, larger scatter chunks, warm-up stand-ins hidden), sound starts spread over frames; PERF-2 lowers sharpness as soon as frames miss 60 | 37 |
 
 Umbrella spec: GitHub issue #1.

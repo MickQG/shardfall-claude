@@ -90,6 +90,8 @@ export class Instancer {
     // Copies are culled per unit before they are queued; the batch's own bounds are meaningless.
     mesh.frustumCulled = false;
     mesh.count = 0;
+    // A batch never moves (its copies carry their own matrices), so its own matrix is never recomposed (PERF-9).
+    mesh.matrixAutoUpdate = false;
     this.parent.add(mesh);
     let proxy: THREE.InstancedMesh | null = null;
     if (shadow && stand) {
@@ -99,6 +101,7 @@ export class Instancer {
       proxy.castShadow = true;
       proxy.frustumCulled = false;
       proxy.count = 0;
+      proxy.matrixAutoUpdate = false;
       this.parent.add(proxy);
     }
     return { mesh, n: 0, cap, geo, mat, shadow, order, proxy, stand };

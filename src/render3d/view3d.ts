@@ -79,6 +79,8 @@ const SUN_HALF = 22;
 const SUN_MAP = 2048;
 /** Frames per redraw of the sun's shadow map (PERF-1). */
 export const SHADOW_EVERY = 2;
+/** Scatter chunk size, tiles a side (PERF-10): one instanced mesh per kind per chunk. */
+export const SCATTER_CHUNK = 32;
 /**
  * Shadow redraw cadence under GPU pressure (R3D-29): when the governor has had to lower the resolution the sun's shadows
  * refresh every third frame, and at its floor every fourth, so the ground shadows trail units by at most 4 frames.
@@ -343,6 +345,11 @@ export class View3D {
   private fogData: Uint8Array | null = null;
   private waterNormal: THREE.Texture | null = null;
   private scatterGroup = new THREE.Group();
+  /** Per-frame lookups of `animateUnits`, reused (PERF-9). */
+  private readonly unitById = new Map<number, RenderUnit>();
+  private readonly plantedIds = new Set<number>();
+  private readonly buildingById = new Map<number, Snapshot['buildings'][number]>();
+  private readonly seenIds = new Set<number>();
   private shadowsOn = true;
   private bloomOn = true;
   /** Whether the canvas is multisampled (a match started on Low), which decides how Low reaches it (PERF-5). */
@@ -537,6 +544,7 @@ export class View3D {
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
     this.compileAll();
+    this.warmGroup.visible = true; // drawn once below, with the models
     // Draw every prebuilt model once (hidden under the map), so its vertex buffers reach the GPU now rather than the
     // first time the camera finds an army.
     const upload = new THREE.Group();
@@ -565,6 +573,7 @@ export class View3D {
     if (this.composer) this.composer.render(0.016);
     else this.renderer.render(this.scene, this.camera);
     this.scene.remove(upload);
+    this.warmGroup.visible = false;
     for (const m of upload.children) (m as THREE.InstancedMesh).dispose();
     // Wait for the GPU to finish all of that here, while loading, rather than stalling the first frames of play.
     this.renderer.getContext().finish();
@@ -581,6 +590,8 @@ export class View3D {
    * preset changes, so the stall happens once, there, instead of at a unit's first appearance or first explosion.
    */
   private compileAll(): void {
+    // The stand-ins are shown only while compiling: drawn every frame they would cost a dozen draw calls (PERF-10).
+    this.warmGroup.visible = true;
     this.fx.warm(true);
     this.debris.warm(true);
     this.rally.warm(true); // its programs too, or the first rally point would stall a frame
@@ -597,6 +608,7 @@ export class View3D {
     this.fx.warm(false);
     this.debris.warm(false);
     this.rally.warm(false);
+    this.warmGroup.visible = false;
   }
 
   private buildTerrain(snap: Snapshot, look: MapLook): void {
@@ -642,6 +654,8 @@ export class View3D {
     const horizon = new THREE.Mesh(geometry(horizonMesh(W, snap.mapHeight, snap.heights)), new THREE.MeshBasicMaterial({ vertexColors: true }));
     horizon.matrixAutoUpdate = false;
     horizon.frustumCulled = false;
+    // The land never moves: its matrices are never recomposed (PERF-9).
+    for (const m of [ground, cliffs, water]) m.matrixAutoUpdate = false;
     this.scene.add(horizon, ground, cliffs, water);
     // Cliffs, water, props, plants and crystals on unexplored tiles fade into the fog's darkness (R3D-17).
     for (const mat of [cliffMat, water.material, this.propMat, this.crystalMat, this.glowMat, this.hiveGlowMat, this.debris.material]) this.unexplored.apply(mat);
@@ -657,6 +671,7 @@ export class View3D {
       const fogMat = new THREE.MeshBasicMaterial({ color: 0x0c0f22, alphaMap: this.fogTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const fog = new THREE.Mesh(geometry(m.ground), fogMat);
       fog.renderOrder = 10;
+      fog.matrixAutoUpdate = false;
       this.scene.add(fog);
     }
   }
@@ -680,11 +695,12 @@ export class View3D {
         this.props.push({ key: `prop/${kind}${v}`, make: () => propShape(kind, v), m: new THREE.Matrix4().compose(new THREE.Vector3(px, 0, pz), q.clone(), new THREE.Vector3(1, 1, 1)), x: px, y: 0, z: pz });
       }
     }
-    // Scatter in 16x16-tile chunks, each one instanced mesh per kind, so the view culls whole chunks.
+    // Scatter in chunks of SCATTER_CHUNK tiles a side, each one instanced mesh per kind, so the view culls whole chunks;
+    // big chunks keep the draw calls few (PERF-10).
     const items = scatter({ width: W, height: snap.mapHeight, heights: snap.heights, blocked: (x, y) => !!look.blocked?.[y * W + x], shards: (x, y) => (look.shards?.[y * W + x] ?? 0) > 0 }, (x, y) => !near(x, y) || (x + y) % 3 === 0);
     const chunks = new Map<string, typeof items>();
     for (const it of items) {
-      const key = `${Math.floor(it.x / 16)},${Math.floor(it.z / 16)}|${it.kind}${it.variant}`;
+      const key = `${Math.floor(it.x / SCATTER_CHUNK)},${Math.floor(it.z / SCATTER_CHUNK)}|${it.kind}${it.variant}`;
       const list = chunks.get(key) ?? [];
       list.push(it);
       chunks.set(key, list);
@@ -718,6 +734,7 @@ export class View3D {
         im.receiveShadow = true;
         im.castShadow = shadow;
         im.computeBoundingSphere();
+        im.matrixAutoUpdate = false; // never moves (PERF-9)
         this.scatterGroup.add(im);
       }
     }
@@ -1505,9 +1522,18 @@ export class View3D {
   }
 
   private animateUnits(units: readonly RenderUnit[], vs: ViewState, snap: Snapshot | null, t: number, dt: number): void {
-    const byId = new Map(units.map((u) => [u.id, u]));
-    const planted = new Set((snap?.units ?? []).filter((u) => u.planted).map((u) => u.id));
-    const seen = new Set<number>();
+    // Lookups for this frame, kept between frames so a frame allocates none (PERF-9).
+    const byId = this.unitById;
+    byId.clear();
+    for (const u of units) byId.set(u.id, u);
+    const planted = this.plantedIds;
+    planted.clear();
+    for (const u of snap?.units ?? []) if (u.planted) planted.add(u.id);
+    const buildingAt = this.buildingById;
+    buildingAt.clear();
+    for (const b of snap?.buildings ?? []) buildingAt.set(b.id, b);
+    const seen = this.seenIds;
+    seen.clear();
     this.riders.clear();
     for (const u of units) {
       seen.add(u.id);
@@ -1533,7 +1559,7 @@ export class View3D {
       o.z = o.follow.z;
       // Docked on a pad (R3D-22): turn to the refinery's intake, then offload once facing it.
       o.docked = false;
-      const dockAt = u.dock !== undefined && snap ? snap.buildings.find((b) => b.id === u.dock) : undefined;
+      const dockAt = u.dock !== undefined ? buildingAt.get(u.dock) : undefined;
       if (dockAt) {
         const bd = buildingDef(dockAt.kind);
         const frame = dockFrame(dockAt, bd.w, bd.h);
@@ -1559,7 +1585,7 @@ export class View3D {
       // toward what it mends (R3D-38).
       const aimId = u.mend ?? u.target;
       const tgt = aimId >= 0 ? byId.get(aimId) : undefined;
-      const tb = !tgt && aimId >= 0 && snap ? snap.buildings.find((b) => b.id === aimId) : undefined;
+      const tb = !tgt && aimId >= 0 ? buildingAt.get(aimId) : undefined;
       if (tgt) o.aim = Math.atan2(tgt.ty - o.z, tgt.tx - o.x);
       else if (tb) o.aim = Math.atan2(tb.ty + buildingDef(tb.kind).h / 2 - o.z, tb.tx + buildingDef(tb.kind).w / 2 - o.x);
       const aiming = !!tgt || !!tb || t <= o.aimHold;
@@ -1862,7 +1888,9 @@ export class View3D {
         pivot.position.copy(c);
         o.root.add(pivot);
         pivot.updateMatrixWorld(true);
-        // Keeps the part exactly where it is on screen; parts under an already-moved part are moved after it.
+        // Keeps the part exactly where it is on screen; parts under an already-moved part are moved after it. A part
+        // frozen in place (PERF-8) is thawed, as attaching gives it a new local transform.
+        part.obj.matrixAutoUpdate = true;
         pivot.attach(part.obj);
         pivots.push(pivot);
         starts.push({ x: c.x, y: c.y, z: c.z, size: sphere.radius * world.getMaxScaleOnAxis() });
