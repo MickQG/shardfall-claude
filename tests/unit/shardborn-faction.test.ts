@@ -22,9 +22,11 @@ import { createGame, snapshot } from '../../src/sim';
  * slow regrowth: the crawl from half a field and its push, with the lab ahead of attack turrets (AI-44, round 6).
  * Owner's round 7: Aegis and Vrax heavy infantry, HVY-1 (the Bastion and Carapace, which the AI trains, HVY-4); 894679710
  * before it; 3171344458 with it until the Bulwark Tank's range went back to 6 (BAL-18, round 7); 1238651135 from then until the
- * round's last word: the Bulwark at range 5.5 (BAL-18) and the Glare Skimmer at range 8 (SKM-1).
+ * round's last word: the Bulwark at range 5.5 (BAL-18) and the Glare Skimmer at range 8 (SKM-1); 3899629100 from then until
+ * the AI counted its defences when judging harassers and held its units to the leash while answering them (AI-50, AI-51),
+ * which HAR-9's pass mark needed with those ranges.
  */
-const AEGIS_VRAX_HASH = 3899629100;
+const AEGIS_VRAX_HASH = 1225611170;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

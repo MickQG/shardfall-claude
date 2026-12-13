@@ -133,9 +133,10 @@ export function mainUnits<T extends Pos>(army: readonly T[]): T[] {
 /**
  * Whether an enemy group is a harasser of an army (AI-39): it is weaker than the army, and it out-ranges (by OUTRANGE tiles) the units that
  * make up most of the army's power, or it is faster than them and one of it kited lately. An empty group is not.
+ * `ownDefences`: the power of the AI's defences by the army, counted with it (AI-50).
  */
-export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: (id: number) => boolean): boolean {
-  if (group.length === 0 || army.length === 0 || armyPower(group) >= armyPower(army)) return false;
+export function isHarasser(group: readonly Seen[], army: readonly Pos[], kited: (id: number) => boolean, ownDefences = 0): boolean {
+  if (group.length === 0 || army.length === 0 || armyPower(group) >= armyPower(army) + ownDefences) return false;
   const main = mainUnits(army);
   const theirRange = Math.max(...group.map((f) => range(f.kind)));
   const theirSpeed = Math.max(...group.map((f) => speed(f.kind)));

@@ -819,6 +819,10 @@ export interface AiRules {
   formation: boolean;
   /** (AI-45) Its standing army falls back onto its defences' cover from proven harassers it cannot catch; off: it pushes as one body (AI-40). */
   harassCover: boolean;
+  /** (AI-50) Whether an enemy group is weaker than its army, for harassment (AI-39), counts its defences near the army as AI-36 does. */
+  harassDefences: boolean;
+  /** (AI-51) While it answers harassers, its standing units that chase beyond HARASS_LEASH of where they belong are called back. */
+  harassRecall: boolean;
 
   /** (AI-46) A main wave on the move turns on sight of an enemy army this many times its power that is not firing yet; 0: off. */
   sightRatio: number;
@@ -873,6 +877,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   harass: true,
   formation: true,
   harassCover: true,
+  harassDefences: true,
+  harassRecall: true,
   sightRatio: SIGHT_RATIO,
   ballRaid: false,
   ballRaidShare: BALL_RAID_SHARE,
@@ -1070,6 +1076,8 @@ export class AI {
   /** Its cover from proven harassers (AI-45): where its army gathers while they are about, and when it last saw one near there; and, once over, where it was until the units there are called back. */
   private cover: { tx: number; ty: number; seen: number } | null = null;
   private coverLeft: { tx: number; ty: number; until: number } | null = null;
+  /** When it last answered harassers (AI-40, AI-45): its standing units are held to their leash for a while after (AI-51). */
+  private harassedAt = -Infinity;
   /** When it last pulled stragglers back into the ball at the gathering point (AI-41). */
   private lastBall = -1000;
   /** When its last strike group went for the economy while the enemy's armour was away (AI-31). */
@@ -1151,6 +1159,7 @@ export class AI {
     // from crushers (AI-24).
     const scatterable = c.army;
     this.driveRetreats(c, out);
+    this.holdLeash(c, out);
     this.placeReady(c, out);
     this.defendBase(c, out);
     // Its standing units answer an attack as a group (AI-34); the base defence above takes precedence.
@@ -1553,10 +1562,40 @@ export class AI {
     }
   }
 
+  /**
+   * The leash held (AI-51). While it answers harassers (AI-40, AI-45), and for HARASS_PATIENCE ticks after: its standing
+   * units (none out on a wave, raid or strike group) more than HARASS_LEASH tiles from where its army belongs, and not on
+   * their way back within that, are called back there with a plain move; and so are the units of a retreat that ran
+   * (AI-37) more than HARASS_LEASH tiles from its fallback point. An attack-moving or idle unit chases what it fights for
+   * as long as it sees it, so the leash on an order's destination alone does not hold them.
+   */
+  private holdLeash(c: Ctx, out: Command[]): void {
+    if (!this.rules.harassRecall || c.tick - this.harassedAt > HARASS_PATIENCE) return;
+    const byId = new Map(c.own.map((u) => [u.id, u]));
+    const recall = (units: readonly UnitSnap[], home: { x: number; y: number }): void => {
+      const far = (x: number, y: number): boolean => dist(x, y, home.x, home.y) > HARASS_LEASH;
+      const ids = units.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5))).map((u) => u.id);
+      if (ids.length === 0) return;
+      this.leaveConcaves(new Set(ids));
+      out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(home.x) * FP + FP / 2, y: Math.floor(home.y) * FP + FP / 2 });
+    };
+    const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
+    recall(c.army.filter((u) => !committed.has(u.id)), this.anchor(c));
+    // A unit that ran to its fallback point and stands there idle fights back, and chases what it fights (AI-37).
+    for (const r of this.retreats) if (!r.fight) recall([...r.members].map((id) => byId.get(id)).filter((u): u is UnitSnap => u !== undefined), r.to);
+  }
+
+  /** Its defences within OVERWHELM_R tiles of these units, as AI-36 counts them, when judging harassers (AI-50); 0 with the rule off. */
+  private defencesBy(c: Ctx, units: readonly UnitSnap[]): number {
+    if (!this.rules.harassDefences || units.length === 0) return 0;
+    const m = this.middle(units);
+    return defencePower(c.buildings, m.x, m.y, OVERWHELM_R);
+  }
+
   /** Whether an enemy group is a harasser of these units (AI-39) and a proven harasser (AI-45). */
   private provenHarassers(c: Ctx, group: readonly UnitSnap[], units: readonly UnitSnap[]): boolean {
     if (group.length > HARASSERS_MAX) return false;
-    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick)) && provenHarasser(group, (id) => this.kites.kiting(id, c.tick));
+    return isHarasser(group, units, (id) => this.kites.kited(id, c.tick), this.defencesBy(c, units)) && provenHarasser(group, (id) => this.kites.kiting(id, c.tick));
   }
 
   /** Where its standing army belongs (AI-45): its cover from proven harassers, else where it regroups, else its staging point. */
@@ -1645,6 +1684,7 @@ export class AI {
       // shooting. Those it can catch it chases as below (AI-40).
       const near = this.armedNear(c, g.x, g.y, HARASS_R);
       if (this.provenHarassers(c, near, group) && harassAnswer(group, near).mode === 'push') {
+        this.harassedAt = c.tick;
         const foe = this.middle(near);
         const spot = this.coverSpot(c, g, foe, Math.max(...near.map((f) => reachOf(f.kind))));
         if (spot && dist(g.x, g.y, spot.x, spot.y) <= COVER_R) {
@@ -1659,9 +1699,10 @@ export class AI {
     }
     if (this.rules.harass) {
       const near = this.armedNear(c, g.x, g.y, HARASS_R);
-      if (isHarasser(near, group, (id) => this.kites.kited(id, c.tick))) {
+      if (isHarasser(near, group, (id) => this.kites.kited(id, c.tick), this.defencesBy(c, group))) {
         const foe = this.middle(near);
         const h = harassAnswer(group, near);
+        this.harassedAt = c.tick;
         // A pushing body's concave bulges ahead of its front row's middle: that stands a little short of the leash.
         return h.mode === 'chase' ? { mode: 'chase', chasers: h.chasers, to: leashed(home, foe, HARASS_LEASH), foe } : { mode: 'push', to: leashed(home, foe, HARASS_LEASH - 2), foe };
       }
@@ -2680,6 +2721,7 @@ export class AI {
       }
     }
     if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.provenHarassers(c, threats, units)) {
+      this.harassedAt = c.tick;
       const to = leashed(this.anchor(c), t, HARASS_LEASH);
       if (harassAnswer(units, threats).mode === 'chase') {
         // Proven harassers it can catch (AI-45): the whole defence goes for them, no farther than HARASS_LEASH tiles from where its army belongs.
