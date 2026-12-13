@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI, homeFields } from '../../src/ai/ai';
 import { DIFFICULTIES } from './levels';
+import { aiRules } from './aiRules';
 import type { Faction } from '../../src/data/defs';
 import { MAPS, mapStarts, skirmishConfig, type MapId } from '../../src/data/maps';
 import { createGame, FP, snapshot, submit, tick } from '../../src/sim';
@@ -22,7 +23,7 @@ const OVERRUN_LOSSES = 2;
 function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): number[][] | 'over before minute 6' | 'a home field was overrun' {
   const cfg = skirmishConfig(seed, { map, factions });
   const g = createGame(cfg);
-  const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, seed));
+  const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, seed, 'balanced', { rules: aiRules() }));
   const starts = mapStarts(map);
   const fields = starts.map((s) => homeFields(cfg.map, s).map((f) => new Set(f.tiles)));
   const on = fields.map((fs) => fs.map(() => new Set<number>()));
@@ -97,7 +98,7 @@ describe('AI economy in full matches', () => {
     const factions: [Faction, Faction] = ['human', 'alien'];
     const cfg = skirmishConfig(1, { map, factions });
     const g = createGame(cfg);
-    const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, 1));
+    const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, 1, 'balanced', { rules: aiRules() }));
     const fields = mapStarts(map).map((s) => homeFields(cfg.map, s).map((f) => new Set(f.tiles)));
     const W = cfg.map.width;
     const seen = new Map<number, Set<number>>();
