@@ -69,8 +69,11 @@ function between(from: ReadonlyMap<number, UnitSnap>, to: ReadonlyMap<number, Un
 
 /** Real milliseconds between the worker's batches of ticks: it runs every half tick (host/worker.ts). */
 export const ARRIVAL_MS = 25;
-/** How much later than usual a snapshot may arrive before the drawn time has to wait for it, ms (R3D-10). */
-export const DRAW_MARGIN_MS = 25;
+/**
+ * How much later than usual a snapshot may arrive before the drawn time has to wait for it, ms (R3D-10). Small, since the
+ * drawn time now keeps its lead exactly (R3D-39); late snapshots are still ridden through by the slow pull and the spring.
+ */
+export const DRAW_MARGIN_MS = 5;
 /** How quickly the drawn time is pulled toward its target, per second (R3D-10): slow, so arrival jitter is averaged out. */
 const PULL = 3;
 /** Snapshots kept to draw between: enough to cover the lead at the fastest game speed. */
@@ -122,7 +125,13 @@ export class DrawClock {
     const dt = Number.isNaN(this.last) ? 0 : Math.max(0, now - this.last);
     this.last = now;
     if (Number.isNaN(this.t) || want - this.t > 3) this.t = want;
-    else this.t += Math.max(0, dt / tickMs + (want - this.t) * Math.min(1, (PULL * dt) / 1000));
+    else {
+      // Run at the game's pace, then pull toward the target by what is still off after this frame's own advance
+      // (R3D-10): measuring the error before the advance would pull harder on long frames than on short ones, so with
+      // uneven frames the drawn pace would swing a few percent each frame and vehicles would rock on it (R3D-39).
+      const next = this.t + dt / tickMs;
+      this.t = Math.max(this.t, next + (want - next) * Math.min(1, (PULL * dt) / 1000));
+    }
     this.t = Math.min(newest.tick, Math.max(oldest.tick, this.t));
     return this.t;
   }

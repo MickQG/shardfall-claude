@@ -16,7 +16,7 @@ import { poseProjector } from './projector3d';
 import { AIR_Y, airY } from './air3d';
 import { chargeDelay, CombatFx, focusJunction, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
-import { Instancer, SHADOW_LAYER } from './instancer';
+import { castFromStandIns, Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
 import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
 import { newMember, stepSquad, type Member } from './squad3d';
@@ -432,14 +432,8 @@ export class View3D {
     configureRenderer(this.renderer);
     // The sun's shadows are redrawn every other frame (PERF-1): at 60 fps a shadow trailing its unit by one frame is invisible.
     this.renderer.shadowMap.autoUpdate = false;
-    // The shadow stand-ins live on their own layer, which the camera never draws. The shadow pass takes its layer test from
-    // the camera too, and runs after the scene's draw list is built, so the layer is switched on for that call alone (PERF-4).
-    const drawShadows = this.renderer.shadowMap.render.bind(this.renderer.shadowMap);
-    this.renderer.shadowMap.render = (lights, scene, camera): void => {
-      camera.layers.enable(SHADOW_LAYER);
-      drawShadows(lights, scene, camera);
-      camera.layers.disable(SHADOW_LAYER);
-    };
+    // Shadows are cast from the low-detail stand-ins (PERF-4).
+    castFromStandIns(this.renderer);
     // Count a whole frame (shadows, scene and post-processing passes), not just the last pass.
     this.renderer.info.autoReset = false;
     this.inst = new Instancer(this.scene);
