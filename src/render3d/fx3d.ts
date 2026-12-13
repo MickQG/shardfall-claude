@@ -50,13 +50,34 @@ interface Look {
   ahead?: number;
   /** A round glob (the Carapace's acid blob, HVY-5): drawn as a glowing ball of this radius, tiles, with no streak behind it. */
   blob?: number;
+  /** An acid of its own colours (the Carapace's, HVY-5): its spit, drips, splash and ring; else the Vrax bioluminescence. */
+  acid?: AcidTint;
+  /** A laser bolt (the Bastion's, HVY-5): a white-hot core drawn down the middle of the tracer. */
+  core?: boolean;
 }
 
-/** Vrax bioluminescence: body glow and the deep green it fades to. */
+/** A Vrax acid's colours: its glow, the deep colour it fades to, and its pale heart. */
+export interface AcidTint {
+  hot: number;
+  deep: number;
+  pale: number;
+}
+
 /** Brightness of shell and rocket bursts from shots, against a death's full fireball (R3D-12). */
 export const SHOT_BLAST_DIM = 0.6;
+/** Vrax bioluminescence: body glow and the deep green it fades to. */
 const BIO = 0xa8ff3c;
 const BIO_DEEP = 0x3f8a10;
+const VRAX_ACID: AcidTint = { hot: BIO, deep: BIO_DEEP, pale: 0xc8ff70 };
+/**
+ * The Carapace's acid (HVY-5; owner, round 8: "carapace shot should be slightly different colour to distinguish it"): an
+ * emerald green, bluer than the lime of every other Vrax acid, so its blob reads apart from the Spitter's and Lobber's.
+ */
+export const CARAPACE_ACID: AcidTint = { hot: 0x38ff88, deep: 0x0c7a3e, pale: 0xbaffdc };
+const acidOf = (L: Look): AcidTint => L.acid ?? VRAX_ACID;
+/** The Bastion's arm lasers (HVY-5; owner, round 8): red bolts with a white-hot core, and their flash. */
+export const BASTION_LASER = 0xff2a3c;
+const BASTION_LASER_FLASH = 0xff6a5a;
 
 /**
  * Superweapon palettes (R3D-16): the Aegis orbital lance burns blue-white, the Vrax rift green and violet, the Shardborn
@@ -167,7 +188,10 @@ export const LOOKS: Record<WeaponLook, Look> = {
   acidBig: { color: 0xb8ff40, intensity: 2.4, speed: 0, len: 0.16, width: 0.09, arc: 0.45, flash: 0.35, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.05, bio: true },
   // The Carapace's shot (HVY-5; owner, round 7: "a large green acid blob"): a big round glowing glob of acid, far larger
   // than the Spitter's spit, on a gentle arc, splattering green where it lands.
-  acidBlob: { color: 0x74ff3c, intensity: 1.7, speed: 0, len: 0.12, width: 0.07, arc: 0.18, flash: 0.32, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.02, bio: true, blob: 0.14 },
+  // Emerald rather than lime (owner, round 8), so it reads apart from the other Vrax acids.
+  acidBlob: { color: CARAPACE_ACID.hot, intensity: 1.7, speed: 0, len: 0.12, width: 0.07, arc: 0.18, flash: 0.32, flashColor: 0x8affbe, smokeTrail: false, hit: 'acid', shake: 0.02, bio: true, blob: 0.14, acid: CARAPACE_ACID },
+  // The Bastion's arm lasers (HVY-5; owner, round 8): quick red bolts with a white-hot core, from each forearm in turn.
+  armLaser: { color: BASTION_LASER, intensity: 2.2, speed: 34, len: 0.5, width: 0.02, arc: 0, flash: 0.2, flashColor: BASTION_LASER_FLASH, smokeTrail: false, hit: 'spark', shake: 0, core: true },
   // The Dreadstrider's acid cannon (HERO-2, HERO-4): a great glob of acid hurled on a high arc after a spray from the
   // maw, landing in a wide splash with a green shock ring and a burning pool.
   heroAcid: { color: 0xc8ff50, intensity: 2.6, speed: 0, len: 0.5, width: 0.12, arc: 0, flash: 0.75, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0.09, bio: true },
@@ -850,16 +874,17 @@ export class CombatFx {
   private spit(L: Look, at: Vec, dir: Vec, now: number): void {
     const r = this.rng;
     const f = L.flash;
-    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 90, size0: f * 1.3, size1: f * 0.5, color0: BIO, color1: BIO_DEEP, alpha: 0.85 }, now);
+    const t = acidOf(L);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 90, size0: f * 1.3, size1: f * 0.5, color0: t.hot, color1: t.deep, alpha: 0.85 }, now);
     const n = this.quality.rich ? 7 : 3;
     for (let i = 0; i < n; i++) {
       const sp = r.range(1.2, 3.2);
       const sx = r.range(-0.6, 0.6);
       const sz = r.range(-0.6, 0.6);
-      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (dir.x + sx * 0.5) * sp, vy: (dir.y + r.range(0, 0.5)) * sp, vz: (dir.z + sz * 0.5) * sp, life: r.range(180, 380), size0: f * 0.4, size1: f * 0.12, color0: BIO, color1: BIO_DEEP, alpha: 0.9, drag: 3, gravity: 5 }, now);
+      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (dir.x + sx * 0.5) * sp, vy: (dir.y + r.range(0, 0.5)) * sp, vz: (dir.z + sz * 0.5) * sp, life: r.range(180, 380), size0: f * 0.4, size1: f * 0.12, color0: t.hot, color1: t.deep, alpha: 0.9, drag: 3, gravity: 5 }, now);
     }
     if (this.quality.rich && !this.busy) this.smoke.emit({ x: at.x + dir.x * f, y: at.y + dir.y * f, z: at.z + dir.z * f, vx: dir.x * 0.6, vy: 0.2, vz: dir.z * 0.6, life: 650, size0: f * 0.5, size1: f * 2, color0: 0x7aa04a, color1: 0x3a4a2a, alpha: 0.3, drag: 2 }, now);
-    this.light(at.x, at.y + 0.1, at.z, BIO, f * 6, 140 + f * 140, now);
+    this.light(at.x, at.y + 0.1, at.z, t.hot, f * 6, 140 + f * 140, now);
     if (L.shake > 0) this.shake = Math.max(this.shake, L.shake);
   }
 
@@ -1167,9 +1192,9 @@ export class CombatFx {
     }
     if (L.hit === 'acid') {
       if (L === LOOKS.acidBlob) {
-        // The Carapace's blob splatters wide, with a green ring (HVY-5).
-        this.acidBurst(at, 0.45, now);
-        this.ring(at, 0.8, 300, now, BIO);
+        // The Carapace's blob splatters wide, with a ring, in its own emerald (HVY-5).
+        this.acidBurst(at, 0.45, now, acidOf(L));
+        this.ring(at, 0.8, 300, now, acidOf(L).hot);
       } else this.acidBurst(at, 0.25, now);
       return;
     }
@@ -1255,30 +1280,31 @@ export class CombatFx {
     this.flashes.push({ tail: tail.clone(), head: head.clone(), born: now });
   }
 
-  private acidBurst(at: Vec, size: number, now: number): void {
+  private acidBurst(at: Vec, size: number, now: number, t: AcidTint = VRAX_ACID): void {
     const r = this.rng;
+    const vrax = t === VRAX_ACID;
     // A splash crown of glowing acid, then bubbles that keep rising and popping from the puddle (R3D-12).
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + r.range(-0.3, 0.3);
-      this.glow.emit({ x: at.x, y: at.y + 0.04, z: at.z, vx: Math.cos(a) * size * 2.4, vy: r.range(1.6, 2.6), vz: Math.sin(a) * size * 2.4, life: r.range(380, 520), size0: 0.045, size1: 0.02, color0: BIO, color1: BIO_DEEP, alpha: 1.05, drag: 1.5, gravity: 9 }, now);
+      this.glow.emit({ x: at.x, y: at.y + 0.04, z: at.z, vx: Math.cos(a) * size * 2.4, vy: r.range(1.6, 2.6), vz: Math.sin(a) * size * 2.4, life: r.range(380, 520), size0: 0.045, size1: 0.02, color0: t.hot, color1: t.deep, alpha: 1.05, drag: 1.5, gravity: 9 }, now);
     }
     for (let i = 0; i < (this.quality.rich ? 9 : 4); i++) {
       const a = r.range(0, Math.PI * 2);
       const d = Math.sqrt(r.next()) * size * 0.7;
-      this.glow.emit({ x: at.x + Math.cos(a) * d, y: at.y + 0.02, z: at.z + Math.sin(a) * d, vy: r.range(0.15, 0.35), life: r.range(300, 500), size0: 0.02, size1: 0.05, color0: BIO, color1: BIO_DEEP, alpha: 0.9, delay: r.range(150, 1600) }, now);
+      this.glow.emit({ x: at.x + Math.cos(a) * d, y: at.y + 0.02, z: at.z + Math.sin(a) * d, vy: r.range(0.15, 0.35), life: r.range(300, 500), size0: 0.02, size1: 0.05, color0: t.hot, color1: t.deep, alpha: 0.9, delay: r.range(150, 1600) }, now);
     }
-    this.puddle(at, size, now);
-    this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, life: 220, size0: size * 1.4, size1: size * 2, color0: 0xc8ff70, color1: 0x60b018, alpha: 1.1 }, now);
+    this.puddle(at, size, now, t.hot);
+    this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, life: 220, size0: size * 1.4, size1: size * 2, color0: t.pale, color1: vrax ? 0x60b018 : t.deep, alpha: 1.1 }, now);
     for (let i = 0; i < 10; i++) {
       const a = r.range(0, Math.PI * 2);
       const sp = r.range(0.5, 2) * size * 2;
-      this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.6, 2), vz: Math.sin(a) * sp, life: r.range(300, 650), size0: 0.07, size1: 0.03, color0: 0xc8ff4a, color1: 0x5a9a10, alpha: 1.3, gravity: 6 }, now);
+      this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.6, 2), vz: Math.sin(a) * sp, life: r.range(300, 650), size0: 0.07, size1: 0.03, color0: vrax ? 0xc8ff4a : t.hot, color1: vrax ? 0x5a9a10 : t.deep, alpha: 1.3, gravity: 6 }, now);
     }
     for (let i = 0; i < (this.quality.rich ? 5 : 2); i++) this.smoke.emit({ x: at.x + r.range(-0.1, 0.1), y: at.y + 0.1, z: at.z + r.range(-0.1, 0.1), vy: r.range(0.2, 0.5), life: r.range(1000, 1700), size0: size * 0.5, size1: size * 1.6, color0: 0x6a8a30, color1: 0x3a4a2a, alpha: 0.45, drag: 1 }, now);
-    this.light(at.x, at.y + 0.3, at.z, 0xa0ff40, 4 * size, 260, now);
+    this.light(at.x, at.y + 0.3, at.z, vrax ? 0xa0ff40 : t.hot, 4 * size, 260, now);
     if (size >= 0.5) {
       this.scorch(at, size * 1.4, now);
-      this.ring(at, size * 2, 380, now, BIO);
+      this.ring(at, size * 2, 380, now, t.hot);
     }
   }
 
@@ -2034,6 +2060,8 @@ export class CombatFx {
         const back = Math.min(L.len, s.from.distanceTo(this.v));
         this.w.subVectors(s.to, s.from).normalize().multiplyScalar(-back).add(this.v);
         this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
+        // A laser bolt's white-hot core (the Bastion's, HVY-5).
+        if (L.core) this.streaks.add(this.w, this.v, L.width * 0.35, 0xffffff, L.intensity);
         // Stings and spines leave a short glowing wake of motes that drift and fade (R3D-12).
         if (L.bio && now - s.lastTrail > 22) {
           s.lastTrail = now;
@@ -2055,16 +2083,16 @@ export class CombatFx {
         if (L.blob) {
           // A round glob: a glowing ball of acid, a bright heart in a green body, every frame where it is (HVY-5).
           this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: 40, size0: L.blob * 2, size1: L.blob * 1.8, color0: s.color, alpha: 1.4 }, now);
-          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: 40, size0: L.blob * 0.8, size1: L.blob * 0.7, color0: 0xd8ff98, alpha: 0.8 }, now);
+          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: 40, size0: L.blob * 0.8, size1: L.blob * 0.7, color0: L.acid ? L.acid.pale : 0xd8ff98, alpha: 0.8 }, now);
         } else if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
         if (now - s.lastTrail > 16) {
           s.lastTrail = now;
           if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);
-          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: L.bio ? 220 : 90, size0: L.width * (L.bio ? 6 : 5), size1: L.width * 2, color0: s.color, color1: L.bio && s.color === L.color ? BIO_DEEP : s.color, alpha: 1.1 * glowOf(L) }, now);
+          this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: L.bio ? 220 : 90, size0: L.width * (L.bio ? 6 : 5), size1: L.width * 2, color0: s.color, color1: L.bio && s.color === L.color ? acidOf(L).deep : s.color, alpha: 1.1 * glowOf(L) }, now);
           if (L.bio) {
             // An acid glob drips glowing droplets and trails a wisp of green vapour (R3D-12).
             const r = this.rng;
-            if (r.next() < 0.45) this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vx: r.range(-0.2, 0.2), vz: r.range(-0.2, 0.2), life: r.range(350, 600), size0: L.width * 1.6, size1: L.width * 0.8, color0: BIO, color1: BIO_DEEP, alpha: 1, gravity: 7 }, now);
+            if (r.next() < 0.45) this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vx: r.range(-0.2, 0.2), vz: r.range(-0.2, 0.2), life: r.range(350, 600), size0: L.width * 1.6, size1: L.width * 0.8, color0: acidOf(L).hot, color1: acidOf(L).deep, alpha: 1, gravity: 7 }, now);
             if (this.quality.rich && !this.busy && r.next() < 0.5) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: 700, size0: L.width * 1.5, size1: L.width * 5, color0: 0x8ab050, color1: 0x3a4a2a, alpha: 0.28, drag: 1 }, now);
           }
         }

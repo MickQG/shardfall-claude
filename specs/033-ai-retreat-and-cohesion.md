@@ -165,7 +165,7 @@ The first version of this discipline was taken out of milestone 33 because it ti
 
 ## Combat
 
-- **CMB-18**: An artillery shell (Aegis artillery, Vrax Lobber) is in the air for 20 ticks (1 s; it was 30, and 14 before that; owner, round 6, issue #227: "shots hit faster with shells staying in air for shorter"). It lands where its target stood when it was fired, so a target on the move can get clear of it. Requested by the owner with the AI balance work.
+- **CMB-18**: An artillery shell (Aegis artillery, Vrax Lobber) is in the air for 25 ticks (1.25 s; owner, round 8, issue #233: "revert artillery shot to take slightly longer in air to hit"; it was 20 from round 6, issue #227, 30 before that, and 14 before that). It lands where its target stood when it was fired, so a target on the move can get clear of it. Requested by the owner with the AI balance work.
 - **CMB-19**: Artillery has a **minimum range** of 4 tiles: it cannot fire at anything closer. It never picks such a target. One it picked itself that comes that close is dropped for another; one it was ordered to attack it holds without firing.
 
 ## Harness

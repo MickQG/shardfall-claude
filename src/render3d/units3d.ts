@@ -132,83 +132,106 @@ function infantry(rocket: boolean): RigDef {
   };
 }
 
-/** The Bastion's power armour: pale steel plates over a gunmetal undersuit, so the pair reads apart from olive riflemen. */
-const PLATE = 0xa9b2b0;
-const PLATE2 = 0x7d8784;
-/** Where the Bastion's gauss coils sit behind its muzzle, model units (WLK-10: they light up as the rail charges). */
-const BASTION_COILS = [0.05, 0.1, 0.15] as const;
-const BASTION_MUZZLE = 0.37;
+/**
+ * The Bastion's armour (owner, round 8): polished chrome, bright and dark, over a gunmetal frame, so the pair reads apart
+ * from olive riflemen at a glance; and the red of its scanning eye.
+ */
+export const CHROME = 0xd5dbe0;
+export const CHROME2 = 0xa2abb2;
+const CHROME_DARK = 0x4f575d;
+export const BASTION_EYE = 0xff2a1a;
+/** Where the Bastion's arm blasters fire from, model units from its hips: the tip of each forearm, right and left (`z` is ±). */
+export const BASTION_ARM: V3 = [0.26, 0.075, 0.105];
+/** The visor slot the Bastion's eye sweeps along: its centre's height over the hips, and how far either way the eye swings, radians. */
+export const BASTION_EYE_AT: V3 = [0, 0.228, 0];
+export const BASTION_EYE_SWEEP = 0.6;
 
 /**
- * Bastion (HVY-1, HVY-5): Aegis heavy infantry, a power-armoured trooper about a third bigger than a Rifleman. A broad
- * pale-steel cuirass with a team chest plate, great stepped team pauldrons, a closed helmet with a lit cyan visor slit,
- * a power pack with a glowing cell on the back, and a long gauss rifle held at the hip: a slab receiver, a long barrel
- * through three lit coils and a muzzle block. Thick armoured legs with knee guards and heavy boots. A squad of two.
+ * Bastion (HVY-1, HVY-5): Aegis heavy infantry, a chrome battle robot about a third bigger than a Rifleman (owner, round
+ * 8). A tall rounded chrome helmet with a fin along its crown and a dark visor slot curving round its front, in which a
+ * red eye sweeps from side to side (its own node, `eye`); a broad chrome chest with a team plate over a ribbed waist;
+ * round chrome shoulders capped in team colour; arms bent forward, a blaster built into each forearm, ending in a red
+ * emitter. Chrome legs with dark joints, team knee guards and heavy feet. A squad of two.
  */
 function bastionBody(): Shape {
   const s = shape();
-  s.box(0.09, 0.055, 0.12, HEAVY_CLOTH, { at: [0, 0.01, 0] }); // hips
-  s.box(0.06, 0.04, 0.13, PLATE2, { at: [0.02, -0.02, 0], bevel: 0.3 }); // tasset
-  s.box(0.115, 0.13, 0.15, PLATE, { at: [0, 0.09, 0], bevel: 0.25 }); // cuirass
-  s.box(0.03, 0.09, 0.11, 'team', { at: [0.05, 0.095, 0], bevel: 0.25 }); // chest plate
-  s.box(0.012, 0.012, 0.08, CYAN, { at: [0.066, 0.12, 0], glow: true, bevel: 0 }); // chest light
-  for (const z of [1, -1]) {
-    // Stepped pauldrons: a big team plate over a steel one, standing out past the arms.
-    s.box(0.1, 0.035, 0.07, PLATE2, { at: [0, 0.14, z * 0.095], rot: [z * 0.35, 0, 0], bevel: 0.25 });
-    s.box(0.11, 0.04, 0.075, 'team', { at: [0, 0.162, z * 0.1], rot: [z * 0.3, 0, 0], bevel: 0.25 });
-    s.box(0.11, 0.012, 0.03, DARK, { at: [0, 0.184, z * 0.12], rot: [z * 0.3, 0, 0], bevel: 0 }); // rim
+  // Hips and a ribbed waist: chrome hoops round a dark core.
+  s.box(0.085, 0.045, 0.11, CHROME2, { at: [0, 0.01, 0], bevel: 0.3 });
+  s.box(0.06, 0.07, 0.095, DARK, { at: [0, 0.05, 0] });
+  for (const y of [0.05, 0.068]) s.box(0.072, 0.012, 0.104, CHROME2, { at: [0, y, 0], bevel: 0.4, shadow: false });
+  // A broad chrome chest with a team plate, a dark rim under it, and a slim pack on the back.
+  s.box(0.11, 0.085, 0.16, CHROME, { at: [0, 0.125, 0], bevel: 0.3 });
+  s.box(0.112, 0.012, 0.162, CHROME_DARK, { at: [0, 0.086, 0], bevel: 0, shadow: false });
+  s.box(0.02, 0.055, 0.085, 'team', { at: [0.054, 0.127, 0], bevel: 0.3, shadow: false });
+  s.box(0.04, 0.08, 0.1, CHROME2, { at: [-0.07, 0.12, 0], bevel: 0.3 });
+  // Neck and helmet: a tall rounded dome, a fin along its crown, and the visor slot round its front.
+  s.box(0.045, 0.03, 0.055, CHROME_DARK, { at: [0.004, 0.178, 0] });
+  s.ball(0.058, CHROME, { at: [0, BASTION_EYE_AT[1], 0], scale: [1, 1.15, 0.9], seg: 12 });
+  s.ball(0.048, CHROME2, { at: [-0.006, 0.268, 0], scale: [1, 1, 0.16], seg: 12, shadow: false }); // the crest, its lower half inside the dome
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.25;
+    s.box(0.014, 0.024, 0.026, DARK, { at: [0.056 * Math.cos(a), BASTION_EYE_AT[1], 0.05 * Math.sin(a)], rot: [0, -a, 0], bevel: 0, shadow: false });
   }
-  // A closed helmet with a lit visor slit and a low crest.
-  s.box(0.07, 0.03, 0.07, PLATE2, { at: [0.005, 0.172, 0], bevel: 0.3 }); // gorget
-  s.ball(0.05, PLATE, { at: [0.0, 0.185, 0], scale: [1.05, 1.05, 0.95], cut: 0.62, seg: 10 }); // helmet dome
-  s.box(0.03, 0.045, 0.07, PLATE2, { at: [0.036, 0.192, 0], rot: [0, 0, 0.15], bevel: 0.3 }); // faceplate
-  s.box(0.012, 0.012, 0.072, CYAN, { at: [0.052, 0.204, 0], glow: true, bevel: 0 }); // visor slit
-  s.box(0.08, 0.014, 0.016, 'team', { at: [-0.005, 0.238, 0], bevel: 0.3 }); // crest
-  // The power pack: a dark block with a glowing cell and two vents.
-  s.box(0.06, 0.12, 0.12, GUN, { at: [-0.085, 0.1, 0], bevel: 0.25 });
-  s.cyl(0.022, 0.08, CYAN, { at: [-0.118, 0.1, 0], rot: [Math.PI / 2, 0, 0], glow: true, seg: 8 });
-  for (const z of [0.04, -0.04]) s.tube(0.014, 0.03, DARK, { at: [-0.09, 0.17, z], rot: [0, 0, Math.PI / 2], seg: 6 });
-  // Armoured arms forward to the rifle.
-  s.box(0.1, 0.042, 0.042, PLATE2, { at: [0.045, 0.1, 0.085], rot: [0, 0.2, -0.45], bevel: 0.3 });
-  s.box(0.1, 0.042, 0.042, PLATE2, { at: [0.05, 0.1, -0.06], rot: [0, -0.5, -0.45], bevel: 0.3 });
-  // The gauss rifle along +X at the right hip: receiver, long barrel through lit coils, a muzzle block.
-  s.box(0.16, 0.04, 0.03, GUN, { at: [0.08, 0.075, 0.045], bevel: 0.2 });
-  s.box(0.04, 0.05, 0.022, DARK, { at: [0.04, 0.045, 0.045], rot: [0, 0, 0.25] }); // cell magazine
-  s.tube(0.009, 0.2, STEEL2, { at: [0.25, 0.08, 0.045], seg: 6 });
-  s.box(0.2, 0.008, 0.012, DARK, { at: [0.25, 0.092, 0.045], bevel: 0 }); // the rail over the barrel
-  for (const c of BASTION_COILS) s.tube(0.017, 0.014, CYAN, { at: [BASTION_MUZZLE - c, 0.08, 0.045], seg: 8, glow: true });
-  s.box(0.03, 0.03, 0.03, GUN, { at: [0.35, 0.08, 0.045], bevel: 0.25 }); // muzzle block
-  s.box(0.04, 0.016, 0.016, CYAN, { at: [0.08, 0.105, 0.045], glow: true, bevel: 0 }); // scope
+  for (const z of [1, -1]) {
+    // Round chrome shoulders capped in team colour.
+    s.ball(0.048, CHROME, { at: [0, 0.155, z * 0.1], scale: [1.1, 0.85, 1], seg: 10 });
+    s.ball(0.04, 'team', { at: [0, 0.17, z * 0.108], scale: [1.15, 0.7, 1], seg: 8, cut: 0.5, shadow: false });
+    // The upper arm down to a dark elbow, and the forearm held forward with its blaster.
+    s.box(0.038, 0.075, 0.04, CHROME2, { at: [0, 0.11, z * 0.105], bevel: 0.3 });
+    s.box(0.042, 0.03, 0.044, DARK, { at: [0.004, 0.072, z * 0.105] });
+    s.box(0.13, 0.044, 0.048, CHROME, { at: [0.07, 0.075, z * 0.105], bevel: 0.3 });
+    s.box(0.06, 0.018, 0.05, CHROME_DARK, { at: [0.09, 0.1, z * 0.105], bevel: 0.2, shadow: false });
+    s.box(0.05, 0.036, 0.04, CHROME_DARK, { at: [0.16, BASTION_ARM[1], z * BASTION_ARM[2]], bevel: 0.3 }); // blaster housing
+    s.tube(0.015, 0.07, GUN, { at: [0.215, BASTION_ARM[1], z * BASTION_ARM[2]], seg: 8 });
+    s.tube(0.018, 0.014, BASTION_EYE, { at: [BASTION_ARM[0] - 0.012, BASTION_ARM[1], z * BASTION_ARM[2]], seg: 8, glow: true });
+  }
+  return s;
+}
+
+/** The Bastion's eye: a red light on the visor slot, its node turning about Y so it sweeps along it. */
+function bastionEye(): Shape {
+  const s = shape();
+  s.box(0.01, 0.016, 0.03, BASTION_EYE, { at: [0.063, 0, 0], glow: true, bevel: 0 });
   return s;
 }
 
 function bastionLeg(): Shape {
   const s = shape();
-  s.box(0.06, 0.11, 0.062, HEAVY_CLOTH, { at: [0, -0.05, 0], bevel: 0.3 }); // thigh
-  s.box(0.066, 0.07, 0.068, PLATE, { at: [0.008, -0.045, 0], bevel: 0.3 }); // thigh plate
-  s.box(0.056, 0.095, 0.058, PLATE2, { at: [0.008, -0.145, 0], bevel: 0.3 }); // greave
-  s.box(0.06, 0.045, 0.064, 'team', { at: [0.022, -0.11, 0], bevel: 0.3 }); // knee guard
-  s.box(0.09, 0.034, 0.066, DARK, { at: [0.02, -0.205, 0], bevel: 0.25 }); // heavy boot
+  s.box(0.058, 0.1, 0.06, CHROME, { at: [0, -0.05, 0], bevel: 0.35 }); // thigh
+  s.box(0.05, 0.03, 0.054, DARK, { at: [0.004, -0.105, 0] }); // knee joint
+  s.box(0.054, 0.09, 0.056, CHROME, { at: [0.008, -0.152, 0], bevel: 0.35 }); // shin
+  s.box(0.058, 0.012, 0.06, CHROME_DARK, { at: [0.008, -0.16, 0], bevel: 0, shadow: false }); // shin band
+  s.box(0.06, 0.042, 0.064, 'team', { at: [0.022, -0.11, 0], bevel: 0.3 }); // knee guard
+  s.box(0.09, 0.034, 0.066, CHROME_DARK, { at: [0.02, -0.205, 0], bevel: 0.25 }); // heavy foot
   return s;
 }
 
 function bastion(): RigDef {
   return {
-    shapes: { body: bastionBody, leg: bastionLeg },
+    shapes: { body: bastionBody, leg: bastionLeg, eye: bastionEye },
     move: 'walker',
     scale: 1.55,
     // Heavier, longer strides than a rifleman's.
     stride: 0.5,
     turn: 8,
     radius: 0.55,
-    height: 0.5,
-    weapon: 'rail',
-    coils: BASTION_COILS,
+    height: 0.54,
+    weapon: 'armLaser',
     root: {
       kids: [
         { geo: 'leg', at: [0, 0.222, 0.036], anim: { k: 'gait', axis: 'z', amp: 0.28, phase: 0, kneel: 0.8, drop: 0.08, carry: true } },
         { geo: 'leg', at: [0, 0.222, -0.036], anim: { k: 'gait', axis: 'z', amp: 0.28, phase: Math.PI, kneel: -0.8, drop: 0.08, carry: true } },
-        { geo: 'body', at: [0, 0.22, 0], anim: { k: 'body', drop: 0.08 }, kids: [{ muzzle: true, at: [BASTION_MUZZLE, 0.08, 0.045] }] },
+        {
+          geo: 'body',
+          at: [0, 0.22, 0],
+          anim: { k: 'body', drop: 0.08 },
+          kids: [
+            { geo: 'eye', at: BASTION_EYE_AT, anim: { k: 'flap', axis: 'y', amp: BASTION_EYE_SWEEP, rate: 3.2 } },
+            // The blasters fire in turn, right arm then left.
+            { muzzle: true, at: BASTION_ARM },
+            { muzzle: true, at: [BASTION_ARM[0], BASTION_ARM[1], -BASTION_ARM[2]] },
+          ],
+        },
       ],
     },
   };
@@ -1116,6 +1139,8 @@ function spitter(): RigDef {
   };
 }
 
+/** The emerald of the Carapace's acid (HVY-5, owner, round 8), as its shot's (CARAPACE_ACID in fx3d). */
+const CARAPACE_GLOW = 0x38ff88;
 /** Where the Carapace's spine launcher fires from, on its right forearm (model units from the hips). */
 const CARAPACE_MUZZLE: V3 = [0.25, 0.075, 0.085];
 
@@ -1171,7 +1196,7 @@ function carapace(): RigDef {
         s.cyl(0.025, 0.09, CHITIN2, { at: [0.05, 0.1, 0.09], rot: [0, 0, -0.9], seg: 8 }); // upper arm
         s.tube(0.026, 0.17, BONE, { at: [0.16, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], r2: 0.02, seg: 8 });
         s.ring(0.026, 0.007, CHITIN, { at: [0.12, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], rot: [0, 0, Math.PI / 2], seg: 10 });
-        s.ring(0.022, 0.006, ACID, { at: [0.24, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], rot: [0, 0, Math.PI / 2], seg: 10, glow: true });
+        s.ring(0.022, 0.006, CARAPACE_GLOW, { at: [0.24, CARAPACE_MUZZLE[1], CARAPACE_MUZZLE[2]], rot: [0, 0, Math.PI / 2], seg: 10, glow: true }); // its throat glows the shot's emerald (owner, round 8)
         s.ball(0.022, SAC, { at: [0.1, 0.1, 0.1], scale: [1.3, 1, 1], seg: 8 }); // acid gland
         for (const a of [0, 2.1, 4.2]) s.cone(0.007, 0.03, BONE, { at: [0.2, CARAPACE_MUZZLE[1] + Math.cos(a) * 0.024, CARAPACE_MUZZLE[2] + Math.sin(a) * 0.024], rot: [0, 0, -Math.PI / 2], seg: 4 });
         // Left forearm: a heavy bone blade held forward.

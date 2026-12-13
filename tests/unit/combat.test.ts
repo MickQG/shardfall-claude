@@ -102,9 +102,9 @@ describe('targeting and firing', () => {
 });
 
 describe('artillery shells and minimum range', () => {
-  it('CMB-18: an artillery shell flies 20 ticks (1 s) and lands where its target stood when it was fired, so a target that moves off is missed', () => {
-    for (const kind of ['hum_artillery', 'ali_lobber']) expect(unitDef(kind).weapon!.flight, kind).toBe(20);
-    // A standing target 10 tiles off is hit 20 ticks after the shot.
+  it('CMB-18: an artillery shell flies 25 ticks (1.25 s; owner, round 8) and lands where its target stood when it was fired, so a target that moves off is missed', () => {
+    for (const kind of ['hum_artillery', 'ali_lobber']) expect(unitDef(kind).weapon!.flight, kind).toBe(25);
+    // A standing target 10 tiles off is hit 25 ticks after the shot.
     const g = createGame(cfg({ units: [sp(0, 'hum_artillery', 10, 10), sp(0, 'hum_hauler', 14, 10), sp(1, 'ali_gorger', 20, 10)] }));
     const target = byKind(g, 'ali_gorger');
     let shotTick = -1;
@@ -116,7 +116,7 @@ describe('artillery shells and minimum range', () => {
       if (shotTick >= 0 && units(g).find((u) => u.id === target.id)!.hp < unitDef('ali_gorger').hp) hitTick = s.tick;
     }
     expect(shotTick).toBeGreaterThan(0);
-    expect(hitTick - shotTick).toBe(20);
+    expect(hitTick - shotTick).toBe(25);
     // A target that drives off as the shell is fired is not hurt: the shell lands where it was.
     const g2 = createGame(cfg({ units: [sp(0, 'hum_artillery', 10, 10), sp(0, 'hum_hauler', 14, 10), sp(1, 'hum_buggy', 20, 10)] }));
     const runner = units(g2).find((u) => u.owner === 1)!;

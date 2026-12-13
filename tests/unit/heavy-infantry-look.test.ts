@@ -5,11 +5,11 @@ import { ackRecipe, moveClass } from '../../src/audio/recipes';
 import { bakeModel } from '../../src/render/voxel/bake';
 import { UNIT_MODELS } from '../../src/render/voxel/models';
 import { getVoxel, voxelCount } from '../../src/render/voxel/model';
-import { CARAPACE_ACID_2D, CARAPACE_BLOB_2D, muzzleOf, shotColor2D } from '../../src/render/effects';
-import { LOOKS, PRISM_PINK } from '../../src/render3d/fx3d';
+import { BASTION_LASER_2D, CARAPACE_ACID_2D, CARAPACE_BLOB_2D, ELITE_SHOT_2D, muzzleOf, shotColor2D } from '../../src/render/effects';
+import { BASTION_LASER, CARAPACE_ACID, chargeDelay, LOOKS, PRISM_PINK, REPAIR_COLOR } from '../../src/render3d/fx3d';
 import { muzzleCount, rigStyle, rigTree, type RigDef } from '../../src/render3d/rig';
 import { planShot } from '../../src/render3d/shotPlan';
-import { UNIT_RIGS } from '../../src/render3d/units3d';
+import { BASTION_EYE, BASTION_EYE_SWEEP, CHROME, CHROME2, UNIT_RIGS } from '../../src/render3d/units3d';
 import { factsHtml } from '../../src/ui/unitSheet';
 import { UNCRUSHABLE_TEXT, unitCards } from '../../src/ui/unitInfo';
 
@@ -133,10 +133,31 @@ describe('heavy infantry look and sound (HVY-5)', () => {
     expect(front).toBeLessThanOrEqual(15);
   });
 
-  it('HVY-5: the Bastion fires a charged gauss rail, the Carapace a large green acid blob (owner, round 7), the Facetguard the Shardborn pink prism beam (SHB-19)', () => {
+  it('HVY-5: the Bastion fires red laser bolts from both forearms in turn (owner, round 8), the Carapace a large green acid blob (owner, round 7), the Facetguard the Shardborn pink prism beam (SHB-19)', () => {
     const bastion = UNIT_RIGS.hum_bastion!();
-    expect(bastion.weapon).toBe('rail');
-    expect(bastion.coils?.length).toBeGreaterThan(0);
+    expect(bastion.weapon).toBe('armLaser');
+    expect(bastion.coils).toBeUndefined();
+    expect(chargeDelay('armLaser')).toBe(0);
+    const laser = LOOKS.armLaser;
+    expect(laser.color).toBe(BASTION_LASER);
+    expect(new THREE.Color(laser.color).getHSL({ h: 0, s: 0, l: 0 }).h * 360 > 340 || new THREE.Color(laser.color).getHSL({ h: 0, s: 0, l: 0 }).h * 360 < 15).toBe(true);
+    expect(laser.speed).toBeGreaterThan(0);
+    expect(laser.core).toBe(true);
+    // Its rail damage is drawn as the laser.
+    const railShot = { t: 'shot' as const, x: 0, y: 0, tx: 1000, ty: 0, weapon: 'rail', owner: 0, air: false, flight: 0, src: 7 };
+    expect(planShot(railShot, bastion.weapon, 50).look).toBe('armLaser');
+    // Two muzzles, one at the tip of each forearm, mirrored right and left, ahead of the body.
+    const tree = rigTree(bastion);
+    tree.root.updateMatrixWorld(true);
+    expect(tree.muzzles).toHaveLength(2);
+    const [r, l] = tree.muzzles.map((m) => m.getWorldPosition(new THREE.Vector3()));
+    expect(r!.x).toBeCloseTo(l!.x, 6);
+    expect(r!.z).toBeCloseTo(-l!.z, 6);
+    expect(Math.abs(r!.z)).toBeGreaterThan(0.1);
+    expect(r!.x).toBeGreaterThan(0.25);
+    // Classic view: red bolts, the Carapace and others as before.
+    expect(shotColor2D('rail', 'hum_bastion')).toBe(BASTION_LASER_2D);
+    expect(shotColor2D('rail', 'hum_bastion', true)).toBe(ELITE_SHOT_2D);
     const facet = UNIT_RIGS.shb_facetguard!();
     expect(UNIT_DEFS.shb_facetguard!.weapon!.type).toBe('rail');
     expect(facet.weapon).toBe('prism');
@@ -147,12 +168,69 @@ describe('heavy infantry look and sound (HVY-5)', () => {
     expect(planShot(shot, UNIT_RIGS.shb_monolith!().weapon, 50).look).toBe('prism');
   });
 
-  it('HVY-5: the Carapace shot is a large green acid blob on a gentle arc, bigger than the Spitter spit, in both views; the Spitter keeps its own', () => {
+  it('HVY-5: the Bastion is a chrome battle robot with a red eye sweeping along its visor slot (owner, round 8), in both views', () => {
+    const def = UNIT_RIGS.hum_bastion!();
+    // Lightness and saturation as painted (sRGB), not in linear light.
+    const light = (c: number): number => new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).l;
+    const sat = (c: number): number => new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).s;
+    // Chrome: over half its lit surface is bright, unsaturated metal; team colour still shows.
+    const pieces = [...def.shapes.body!().pieces, ...def.shapes.leg!().pieces].filter((p) => !p.glow);
+    const area = (g: THREE.BufferGeometry): number => {
+      const pos = g.getAttribute('position');
+      const idx = g.getIndex();
+      const n = idx ? idx.count : pos.count;
+      const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      let s = 0;
+      for (let i = 0; i < n; i += 3) {
+        const at = (k: number): number => (idx ? idx.getX(i + k) : i + k);
+        a.fromBufferAttribute(pos, at(0));
+        b.fromBufferAttribute(pos, at(1));
+        c.fromBufferAttribute(pos, at(2));
+        s += b.sub(a).cross(c.sub(a)).length() / 2;
+      }
+      return s;
+    };
+    // Bright chrome covers more of it than the team colour and more than every dark part together.
+    const by = (f: (paint: (typeof pieces)[number]['paint']) => boolean): number => pieces.filter((p) => f(p.paint)).reduce((s, p) => s + area(p.geo), 0);
+    const chrome = by((c) => typeof c === 'number' && light(c) > 0.6 && sat(c) < 0.2);
+    expect(chrome).toBeGreaterThan(by((c) => c === 'team'));
+    expect(chrome).toBeGreaterThan(by((c) => typeof c === 'number' && light(c) <= 0.6));
+    expect(pieces.some((p) => p.paint === 'team')).toBe(true);
+    expect(light(CHROME)).toBeGreaterThan(light(CHROME2));
+    // The eye: a red glowing part on its own node in the head, swinging about Y within the visor slot.
+    const tree = rigTree(def);
+    const eye = tree.anims.find((a) => a.anim.k === 'flap')!;
+    expect(eye.anim).toMatchObject({ k: 'flap', axis: 'y', amp: BASTION_EYE_SWEEP });
+    expect(BASTION_EYE_SWEEP).toBeGreaterThan(0.3);
+    expect(BASTION_EYE_SWEEP).toBeLessThan(0.75);
+    expect(tree.drawn.some((d) => d.geo === 'eye')).toBe(true);
+    const eyePieces = def.shapes.eye!().pieces;
+    expect(eyePieces.every((p) => p.glow && p.paint === BASTION_EYE)).toBe(true);
+    // The classic model: chrome, a red eye in its visor and red emitters on its arms.
+    const m = UNIT_MODELS.hum_bastion!().hull;
+    const colours = new Set<number>();
+    for (let x = 0; x < m.sx; x++) for (let y = 0; y < m.sy; y++) for (let z = 0; z < m.sz; z++) {
+      const v = getVoxel(m, x, y, z);
+      if (v) colours.add(m.materials[v - 1]!.color);
+    }
+    expect([...colours].some((c) => light(c) > 0.8 && sat(c) < 0.25)).toBe(true);
+    expect([...colours].some((c) => c === 0xff2a1a)).toBe(true);
+  });
+
+  it('HVY-5: the Carapace shot is a large green acid blob on a gentle arc, bigger than the Spitter spit, in both views, emerald so it reads apart from the other Vrax acids (owner, round 8); the Spitter keeps its own', () => {
+    const hue = (c: number): number => new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace).h * 360;
     const green = (c: number): boolean => {
       const hsl = { h: 0, s: 0, l: 0 };
       new THREE.Color(c).getHSL(hsl);
-      return hsl.h * 360 > 75 && hsl.h * 360 < 140 && hsl.s > 0.6;
+      return hsl.h * 360 > 75 && hsl.h * 360 < 160 && hsl.s > 0.6;
     };
+    // Its own colour: at least 30 degrees of hue from every other Vrax acid, in both views, and short of the Field Mender's repair teal.
+    for (const c of [LOOKS.acidBlob.color, CARAPACE_ACID_2D]) {
+      for (const other of [LOOKS.acid.color, LOOKS.acidBig.color, LOOKS.heroAcid.color, LOOKS.railSpike.color, 0x9dff3c]) expect(Math.abs(hue(c) - hue(other)), other.toString(16)).toBeGreaterThan(30);
+      expect(hue(REPAIR_COLOR) - hue(c)).toBeGreaterThan(15);
+    }
+    expect(LOOKS.acidBlob.acid).toBe(CARAPACE_ACID);
+    expect(CARAPACE_ACID.hot).toBe(LOOKS.acidBlob.color);
     expect(UNIT_RIGS.ali_carapace!().weapon).toBe('acidBlob');
     expect(UNIT_RIGS.ali_spitter!().weapon).toBe('acid');
     const blob = LOOKS.acidBlob;

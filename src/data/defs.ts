@@ -224,9 +224,10 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
 
 /**
  * Ticks an artillery shell is in the air (CMB-18): it lands where its target stood when it was fired, so a target on the move
- * can get clear. 20 (1 s) since the owner's round 6 (issue #227); it was 30.
+ * can get clear. 25 (1.25 s) since the owner's round 8 ("revert artillery shot to take slightly longer in air to hit");
+ * 20 (1 s) in round 6 (issue #227), 30 before that.
  */
-export const ARTILLERY_FLIGHT = 20;
+export const ARTILLERY_FLIGHT = 25;
 /** Artillery cannot fire at anything within this many tiles of it (CMB-19). */
 export const ARTILLERY_MIN_RANGE = 4;
 
@@ -262,7 +263,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     repair: { rate: 6, range: 3, self: 3 },
     carries: ['hum_rifleman', 'hum_rocketeer'],
   },
-  // Aegis heavy infantry (HVY-1; owner, round 7): a power-armoured pair with gauss rifles, trained at the Garrison once a
+  // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
   hum_bastion: {
     faction: 'human', name: 'Bastion', speed: 32, hp: 360, radius: 88, vision: 8, cost: 450, buildTime: 300, builtAt: 'hum_barracks', requires: ['hum_lab'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf',

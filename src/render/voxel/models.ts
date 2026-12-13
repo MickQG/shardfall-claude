@@ -56,29 +56,43 @@ function rifleman(rocket: boolean): UnitModel {
   return { hull: m };
 }
 
+/** The Bastion's chrome (owner, round 8), and the red of its eye and arm emitters. */
+const CHROME = mat(0xdde3e8, { metal: true });
+const CHROME_D = mat(0x9aa3ab, { metal: true });
+const RED_EYE = mat(0xff2a1a, { glow: true });
+
 /**
- * Bastion (HVY-5) in the classic view: a bulkier power-armoured figure than the rifleman, with broad team pauldrons, a
- * closed helmet with a lit visor, a glowing power pack and a long gauss rifle with lit coils.
+ * Bastion (HVY-5) in the classic view: a chrome battle robot (owner, round 8), bulkier than the rifleman: a tall rounded
+ * helmet with a crown fin and a dark visor slot holding a red eye, a chrome chest with a team plate over a ribbed waist,
+ * team-capped shoulders, and both forearms held forward as blasters ending in red emitters.
  */
 function bastion(): UnitModel {
-  const m = unit(16, 12, 17, [STEEL, STEEL_D, RUBBER, TEAM, HELMET, GLASS, GUN, RAIL]);
-  box(m, 4, 3, 0, 4, 2, 2, 3); // boots
-  box(m, 4, 7, 0, 4, 2, 2, 3);
-  box(m, 4, 3, 2, 3, 2, 5, 2); // armoured legs
-  box(m, 4, 7, 2, 3, 2, 5, 2);
+  const m = unit(16, 12, 18, [CHROME, CHROME_D, RUBBER, TEAM, GUN, RED_EYE]);
+  box(m, 4, 3, 0, 4, 2, 2, 2); // heavy feet
+  box(m, 4, 7, 0, 4, 2, 2, 2);
+  box(m, 4, 3, 2, 3, 2, 5, 1); // chrome legs
+  box(m, 4, 7, 2, 3, 2, 5, 1);
   box(m, 6, 3, 4, 1, 2, 1, 4); // team knee guards
   box(m, 6, 7, 4, 1, 2, 1, 4);
-  box(m, 3, 2, 7, 5, 8, 5, 5); // cuirass
-  box(m, 8, 4, 8, 1, 4, 3, 4); // team chest plate
-  box(m, 3, 0, 11, 5, 3, 2, 4); // team pauldrons, standing out past the body
-  box(m, 3, 9, 11, 5, 3, 2, 4);
-  box(m, 1, 3, 7, 2, 6, 5, 7); // power pack
-  box(m, 0, 5, 8, 1, 2, 3, 8); // its glowing cell
-  box(m, 4, 4, 12, 4, 4, 4, 1); // helmet
-  box(m, 8, 4, 14, 1, 4, 1, 6); // visor slit
-  box(m, 5, 9, 7, 9, 2, 2, 7); // gauss rifle
-  for (const x of [10, 12]) box(m, x, 9, 7, 1, 3, 3, 8); // lit coils
-  box(m, 14, 9, 7, 2, 2, 2, 1); // muzzle block
+  box(m, 3, 3, 7, 5, 6, 1, 5); // hips
+  box(m, 4, 3, 8, 4, 6, 1, 2); // ribbed waist
+  box(m, 4, 3, 9, 4, 6, 1, 5);
+  box(m, 3, 2, 10, 5, 8, 3, 1); // chest
+  box(m, 8, 4, 10, 1, 4, 2, 4); // team chest plate
+  box(m, 3, 0, 12, 5, 3, 1, 1); // shoulders, capped in team colour
+  box(m, 3, 9, 12, 5, 3, 1, 1);
+  box(m, 3, 0, 13, 5, 3, 1, 4);
+  box(m, 3, 9, 13, 5, 3, 1, 4);
+  box(m, 4, 0, 9, 2, 2, 3, 2); // upper arms
+  box(m, 4, 10, 9, 2, 2, 3, 2);
+  box(m, 6, 0, 9, 7, 2, 2, 1); // forearm blasters, held forward
+  box(m, 6, 10, 9, 7, 2, 2, 1);
+  box(m, 13, 0, 9, 1, 2, 2, 6); // their red emitters
+  box(m, 13, 10, 9, 1, 2, 2, 6);
+  box(m, 4, 4, 13, 5, 4, 4, 1); // helmet
+  box(m, 5, 5, 17, 3, 2, 1, 2); // crown fin
+  box(m, 9, 4, 14, 1, 4, 1, 5); // dark visor slot
+  box(m, 9, 5, 14, 1, 2, 1, 6); // the red eye in it
   return { hull: m };
 }
 
