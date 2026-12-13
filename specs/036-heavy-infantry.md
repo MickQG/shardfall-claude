@@ -46,3 +46,18 @@ The Choir back to 4 hit points a second (SHB-44) and the heroes' cannons firing 
 | AI-25 | — | 48971164117: Raider 25, Balanced 23, Doomsday 20 of 32 | 12, 13, 2 |
 | AI-32 | — | 48971160471: without Menders 6 / 13 / 14, with them 9 / 15 / 15 of 16 | 1 / 8 / 5, 8 / 8 / 4 |
 
+### Re-measured with the round's last changes (2026-12-13)
+
+The Bulwark Tank at range 5.5 (BAL-18), the Glare Skimmer at range 8 (SKM-1), and the AI's answer to out-ranging harassers (AI-50, AI-51, which HAR-9 needed with those ranges), commit `c94fb3d`. No unit numbers were tuned: a Geode at 600 hit points was tried and dropped, since with AI-50 and AI-51 the Geode at 640 holds SHB-34.
+
+| Mark | Measured | Mark |
+|---|---|---|
+| SHB-34, ROS-4, seeds 1-8 | 49099453353: Aegis 41 of 95 (43%), Vrax 46 of 94 (49%), Shardborn 55 of 95 (58%); Aegis 20 - Vrax 27, Aegis 21 - Shardborn 27, Vrax 19 - Shardborn 28 | each faction at most 60%, each pairing at most 75% |
+| SHB-35 | 49099457028: against Aegis 5 of 12, against Vrax 5 of 12 | at least 35% each |
+| SHB-36 | 49100915726: Raider 23, Balanced 23, Doomsday 15 of 32 | 16, 7, 6 |
+| SHB-37 | 49100918584: without Menders 6 / 15 / 16, with them 2 / 16 / 16 | 4 / 14 / 14, 0 / 14 / 14 (Raider lowered, see SHB-37) |
+| SHB-38 | 49100921812: Doomsday 7 - Balanced 1, tech share 0.828 against 0.760; Raider 3 - 3 | as SHB-38 |
+| AI-25 | 49100906503: Raider 21, Balanced 21, Doomsday 21 of 32 | 12, 13, 2 |
+| AI-32 | 49100903143: without Menders 11 / 14 / 15, with them 12 / 12 / 16 of 16 | 1 / 8 / 5, 8 / 8 / 4 |
+| AI-15 | CI 49100906084 and 49100911908: Doomsday 8 - Balanced 0, strikes in 1 game, every game won (AI-15's strike mark amended) | as AI-15 |
+

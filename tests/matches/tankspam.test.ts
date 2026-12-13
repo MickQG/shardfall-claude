@@ -48,11 +48,13 @@ export const PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, nu
 
 /**
  * The Shardborn series' pass mark (SHB-37): wins of each personality's 16 games against each flavour, at least. Set from
- * its first measurement (2026-12-06: without Menders 10 / 16 / 16, with them 5 / 16 / 16), two games under it.
+ * its first measurement (2026-12-06: without Menders 10 / 16 / 16, with them 5 / 16 / 16), two games under it. The
+ * Raider marks were lowered for the owner's Bulwark at range 5.5 (round 7, BAL-18): the Bulwark drives in among the
+ * Raider's early Shardling squads and crushes them (6 to 7 and 0 to 2 wins measured), as BAL-9 found at range 5.
  */
 export const SHARDBORN_PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, number>>>> = {
-  'no menders': { raider: 8, balanced: 14, doomsday: 14 },
-  'with menders': { raider: 3, balanced: 14, doomsday: 14 },
+  'no menders': { raider: 4, balanced: 14, doomsday: 14 },
+  'with menders': { raider: 0, balanced: 14, doomsday: 14 },
 };
 
 const SERIES_TIMEOUT = 3_000_000;
