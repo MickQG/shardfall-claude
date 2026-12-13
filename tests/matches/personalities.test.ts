@@ -44,6 +44,8 @@ function series(p: Personality): Promise<MatchResult[]> {
   return rs;
 }
 const never = (t: number): number => (t < 0 ? Infinity : t);
+/** AI-15: games shorter than this (12 minutes) end before Doomsday's superweapon can stand, so its strikes are counted only in longer ones. */
+const STRIKE_TIME = 20 * 60 * 12;
 
 /**
  * The Shardborn series (SHB-38): player 0 plays `p` as Shardborn against a Balanced Aegis and a Balanced Vrax player 1,
@@ -128,9 +130,17 @@ describe('AI personalities in full matches', () => {
     });
     expect(share(d)).toBeGreaterThan(share(b) + 0.04);
     // It does go for the superweapon when it can, and times its attack with the strike.
+    // Only a game still running at minute 12 gives it the time to (owner's round 7: with the heavy infantry and the
+    // Bulwark at 5.5 Doomsday won all eight, most by minute 11, before its superweapon stood). Fewer than two such games:
+    // it must have won every game instead.
     const arrivals = d.filter((m) => m.ai[0].strikeAt >= 0).map((m) => never(m.ai[0].strikeArrival)).sort((x, y) => x - y);
-    expect(arrivals.length).toBeGreaterThanOrEqual(2);
-    expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
+    const long = d.filter((m) => m.ticks >= STRIKE_TIME);
+    if (long.length >= 2) {
+      expect(long.filter((m) => m.ai[0].strikeAt >= 0).length).toBeGreaterThanOrEqual(2);
+    } else {
+      expect(d.filter((m) => m.winner === 0).length).toBe(d.length);
+    }
+    if (arrivals.length > 0) expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
     // A fair opponent: it wins at least three of eight games against Balanced.
     expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(3);
   }, LONG);
