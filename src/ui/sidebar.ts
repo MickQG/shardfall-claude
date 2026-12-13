@@ -100,6 +100,20 @@ function missing(snap: Snapshot, requires: readonly string[]): string[] {
 /** How many items a Ctrl-click queues. */
 export const BULK_QUEUE = 5;
 
+/** What a building's repair drones do (DRN-4), in plain words, or null for a building without them. */
+export function dronesText(kind: string): string | null {
+  const d = buildingDef(kind).drones;
+  return d ? `Its repair drones mend up to ${d.count === 3 ? 'three' : d.count} of your units within ${d.range} tiles` : null;
+}
+
+/** A build button's tooltip: what it still requires, else its name and power, and what its drones do (DRN-4). */
+export function buildTitle(kind: string, missing: readonly string[]): string {
+  if (missing.length) return `Requires ${missing.join(', ')}`;
+  const d = buildingDef(kind);
+  const drones = dronesText(kind);
+  return `${d.name}: power ${d.power > 0 ? '+' : ''}${d.power}${drones ? `. ${drones}` : ''}`;
+}
+
 export class Sidebar {
   private root = document.createElement('div');
   private resEl: HTMLElement;
@@ -330,7 +344,7 @@ export class Sidebar {
         const placeable = !!q && q.ready && idx === 0;
         const off = !placeable && (!hq || miss.length > 0 || credits < d.cost || full);
         const why = off ? (!hq ? `Requires ${buildingDef(hqOf(faction)).name}` : (queueRefusal(kind, mine.map((b) => b.kind), credits, !full) ?? 'Unavailable')) : '';
-        const title = miss.length ? `Requires ${miss.map((m) => buildingDef(m).name).join(', ')}` : `${d.name}: power ${d.power > 0 ? '+' : ''}${d.power}`;
+        const title = buildTitle(kind, miss.map((m) => buildingDef(m).name));
         this.item(this.buildEl, { act: 'build', kind, src: hq?.id ?? -1, idx, name: d.name, cost: d.cost, off, ready: placeable, pct: q ? q.pct : 0, count: hq ? hq.queue.filter((x) => x.kind === kind).length : 0, title, why });
     }
   }

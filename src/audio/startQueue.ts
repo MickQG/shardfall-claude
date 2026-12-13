@@ -40,3 +40,30 @@ export class StartQueue<T> {
     for (const it of now) start(it);
   }
 }
+
+/**
+ * Sounds due later (HRN-4): a volley's later shots (the Hornet's rockets, a salvo's missiles) come in one tick with their
+ * own delays, so each is held here until its launch and then queued to start, one sound per shot at the moment it is
+ * drawn leaving. At most `keep` wait; past that the newest are let go. Render-side only.
+ */
+export class LaterStarts<T> {
+  private items: { at: number; item: T }[] = [];
+  constructor(readonly keep = 32) {}
+
+  get length(): number {
+    return this.items.length;
+  }
+
+  push(item: T, at: number): void {
+    if (this.items.length < this.keep) this.items.push({ at, item });
+  }
+
+  /** Hand every sound that is due by `now` to `start`, earliest first. */
+  release(now: number, start: (item: T) => void): void {
+    if (this.items.length === 0) return;
+    const due = this.items.filter((x) => x.at <= now).sort((a, b) => a.at - b.at);
+    if (due.length === 0) return;
+    this.items = this.items.filter((x) => x.at > now);
+    for (const d of due) start(d.item);
+  }
+}

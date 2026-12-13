@@ -1,5 +1,4 @@
 import { buildingDef, unitDef } from '../data/defs';
-import { boardUnits, tickCarriers, unloadUnits } from './carrier';
 import { chase, chaseTile, fireSuperweapon, tickCombat } from './combat';
 import { crush, isCrusher } from './crush';
 import { mineRoots, PLANT_TICKS, UNPLANT_TICKS } from './crystal';
@@ -8,6 +7,7 @@ import { isLowPower, regrow, tickHaulers, updatePower } from './economy';
 import { centerOf, FP, tileOf } from './fixed';
 import { recomputeVisible, SIGHT_LINGER, VISIBLE, type VisionSource } from './fog';
 import { Hasher } from './hash';
+import { tickMenders } from './mend';
 import { clearOrder, groupRoute, orderMove, ringTiles, separate, separateAir, servePathQueue, stepUnit } from './movement';
 import { cancel, enqueue, place, sell, setRally, setRepair, tickProduction } from './production';
 import { createState, Hv, STATS_EVERY, type Building, type State } from './state';
@@ -16,7 +16,7 @@ import type { BuildingSnap, Command, GameConfig, SimEvent, Snapshot, Superweapon
 export type { BuildingSnap, BuildingSpawn, Command, GameConfig, MapDef, PlayerSetup, PlayerSnap, PlayerStats, QueueSnap, SimEvent, Snapshot, StrikeTimer, SuperweaponTimer, UnitSnap, UnitSpawn } from './types';
 export { auraBonus, boostBonus, damageAgainst } from './combat';
 export { FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, RESONANCE_BONUS, RESONANCE_BONUS_MAX, RESONANCE_LINK, RESONANCE_SHARE_MAX, RESONANCE_SHARE_PCT, UNPLANT_TICKS } from './crystal';
-export { isMender, isVehicle, mayCarry, REPAIR_EVERY } from './carrier';
+export { REPAIR_EVERY } from './mend';
 export { Rng } from './rng';
 export { FP } from './fixed';
 export { EXPLORED, VISIBLE } from './fog';
@@ -49,7 +49,8 @@ const isBuildingVisible = (s: State, fog: Uint8Array, b: Building): boolean => {
   return false;
 };
 
-function buildingSnap(b: Building, detail: boolean): BuildingSnap {
+/** A building as a viewer sees it; `live` false for a ghost, which shows no drones (DRN-1). */
+function buildingSnap(b: Building, detail: boolean, live = true): BuildingSnap {
   const d = buildingDef(b.kind);
   return {
     id: b.id,
@@ -63,6 +64,7 @@ function buildingSnap(b: Building, detail: boolean): BuildingSnap {
     rally: detail ? b.rally : null,
     charge: detail && d.superweapon ? Math.min(100, Math.floor((b.charge * 100) / d.superweapon.charge)) : 0,
     ...(b.pad ? { pad: [b.pad[0], b.pad[1]] as [number, number] } : {}),
+    ...(live && b.drones.length > 0 ? { drones: [...b.drones] } : {}),
   };
 }
 
@@ -84,7 +86,7 @@ function updateFog(s: State): void {
     const live = new Set<number>();
     for (const b of s.buildings) {
       live.add(b.id);
-      if (b.owner !== player && isBuildingVisible(s, fog, b)) ghosts.set(b.id, buildingSnap(b, false));
+      if (b.owner !== player && isBuildingVisible(s, fog, b)) ghosts.set(b.id, buildingSnap(b, false, false));
     }
     for (const [id, g] of ghosts) {
       if (live.has(id)) continue;
@@ -97,8 +99,6 @@ function updateFog(s: State): void {
 }
 
 function applyCommand(s: State, cmd: Command): void {
-  // Any other order to a squad on its way to board replaces that (SQD-3).
-  if ('units' in cmd && cmd.type !== 'board') for (const u of s.units) if (u.ride >= 0 && u.owner === cmd.player && cmd.units.includes(u.id)) u.ride = -1;
   switch (cmd.type) {
     case 'stop':
       for (const u of s.units) {
@@ -122,9 +122,8 @@ function applyCommand(s: State, cmd: Command): void {
     case 'attack': {
       const target = s.units.find((q) => q.id === cmd.target && q.owner !== cmd.player) ?? s.buildings.find((q) => q.id === cmd.target && q.owner !== cmd.player);
       if (!target) return;
-      // Carriers (the Field Mender) take attack orders too, fought through their passenger (SQD-8); an escort (the Choir)
-      // follows the target at its own range (SHB-15).
-      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).carries || unitDef(u.kind).escort !== undefined));
+      // An escort (the Choir) takes attack orders too and follows the target at its own range (SHB-15).
+      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).escort !== undefined));
       const group = groupRoute(s, attackers, chaseTile(s, target));
       for (const u of attackers) {
         u.auto = false;
@@ -165,10 +164,6 @@ function applyCommand(s: State, cmd: Command): void {
       return setRepair(s, cmd.player, cmd.building, cmd.on);
     case 'rally':
       return setRally(s, cmd.player, cmd.building, cmd.x, cmd.y);
-    case 'board':
-      return boardUnits(s, cmd.player, cmd.units, cmd.carrier);
-    case 'unload':
-      return unloadUnits(s, cmd.player, cmd.units);
     default:
       return;
   }
@@ -260,7 +255,7 @@ export function tick(game: Game): void {
   updatePower(s);
   tickProduction(s);
   tickCombat(s);
-  tickCarriers(s);
+  tickMenders(s);
   servePathQueue(s);
   tickHaulers(s);
   mineRoots(s);
@@ -294,7 +289,6 @@ function sampleArmy(s: State): void {
     for (const u of s.units) {
       if (u.owner !== i) continue;
       v += Math.floor((unitDef(u.kind).cost * u.hp) / unitDef(u.kind).hp);
-      if (u.cargo) v += Math.floor((unitDef(u.cargo.kind).cost * u.cargo.hp) / unitDef(u.cargo.kind).hp);
     }
     p.stats.army.push(v);
   });
@@ -326,8 +320,6 @@ export function snapshot(game: Game, viewer?: number): Snapshot {
       dest: u.goal >= 0 ? [u.goal % w, Math.floor(u.goal / w)] : null,
       ...(unitDef(u.kind).turnRate ? { facing: u.facing } : {}),
       ...(u.hv === Hv.Unload && u.auto ? { dock: u.dock } : {}),
-      ...(u.cargo ? { cargo: { id: u.cargo.id, kind: u.cargo.kind, hp: u.cargo.hp, rank: u.cargo.rank } } : {}),
-      ...(u.mend >= 0 ? { mend: u.mend } : {}),
       ...(u.plant >= PLANT_TICKS && unitDef(u.kind).weapon?.channel ? { planted: true as const } : {}),
     })),
     buildings: visibleBuildings.map((b) => buildingSnap(b, god || b.owner === viewer)),
@@ -380,18 +372,15 @@ export function hash(game: Game): number {
   for (const v of s.cfg.map.heights) h.int(v);
   for (const v of s.grid.blocked) h.int(v);
   for (const u of s.units) h.int(u.id).int(u.owner).int(u.x).int(u.y).int(u.hp).int(u.path.length).int(u.goal).int(u.waiting ? 1 : 0).int(u.load).int(u.hv).int(u.dock).int(u.queuedAt).int(u.dockTries).int(u.home).int(u.auto ? 1 : 0).int(u.target).int(u.cooldown).int(u.cooldown2).int(u.amove).int(u.sinceHurt > 100 ? 100 : u.sinceHurt).int(u.mode.length).int(u.xp).int(u.rank).int(u.facing);
-  // Carriers and their passengers (SQD-3, NET-7): who rides where, in what state, and what each mender mends.
-  // Only units that take part add to the hash, so games without them hash as before.
-  for (const u of s.units) {
-    if (u.ride < 0 && u.mend < 0 && !u.cargo) continue;
-    h.int(u.id).int(u.ride).int(u.mend);
-    const r = u.cargo;
-    if (r) h.int(r.id).int(r.hp).int(r.target).int(r.cooldown).int(r.xp).int(r.rank);
-    else h.int(-1);
-  }
   // Shardborn state (SHB-10, SHB-13): only kinds that have it add to the hash, so games without them hash as before.
   for (const u of s.units) if (u.plant > 0 || u.unplant > 0 || u.fired >= 0) h.int(u.id).int(u.plant).int(u.unplant).int(u.fired);
   for (const b of s.buildings) if (b.mined > 0) h.int(b.id).int(b.mined);
+  // Repair drones (DRN-1): only buildings mending something add to the hash.
+  for (const b of s.buildings) {
+    if (b.drones.length === 0) continue;
+    h.int(b.id).int(b.drones.length);
+    for (const id of b.drones) h.int(id);
+  }
   for (const b of s.buildings) {
     h.int(b.id).int(b.owner).int(b.tx).int(b.ty).int(b.hp).int(b.pad ? b.pad[1] * s.grid.width + b.pad[0] : -1).int(b.queue.length).int(b.charge).int(b.cooldown).int(b.target);
     for (const q of b.queue) h.int(q.progress).int(q.ready ? 1 : 0);

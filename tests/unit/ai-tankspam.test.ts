@@ -125,12 +125,14 @@ describe('the answer to tank spam', () => {
 });
 
 describe('the tank-spam opponent (HAR-7)', () => {
-  it('HAR-7: is a named steamroll variant: one barracks, crushers that kite, home fields only, shallow queues, and Field Menders only when asked for', () => {
+  it('HAR-7: is a named steamroll variant: one barracks, crushers that kite, home fields only, shallow queues', () => {
     expect(STEAMROLL_PRESETS.tankspam).toBe(TANKSPAM);
-    expect(TANKSPAM).toEqual({ tankspam: 1, kite: 1, menders: 0, barracks: 1, crushers: 12, queue: 2, fields: 2 });
-    expect([STEAMROLL_TUNING.tankspam, STEAMROLL_TUNING.kite, STEAMROLL_TUNING.menders, STEAMROLL_TUNING.queue]).toEqual([0, 0, 1, 0]);
+    expect(TANKSPAM).toEqual({ tankspam: 1, kite: 1, barracks: 1, crushers: 12, queue: 2, fields: 2 });
+    expect([STEAMROLL_TUNING.tankspam, STEAMROLL_TUNING.kite, STEAMROLL_TUNING.queue]).toEqual([0, 0, 0]);
     expect(variant('tankspam')).toEqual(TANKSPAM);
-    expect(variant('tankspam,menders:1')).toEqual({ ...TANKSPAM, menders: 1 });
+    expect(variant('tankspam,launch:9000')).toEqual({ ...TANKSPAM, launch: 9000 });
+    // The Field Mender flavour went with the Mender (HRN-7).
+    expect(() => variant('tankspam,menders:1')).toThrow();
     expect(() => variant('tankspam,nonsense:1')).toThrow();
   });
 

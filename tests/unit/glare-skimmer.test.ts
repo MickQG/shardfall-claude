@@ -93,8 +93,8 @@ describe('the Glare Skimmer in the simulation', () => {
     expect(sk.moved).toBe(true);
     expect(sk.shots).toBeGreaterThan(0);
     expect(drive('ali_spitter')).toEqual({ shots: 0, moved: true });
-    // The flag is not crushing: crushers keep their own rule (BAL-11). Besides the Skimmer only the walkers carry it (WLK-5).
-    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && !unitDef(k).walker)).toEqual([SKIM]);
+    // The flag is not crushing: crushers keep their own rule (BAL-11). Besides the Skimmer only the Hornet (HRN-2) and the walkers carry it (WLK-5).
+    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && !unitDef(k).walker).sort()).toEqual(['ali_skimmer', 'hum_hornet']);
     expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && unitDef(k).walker).sort()).toEqual(['ali_thresher', 'hum_sentinel', 'shb_monolith']);
   });
 

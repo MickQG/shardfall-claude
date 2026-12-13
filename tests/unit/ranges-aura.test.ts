@@ -50,7 +50,7 @@ describe('BAL-17: artillery reaches further than it sees', () => {
 describe('HERO-9: a hero leads', () => {
   it('HERO-9: both heroes have a 5-tile aura of +10% firepower; no other unit has one', () => {
     for (const k of ['hum_paladin', 'ali_strider']) expect(unitDef(k).aura).toEqual({ range: 5, pct: 10 });
-    for (const k of ['hum_tank', 'ali_brute', 'hum_mender', 'ali_skimmer']) expect(unitDef(k).aura).toBeUndefined();
+    for (const k of ['hum_tank', 'ali_brute', 'hum_hornet', 'ali_skimmer']) expect(unitDef(k).aura).toBeUndefined();
   });
 
   it('HERO-9: an own unit within 5 tiles of a living hero gets the bonus; outside, the hero itself, an enemy or a dead hero gets none', () => {
@@ -94,19 +94,19 @@ describe('HERO-9: a hero leads', () => {
     expect(Math.floor((base * 110) / 100)).toBeGreaterThan(base);
   });
 
-  it('HERO-9: the bonus is measured where the shot leaves, so a passenger firing from a Field Mender beside the hero gets it', () => {
+  it('HERO-9: the bonus is measured where the shot leaves, so a Hornet firing beside the hero gets it', () => {
     const g = game([
       { owner: 0, kind: 'hum_paladin', tx: 8, ty: 12 },
-      { owner: 0, kind: 'hum_mender', tx: 8, ty: 10 },
+      { owner: 0, kind: 'hum_hornet', tx: 8, ty: 10 },
     ]);
-    const m = byKind(g, 'hum_mender');
+    const m = byKind(g, 'hum_hornet');
     expect(auraBonus(g.state, 0, m.x, m.y, 12345)).toBe(10);
   });
 
-  it('HERO-9: selecting a hero shows a gold ring at its aura range; a Mender keeps its repair ring', () => {
+  it('HERO-9: selecting a hero shows a gold ring at its aura range; the Choir keeps its heal ring', () => {
     expect(selectedRings('hum_paladin')).toEqual([{ range: 5, color: AURA_RING }]);
     expect(selectedRings('ali_strider')).toEqual([{ range: 5, color: AURA_RING }]);
-    expect(selectedRings('hum_mender')).toEqual([{ range: 3, color: MEND_RING }]);
+    expect(selectedRings('shb_choir')).toEqual([{ range: unitDef('shb_choir').repair!.range, color: MEND_RING }]);
     expect(selectedRings('hum_tank')).toEqual([]);
   });
 

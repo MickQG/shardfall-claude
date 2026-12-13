@@ -1,14 +1,14 @@
-import { unitDef } from '../data/defs';
+import { buildingDef, unitDef } from '../data/defs';
 import { FP } from '../sim';
 
-/** A Field Mender's repair reach ring (R3D-38): green-blue, as its repair stream. */
+/** A healer's reach ring (the Shardborn Choir's area heal, SHB-15; a Motor Pool's repair drones, DRN-2): green-blue. */
 export const MEND_RING = 0x4fffd0;
 /** A hero's aura ring (HERO-9): gold. */
 export const AURA_RING = 0xffd34a;
 
 /**
- * The rings a selected unit of `kind` shows on the ground around it, both views: a Field Mender's repair reach
- * (R3D-38) and a hero's aura (HERO-9), each with its radius in tiles from the unit's centre. Empty for other units.
+ * The rings a selected unit of `kind` shows on the ground around it, both views: a healer's reach (the Choir's area
+ * heal, SHB-15) and a hero's aura (HERO-9), each with its radius in tiles from the unit's centre. Empty for other units.
  */
 export function selectedRings(kind: string): { range: number; color: number }[] {
   const d = unitDef(kind);
@@ -16,6 +16,15 @@ export function selectedRings(kind: string): { range: number; color: number }[] 
   if (d.repair) out.push({ range: d.repair.range, color: MEND_RING });
   if (d.aura) out.push({ range: d.aura.range, color: AURA_RING });
   return out;
+}
+
+/**
+ * The rings a selected building of `kind` shows on the ground, both views: a Motor Pool's repair drones' reach (DRN-2),
+ * a circle round its centre out to its reach past the footprint's edge (half the footprint's width plus the reach), tiles.
+ */
+export function buildingRings(kind: string): { range: number; color: number }[] {
+  const d = buildingDef(kind);
+  return d.drones ? [{ range: d.drones.range + Math.max(d.w, d.h) / 2, color: MEND_RING }] : [];
 }
 
 /** A hero's ring is this much wider than its collision radius (HERO-10). */

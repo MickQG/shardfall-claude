@@ -269,7 +269,7 @@ export const kiteBase = (f: Faction): { kind: string; tx: number; ty: number }[]
  */
 export const AEGIS_ARMY: string[] = [...rep('hum_rifleman', 11), ...rep('hum_rocketeer', 6), ...rep('hum_tank', 2)];
 /** The Vrax army the Bulwarks harass: 3 Brutes, 4 Spitters and 6 Skitterers, 3850 credits against their 3200. */
-export const VRAX_ARMY: string[] = [...rep('ali_brute', 3), ...rep('ali_spitter', 4), ...rep('ali_skitter', 6)];
+export const VRAX_ARMY: string[] = [...rep('ali_brute', 3), ...rep('ali_spitter', 5), ...rep('ali_skitter', 6)];
 
 /**
  * The kite scenario (HAR-9): the AI's army, with its base's power plant and two defences (kiteBase), against four harassers, for `seconds` of game time (90 by default).

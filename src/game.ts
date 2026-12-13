@@ -3,7 +3,7 @@ import { brawlConfig, duelConfig, mapIdOf, mapSeedOf, resolveMapSeed, rushConfig
 import { buildingDef, unitDef, type Faction } from './data/defs';
 import { factionOf, factionsOfParams } from './ui/factionPick';
 import { AudioEngine, type PlayOpts } from './audio/engine';
-import { StartQueue } from './audio/startQueue';
+import { LaterStarts, StartQueue } from './audio/startQueue';
 import { BattleIntensity } from './audio/intensity';
 import { worldSoundFor, type SoundWho } from './audio/plan';
 import { AckGate, mostNumerousKind, panGain, ShotTagger } from './audio/recipes';
@@ -36,11 +36,10 @@ import { placementLive } from './ui/production';
 import { blockedBrowserKey, isDesktop, isLeaving, leaveGuard, leaveOnPurpose, nextFullscreenChoice, shouldRestoreFullscreen } from './ui/leaveGuard';
 import { enterFullscreen, fullscreenSupported, inFullscreen, leaveFullscreen, lockKeyboard } from './ui/fullscreen';
 import { FrameStats } from './ui/frameStats';
-import { Sidebar } from './ui/sidebar';
+import { dronesText, Sidebar } from './ui/sidebar';
 import { Soundscape } from './ui/soundscape';
 import { wireUiSounds } from './ui/uiSounds';
-import { hitTest, hoverKind, rightClickOrder, type Hit, type HitContext } from './ui/hit';
-import { boardOrder, cargoLines, unloadIds } from './ui/carrier';
+import { hitTest, hoverKind, rightClickOrder, type HitContext } from './ui/hit';
 import { FLY_HUD_CSS, FlyIn, flyEnabled, flyPose, smootherstep } from './render/flyIn';
 import { chooseRenderer, probeGpu } from './render/chooseRenderer';
 import { buttonKinds } from './render/menuPlan';
@@ -99,6 +98,8 @@ const view: WorldRenderer = use3d ? new (await import('./render3d/view3d')).View
 const audio = new AudioEngine();
 /** World sounds wait here and start a couple per frame, so a tick's sounds never all land in one frame (PERF-11). */
 const soundStarts = new StartQueue<{ name: Parameters<AudioEngine['play']>[0]; gain: number; opts: PlayOpts }>();
+/** A volley's later shots, each heard as it leaves (HRN-4). */
+const laterSounds = new LaterStarts<{ name: Parameters<AudioEngine['play']>[0]; gain: number; opts: PlayOpts }>();
 audio.setMuted(settings.muted);
 audio.setVolume(settings.volume);
 audio.setMusicOn(settings.musicOn);
@@ -388,7 +389,10 @@ function playEvents(events: readonly SimEvent[], snap: Snapshot | null): void {
     if (ev.t === 'shot') tagger.note(ev.tx / FP, ev.ty / FP, s.faction);
     const p = proj.toScreen(s.at.x, s.at.y);
     const pg = panGain(p.x, p.y, vp.width, vp.height);
-    soundStarts.push({ name: s.name, gain: s.gain, opts: { faction: s.faction, size: s.size, pan: pg.pan, near: pg.gain } });
+    const start = { name: s.name, gain: s.gain, opts: { faction: s.faction, size: s.size, pan: pg.pan, near: pg.gain } };
+    const delay = ev.t === 'shot' ? (ev.delay ?? 0) * tickMsAt(speed) : 0;
+    if (delay > 0) laterSounds.push(start, performance.now() + delay);
+    else soundStarts.push(start);
     if (ev.t === 'shot' && ev.owner === PLAYER) fighting.noteDamage(ev.src, performance.now());
     if (ev.t === 'die' && ev.owner === PLAYER) fighting.noteDamage(ev.id, performance.now());
     // A superweapon launch or strike gets a musical stinger over the score (AUD-15).
@@ -398,19 +402,6 @@ function playEvents(events: readonly SimEvent[], snap: Snapshot | null): void {
   if (away > 0) soundscape.noteOffscreenFight(away);
 }
 
-/** The board order a right-click on what `h` hits would give (CUR-6): only on an own unit with no enemy under the pointer. */
-function boardFor(snap: Snapshot, h: Hit): Extract<Command, { type: 'board' }> | null {
-  return boardOrder(snap.units, selection.selected, PLAYER, h.enemyUnit === null && h.enemyBuilding === null ? h.ownUnit : null);
-}
-
-/** Unload the selected Field Menders that carry a squad (CTL-22, UI-23); nothing is sent without any. */
-function unloadSelected(): void {
-  const snap = sim.curr;
-  if (!snap) return;
-  const ids = unloadIds(snap.units, selection.selected, PLAYER);
-  if (ids.length > 0) give({ type: 'unload', player: PLAYER, units: ids });
-}
-
 /** What the pointer is over and the current input mode, for choosing the cursor. */
 function cursorState(): CursorState {
   const snap = sim.curr;
@@ -418,9 +409,7 @@ function cursorState(): CursorState {
   const combatSelected = !!snap && combatUnitIds(snap.units.filter((u) => selection.has(u.id)), PLAYER).length > 0;
   const mode: CursorState['mode'] = targeting ? 'targeting' : placing ? 'placing' : amoveMode ? 'amove' : 'normal';
   const hit = snap && mouse.x >= 0 ? hitTest(hitContext(snap), mouse.x, mouse.y) : null;
-  let hover: CursorState['hover'] = hit ? hoverKind(hit, anySelected) : 'ground';
-  // Over an own Field Mender with room, with squads that can board it selected: the board cursor (CUR-6).
-  if (snap && hit && hover === 'ownUnit' && boardFor(snap, hit)) hover = 'carrier';
+  const hover: CursorState['hover'] = hit ? hoverKind(hit, anySelected) : 'ground';
   const p = snap && mode === 'placing' ? placementPreview(snap) : null;
   const harvesterSelected = !!snap && snap.units.some((u) => selection.has(u.id) && unitDef(u.kind).capacity !== undefined);
   return { mode, combatSelected, harvesterSelected, anySelected, hover, placementOk: p?.ok };
@@ -451,6 +440,7 @@ function frame(prevTime: number): (t: number) => void {
     const events = sim.events.splice(0);
     for (const ev of events) view.spawn(ev, t);
     if (events.length > 0) playEvents(events, sim.curr);
+    laterSounds.release(performance.now(), (q) => soundStarts.push(q));
     soundStarts.drain((q) => audio.play(q.name, q.gain, q.opts));
     view.canvas.style.cursor = cursorCss(cursorFor(cursorState()));
     const curr = sim.curr;
@@ -510,9 +500,10 @@ function frame(prevTime: number): (t: number) => void {
       const own = curr.units.filter((u) => selection.has(u.id));
       const kinds = new Map<string, number>();
       for (const u of own) kinds.set(unitDef(u.kind).name, (kinds.get(unitDef(u.kind).name) ?? 0) + 1);
-      hud.setInfo(own.length ? [`${own.length} selected`, [...kinds].map(([k, n]) => `${n}× ${k}`).join(', '), ...cargoLines(curr.units, selection.selected, PLAYER)] : []);
-      // The Unload button, while a selected Field Mender carries a squad (UI-23).
-      hud.setUnload(unloadIds(curr.units, selection.selected, PLAYER).length > 0 ? unloadSelected : null);
+      // A selected Motor Pool says what its repair drones do (DRN-4).
+      const sb = own.length === 0 && selectedBuilding !== null ? curr.buildings.find((b) => b.id === selectedBuilding) : undefined;
+      const drones = sb ? dronesText(sb.kind) : null;
+      hud.setInfo(own.length ? [`${own.length} selected`, [...kinds].map(([k, n]) => `${n}× ${k}`).join(', ')] : sb && drones ? [buildingDef(sb.kind).name, drones] : []);
 
       if (!minimap) {
         minimap = new Minimap(curr);
@@ -789,8 +780,6 @@ async function boot(): Promise<void> {
       if (selection.selected.length > 0) give({ type: 'stop', player: PLAYER, units: selection.selected });
     } else if (k === 'x') {
       if (selection.selected.length > 0) give({ type: 'scatter', player: PLAYER, units: selection.selected });
-    } else if (k === 'r' && !e.ctrlKey && !e.repeat) {
-      unloadSelected(); // CTL-22
     } else if (k === ' ' && sim.curr) {
       centerOnUnits(sim.curr.units.filter((u) => selection.has(u.id)));
       e.preventDefault();
@@ -852,12 +841,6 @@ async function boot(): Promise<void> {
       if (snap && selection.selected.length > 0) {
         const combat = combatUnitIds(snap.units.filter((u) => selection.has(u.id)), PLAYER).length > 0;
         const h = hitTest(hitContext(snap), e.offsetX, e.offsetY);
-        // Right-clicking an own Field Mender with room sends the selected squads aboard (CUR-6).
-        const b = boardFor(snap, h);
-        if (b) {
-          give(b);
-          return;
-        }
         const o = rightClickOrder(h, combat);
         if (o.kind === 'attack') {
           give({ type: 'attack', player: PLAYER, units: selection.selected, target: o.target });

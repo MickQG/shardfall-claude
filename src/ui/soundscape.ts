@@ -1,7 +1,7 @@
 import type { Viewport } from '../render/camera';
 import type { Projector } from '../render/projector';
 import { FP, type Snapshot, type UnitSnap } from '../sim';
-import { ambienceMix, movementMix, silentMovement, stepFight, type AmbienceMix, type MovingUnit, type MoveClass } from '../audio/recipes';
+import { ambienceMix, DRONE_SOUND_KIND, movementMix, silentMovement, stepFight, type AmbienceMix, type MovingUnit, type MoveClass } from '../audio/recipes';
 
 /** The units that moved between two successive snapshots (AUD-8): their position changed. */
 export function movingUnits(prev: readonly UnitSnap[], curr: readonly UnitSnap[]): UnitSnap[] {
@@ -11,6 +11,24 @@ export function movingUnits(prev: readonly UnitSnap[], curr: readonly UnitSnap[]
     const p = was.get(u.id);
     return !!p && (p.x !== u.x || p.y !== u.y);
   });
+}
+
+/**
+ * Repair drones at work (DRN-3), as moving sound sources at the units they mend: one per drone, so their whir follows
+ * them. Drones are not units; the snapshot names, per Motor Pool, the units its drones are mending.
+ */
+export function droneSources(curr: Snapshot): { kind: string; x: number; y: number }[] {
+  const out: { kind: string; x: number; y: number }[] = [];
+  let at: Map<number, UnitSnap> | null = null;
+  for (const b of curr.buildings ?? []) {
+    if (!b.drones?.length) continue;
+    at ??= new Map(curr.units.map((u) => [u.id, u]));
+    for (const id of b.drones) {
+      const u = at.get(id);
+      if (u) out.push({ kind: DRONE_SOUND_KIND, x: u.x, y: u.y });
+    }
+  }
+  return out;
 }
 
 /** Tile centres of water (blocked tiles at level 0), thinned to at most `cap` points so counting them on screen stays cheap (AUD-10). */
@@ -63,7 +81,7 @@ export class Soundscape {
       this.moving = prev ? movingUnits(prev.units, curr.units) : [];
       this.movingTick = curr.tick;
     }
-    const on: MovingUnit[] = this.moving.map((u) => {
+    const on: MovingUnit[] = [...this.moving, ...droneSources(curr)].map((u) => {
       const s = proj.toScreen(u.x / FP, u.y / FP);
       return { kind: u.kind, sx: s.x, sy: s.y };
     });

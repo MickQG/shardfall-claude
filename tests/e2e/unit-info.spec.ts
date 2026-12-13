@@ -80,15 +80,15 @@ test('INF-6 INF-7 INF-8: the sheet shows each unit as a moving 3D model with pic
   await expect(panel.locator('.u .pic img')).toHaveCount(Object.keys(ALIEN).length);
 });
 
-test('R3D-38 CMB-15: the unit sheet shows the Field Mender as a 3D model, trained at the Motor Pool, with no weapon', async ({ page }) => {
+test('HRN-6: the unit sheet shows the Hornet as a 3D model, trained at the Motor Pool, a rocket tank that fires on the move', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#menu h1 svg[role="img"]')).toHaveAttribute('aria-label', 'Shardfall');
   await page.locator('#info-btn').click();
   const panel = page.locator('#unit-info');
-  await panel.locator('.u', { hasText: 'Field Mender' }).click();
-  await expect(panel.locator('.facts h3')).toHaveText('Field Mender');
-  await expect(panel.locator('.facts')).toContainText('What it does: Repairs vehicles within 3 tiles; carries one infantry squad');
-  await expect(panel.locator('.facts')).not.toContainText('Cannot attack');
+  await panel.locator('.u', { hasText: 'Hornet' }).click();
+  await expect(panel.locator('.facts h3')).toHaveText('Hornet');
+  await expect(panel.locator('.facts')).toContainText('Rocket tank');
+  await expect(panel.locator('.facts')).toContainText('Fires on the move');
   await expect(panel.locator('.facts')).toContainText('Trained at: Motor Pool');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBeGreaterThan(2000);
 });

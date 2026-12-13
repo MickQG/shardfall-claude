@@ -8,7 +8,7 @@ import { Rng } from '../sim';
  */
 
 /** The world sounds every palette has (AUD-5, AUD-6). */
-export type CommonName = 'zap' | 'rocket' | 'cannon' | 'slash' | 'laser' | 'lance' | 'rail' | 'boom' | 'pop' | 'bigboom' | 'crunch' | 'sw_launch' | 'sw_strike' | 'weld' | 'clunk';
+export type CommonName = 'zap' | 'rocket' | 'cannon' | 'slash' | 'laser' | 'lance' | 'rail' | 'boom' | 'pop' | 'bigboom' | 'crunch' | 'sw_launch' | 'sw_strike' | 'weld' | 'barrage';
 /**
  * World sounds only the Shardborn make (SHB-32): a prism beam's bounce, the Lens Arrays' joined Focus beam, Shatter's shard
  * patch, a building growing out of the ground and a Root Spire drawing shards up.
@@ -18,7 +18,7 @@ export type WorldName = CommonName | CrystalName;
 export type UiName = 'hover' | 'click' | 'built' | 'ready' | 'alert' | 'deny' | 'ack' | 'ackAttack';
 export type SoundName = WorldName | UiName;
 
-export const WORLD_SOUNDS: readonly CommonName[] = ['zap', 'rocket', 'cannon', 'slash', 'laser', 'lance', 'rail', 'boom', 'pop', 'bigboom', 'crunch', 'sw_launch', 'sw_strike', 'weld', 'clunk'];
+export const WORLD_SOUNDS: readonly CommonName[] = ['zap', 'rocket', 'cannon', 'slash', 'laser', 'lance', 'rail', 'boom', 'pop', 'bigboom', 'crunch', 'sw_launch', 'sw_strike', 'weld', 'barrage'];
 export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus'];
 /** Every world sound of the crystal palette (SHB-32). */
 export const CRYSTAL_SOUNDS: readonly WorldName[] = [...WORLD_SOUNDS, ...CRYSTAL_ONLY];
@@ -104,10 +104,11 @@ const AEGIS: Record<CommonName, Recipe> = {
   crunch: { layers: [aClick(0.08, 0, 1800), noise('body', [bp(900, 120, 1)], 0, 0.16, 0.2), osc('body', 'triangle', 75, 40, 0, 0.12, 0.16), aRing(330, 260, 0.14, 0.03, 0.005, 'tail')] },
   sw_launch: { layers: [aClick(0.08, 0, 1500), aWhine(200, 1600, 1.2, 0.1, 0.01), noise('tail', [bp(300, 3000, 1.1)], 0.02, 1.2, 0.08), aRing(400, 1200, 1.1, 0.03, 0.02, 'tail')] },
   sw_strike: { layers: [noise('attack', [lp(5000)], 0, 0.05, 0.4, { attack: 0.001 }), osc('body', 'sine', 55, 20, 0, 1.6, 0.6), noise('tail', [bp(1200, 40, 0.8)], 0.02, 1.7, 0.5), aRing(90, 70, 1.4, 0.08, 0.03, 'tail')] },
-  // The Field Mender at work (AUD-17): a welding crackle, a run of sharp arc snaps over a short, low electric buzz, ringing off the metal.
-  weld: { layers: [aClick(0.05, 0, 4200), aClick(0.04, 0.05, 3600), aClick(0.05, 0.11, 4600), aClick(0.035, 0.17, 3900), osc('body', 'sawtooth', 120, 118, 0, 0.24, 0.025, { filters: [lp(1600)], trill: 55 }), aRing(2100, 1900, 0.12, 0.012, 0.02, 'tail')] },
-  // A squad climbing in or out (AUD-17): a heavy hatch clunk, a low thud with a short metallic ring.
-  clunk: { layers: [aClick(0.06, 0, 1800), osc('body', 'sine', 150, 70, 0, 0.12, 0.2), aRing(320, 300, 0.16, 0.03, 0.008, 'tail')] },
+  // The Motor Pool's repair drones at work (DRN-3): a quiet electric crackle, a run of small arc snaps over a short, low buzz.
+  weld: { layers: [aClick(0.025, 0, 4200), aClick(0.02, 0.05, 3600), aClick(0.025, 0.11, 4600), aClick(0.018, 0.17, 3900), osc('body', 'sawtooth', 120, 118, 0, 0.24, 0.012, { filters: [lp(1600)], trill: 55 }), aRing(2100, 1900, 0.12, 0.006, 0.02, 'tail')] },
+  // One rocket of the Hornet's barrage leaving its tube (HRN-4): a light, short launch, a sharp tick and a quick high
+  // hiss that rises away, lighter and shorter than the Bulwark Tank's shot.
+  barrage: { layers: [aClick(0.04, 0, 3200), noise('body', [bp(3600, 1400, 1.4)], 0.003, 0.12, 0.06), aWhine(520, 260, 0.1, 0.02, 0.004), aRing(900, 760, 0.08, 0.01, 0.008, 'tail')] },
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -133,9 +134,9 @@ const VRAX: Record<CommonName, Recipe> = {
   crunch: { layers: [vClick(0.1, 170), vWet('body', 500, 1500, 200, 600, 0, 0.17, 0.26, 3), osc('body', 'sine', 70, 35, 0, 0.12, 0.2)] },
   sw_launch: { layers: [vClick(0.08, 150), osc('body', 'triangle', 150, 900, 0.01, 1.2, 0.08, { wobble: { rate: 18, depth: 40 } }), vWet('tail', 300, 900, 1200, 3000, 0.02, 1.2, 0.1, 4)] },
   sw_strike: { layers: [vClick(0.22, 90), osc('body', 'sine', 55, 20, 0, 1.6, 0.6), vWet('tail', 200, 700, 40, 150, 0.01, 1.7, 0.5, 3), vGurgle(100, 40, 1.4, 0.08, 0.05, 7)] },
-  // Only the Aegis field the Field Mender; the Vrax palette keeps a wet version of each for completeness (AUD-6).
+  // Only the Aegis drones mend with a crackle and only the Hornet looses a barrage; the Vrax palette keeps a wet version of each for completeness (AUD-6).
   weld: { layers: [vClick(0.05, 300), vWet('body', 1800, 3600, 1200, 2600, 0, 0.18, 0.06, 4), osc('tail', 'triangle', 600, 500, 0.02, 0.12, 0.02, { trill: 40 })] },
-  clunk: { layers: [vClick(0.08, 160), osc('body', 'sine', 120, 60, 0, 0.12, 0.18), vWet('tail', 300, 900, 150, 400, 0.01, 0.14, 0.08, 4)] },
+  barrage: { layers: [vClick(0.05, 220), vWet('body', 600, 1600, 300, 900, 0.003, 0.12, 0.08, 4)] },
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -222,8 +223,8 @@ const CRYSTAL: Record<WorldName, Recipe> = {
   },
   // The Choir regrowing its army (SHB-15): a soft, rising glassy shimmer.
   weld: { layers: [osc('attack', 'sine', 880, undefined, 0, 0.08, 0.015, { attack: 0.025 }), cBow(440, 495, 0.25, 0.02, 0, 'body', 0.35), ...cBeat(440, 0.3, 0.01, 0.03)] },
-  // Only the Aegis carriers board squads; a glass version for completeness (AUD-6).
-  clunk: { layers: [cTap(500, 0.04), cThump(150, 70, 0.12, 0.18), cRing(300, undefined, 0.2, 0.03, 0.008)] },
+  // Only the Aegis Hornet looses a barrage; a glass version for completeness (AUD-6).
+  barrage: { layers: [cTap(900, 0.03), osc('body', 'sine', 500, 320, 0.004, 0.1, 0.025, { ratios: [1, 2], attack: 0.02 }), cRing(400, undefined, 0.12, 0.012, 0.01)] },
   // A prism beam bouncing on to a second unit (SHB-8): a shorter, lighter glint, rising.
   bounce: { layers: [cTap(1400, 0.025), osc('body', 'sine', 520, 600, 0.002, 0.06, 0.022, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(500, undefined, 0.1, 0.012, 0.006)] },
   // Lens Arrays joining their beams (SHB-14): a bowed glass chord, root, fifth and octave, fuller than one lens.
@@ -290,7 +291,7 @@ export function paletteOf(faction: Faction): { inharmonic: number; ringing: numb
 // ---------------------------------------------------------------------------------------------------------------
 /** Base pitch of each unit kind's acknowledgement: light units chirp high, heavy ones speak low. */
 const ACK_PITCH: Readonly<Record<string, number>> = {
-  hum_hauler: 300, hum_rifleman: 880, hum_rocketeer: 760, hum_buggy: 1040, hum_tank: 420, hum_artillery: 340, hum_paladin: 200, hum_mender: 560, hum_sentinel: 250,
+  hum_hauler: 300, hum_rifleman: 880, hum_rocketeer: 760, hum_buggy: 1040, hum_tank: 420, hum_artillery: 340, hum_paladin: 200, hum_hornet: 580, hum_sentinel: 250,
   // Heavy infantry (HVY-5): each a step below its faction's light infantry, a heavier voice from the same squad.
   hum_bastion: 640, ali_carapace: 620, shb_facetguard: 335,
   ali_gorger: 180, ali_skitter: 1200, ali_spitter: 900, ali_stalker: 1400, ali_brute: 150, ali_lobber: 260, ali_skimmer: 340, ali_thresher: 220, ali_strider: 120,
@@ -462,13 +463,16 @@ export function panGain(sx: number, sy: number, vw: number, vh: number): { pan: 
 // ---------------------------------------------------------------------------------------------------------------
 /** The Shardborn's own classes (SHB-32): a glassy hover hum, glassy footfalls, a rolling grind and a soft crystal patter. */
 export type CrystalMoveClass = 'glassHum' | 'glassStep' | 'glassRoll' | 'glassPatter';
-export type MoveClass = 'vehicle' | 'walker' | 'infantry' | 'swarm' | 'skim' | CrystalMoveClass;
-export const MOVE_CLASSES: readonly MoveClass[] = ['vehicle', 'walker', 'infantry', 'swarm', 'skim', 'glassHum', 'glassStep', 'glassRoll', 'glassPatter'];
+/** `lightTrack`: the Hornet's lighter, higher tracks (HRN-4); `whir`: the Motor Pool's repair drones in flight (DRN-3). */
+export type MoveClass = 'vehicle' | 'lightTrack' | 'walker' | 'infantry' | 'swarm' | 'skim' | 'whir' | CrystalMoveClass;
+export const MOVE_CLASSES: readonly MoveClass[] = ['vehicle', 'lightTrack', 'walker', 'infantry', 'swarm', 'skim', 'whir', 'glassHum', 'glassStep', 'glassRoll', 'glassPatter'];
+/** The kind name the soundscape gives a repair drone in flight (DRN-3): drones are not units, but whir like a moving one. */
+export const DRONE_SOUND_KIND = 'hum_drone';
 /** Every class at level 0: what a mix starts from. */
 export const silentMovement = (): Record<MoveClass, number> => Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as Record<MoveClass, number>;
 
 const MOVE_CLASS: Readonly<Record<string, MoveClass>> = {
-  hum_hauler: 'vehicle', hum_buggy: 'vehicle', hum_tank: 'vehicle', hum_artillery: 'vehicle', hum_paladin: 'walker', hum_sentinel: 'walker', hum_rifleman: 'infantry', hum_rocketeer: 'infantry', hum_mender: 'vehicle',
+  hum_hauler: 'vehicle', hum_buggy: 'vehicle', hum_tank: 'vehicle', hum_artillery: 'vehicle', hum_paladin: 'walker', hum_sentinel: 'walker', hum_rifleman: 'infantry', hum_rocketeer: 'infantry', hum_hornet: 'lightTrack', [DRONE_SOUND_KIND]: 'whir',
   ali_gorger: 'walker', ali_brute: 'walker', ali_lobber: 'walker', ali_strider: 'walker', ali_thresher: 'walker', ali_skitter: 'swarm', ali_spitter: 'swarm', ali_stalker: 'swarm', ali_skimmer: 'skim',
   // Shardborn (SHB-32): floaters and flyers hum, legged crystals step on glass, the Geode rolls and grinds, squads patter.
   shb_tumbler: 'glassHum', shb_flicker: 'glassHum', shb_choir: 'glassHum', shb_monolith: 'glassStep', shb_lens: 'glassStep', shb_heartstone: 'glassStep', shb_geode: 'glassRoll', shb_shardling: 'glassPatter', shb_lancer: 'glassPatter',
@@ -486,6 +490,8 @@ export const moveClass = (kind: string): MoveClass | null => MOVE_CLASS[kind] ??
  */
 export const MOVE_LOOPS: Readonly<Record<MoveClass, { filter: FilterSpec; period: number; level: number }>> = {
   vehicle: { filter: { type: 'lowpass', f: 300, q: 0.7 }, period: 1, level: 0.05 },
+  lightTrack: { filter: { type: 'lowpass', f: 520, q: 0.7 }, period: 1, level: 0.04 },
+  whir: { filter: { type: 'lowpass', f: 700, q: 0.7 }, period: 1, level: 0.02 },
   walker: { filter: { type: 'lowpass', f: 220, q: 0.7 }, period: 1.2, level: 0.1 },
   infantry: { filter: { type: 'lowpass', f: 700, q: 0.7 }, period: 1.6, level: 0.025 },
   swarm: { filter: { type: 'lowpass', f: 800, q: 0.7 }, period: 1.4, level: 0.04 },
@@ -529,6 +535,25 @@ export function moveLoopSamples(cls: MoveClass, rate: number): Float32Array {
       }
       break;
     }
+    case 'lightTrack':
+      // The Hornet's light tracks (HRN-4): a higher, lighter engine on 60 Hz harmonics, chugging faster (9 Hz) than the
+      // Bulwark's, with a quick patter of track links over it.
+      for (let i = 0; i < d.length; i++) {
+        const t = i / rate;
+        const chug = 0.7 + 0.3 * Math.sin(2 * Math.PI * 9 * t);
+        const v = Math.sin(2 * Math.PI * 60 * t) + 0.7 * Math.sin(2 * Math.PI * 120 * t + 0.5) + 0.45 * Math.sin(2 * Math.PI * 180 * t + 1.3) + 0.3 * Math.sin(2 * Math.PI * 240 * t + 2.2);
+        d[i] = v * chug * 0.4;
+      }
+      for (let k = 0; k < 12; k++) thump(d, rate, k / 12, 320, 200, 0.03, 0.12);
+      break;
+    case 'whir':
+      // Repair drones in flight (DRN-3): a soft rotor whir, 110 Hz and its octave and twelfth, fluttering at 18 Hz.
+      for (let i = 0; i < d.length; i++) {
+        const t = i / rate;
+        const flutter = 0.75 + 0.25 * Math.sin(2 * Math.PI * 18 * t);
+        d[i] = (Math.sin(2 * Math.PI * 110 * t) + 0.45 * Math.sin(2 * Math.PI * 220 * t + 0.8) + 0.2 * Math.sin(2 * Math.PI * 330 * t + 1.7)) * flutter * 0.5;
+      }
+      break;
     case 'walker':
       // Heavy footfalls: two low thumps a loop, the second a little lighter and lower.
       thump(d, rate, 0, 78, 42, 0.22, 1);

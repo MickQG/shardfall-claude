@@ -395,7 +395,7 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
 
   it('WLK-13: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
     expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Field Mender', 'Bastion', 'Sentinel', 'Paladin'] }]);
+    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] }]);
     expect(card('human', 'Sentinel').weak).toContain('Spitter');
     expect(card('alien', 'Thresher').weak).toContain('Rocketeer');
     expect(card('human', 'Sentinel').weak).not.toContain('Brute');

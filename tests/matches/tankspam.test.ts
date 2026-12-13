@@ -9,9 +9,10 @@ import { playMatches } from './pool';
 import { variant } from './variant';
 
 /**
- * The Hard AI as Vrax against the tank-spam opponent (HAR-7, AI-32): Aegis massing Bulwark Tanks that kite, without Field
- * Menders and with them in its ball. Each personality, seeds 1 to 8, from both seats: 16 games a personality and flavour,
- * one test each, so CI plays each as its own job.
+ * The Hard AI as Vrax against the tank-spam opponent (HAR-7, AI-32): Aegis massing Bulwark Tanks that kite. Each
+ * personality, seeds 1 to 8, from both seats: 16 games a personality, one test each, so CI plays each as its own job.
+ * Its one flavour keeps the name "no menders" from when the opponent could also play with Field Menders (retired with
+ * HRN-7), so CI's jobs (`-t "no menders raider"` and the rest) still select its tests.
  *
  * Environment (all optional; unset means everything):
  * - STEAMROLL_SEEDS: a seed range, such as `1-2` (default `1-8`);
@@ -20,49 +21,46 @@ import { variant } from './variant';
  * - AI_RULES: changes to the Hard AI's rules (AiRules), such as `noChase:0` (see aiRules.ts);
  * - LEVELS: changes to the difficulty levels (AI-28), such as `hard:8:12:20`;
  * - MATCH_SHARD: `k/n`, to play only the k-th of n shares of the selected games.
- * Pick a series with `-t "no menders raider"` (or `with menders balanced`, ...).
+ * Pick a series with `-t "no menders raider"` (or `no menders balanced`, ...).
  *
  * The Shardborn series (SHB-37): with SHARDBORN_SERIES=1 the tests named SHB-37 play the Hard AI as Shardborn against the
- * same opponent, 16 games a personality and flavour. Without it they are skipped, so CI's tankspam jobs play only the
+ * same opponent, 16 games a personality. Without it they are skipped, so CI's tankspam jobs play only the
  * Vrax series; the Balance workflow plays them with `-f name=SHB-37 -f vars="SHARDBORN_SERIES=1"`.
  */
 
 /** As long as the steamroll series (HAR-5): its games turn on the opponent's big attack. */
 export const TANKSPAM_TICKS = 20 * 60 * 20;
 
-export type Flavour = 'no menders' | 'with menders';
-export const FLAVOURS: readonly Flavour[] = ['no menders', 'with menders'];
+export type Flavour = 'no menders';
+export const FLAVOURS: readonly Flavour[] = ['no menders'];
 
 /**
- * The pass mark (AI-32): wins of each personality's 16 games against each flavour, at least. Half of them (the owner's
- * mark of about half), and for Raider without Menders 1 (it won from 2 to 7 over the measured runs): measured 2, 14 and
- * 12 without Menders and 14, 15 and 16 with them (Raider, Balanced, Doomsday), so a change that costs games still fails.
+ * The pass mark (AI-32): wins of each personality's 16 games, at least. Half of them (the owner's mark of about half),
+ * and for Raider 1 (it won from 2 to 7 over the measured runs): measured 2, 14 and 12 (Raider, Balanced, Doomsday), so a
+ * change that costs games still fails.
  */
-// Spec 033 (owner's choices): with Hard at +10% and Doomsday defending until its superweapon stands, Doomsday's marks are
-// what was measured then (5 without Menders, 4 with them); before, 8 and 8. Hard is back at +15% since 2026-12-04
-// (AI-10), so these stay floors.
+// Spec 033 (owner's choices): with Hard at +10% and Doomsday defending until its superweapon stands, Doomsday's mark is
+// what was measured then (5); before, 8. Hard is back at +15% since 2026-12-04 (AI-10), so these stay floors.
 export const PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, number>>>> = {
   'no menders': { raider: 1, balanced: 8, doomsday: 5 },
-  'with menders': { raider: 8, balanced: 8, doomsday: 4 },
 };
 
 /**
- * The Shardborn series' pass mark (SHB-37): wins of each personality's 16 games against each flavour, at least. Set from
- * its first measurement (2026-12-06: without Menders 10 / 16 / 16, with them 5 / 16 / 16), two games under it. The
+ * The Shardborn series' pass mark (SHB-37): wins of each personality's 16 games, at least. Set from its first
+ * measurement (2026-12-06: 10 / 16 / 16), two games under it. The
  * Raider marks were lowered for the owner's Bulwark at range 5.5 (round 7, BAL-18): the Bulwark drives in among the
  * Raider's early Shardling squads and crushes them (6 to 7 and 0 to 2 wins measured), as BAL-9 found at range 5.
  */
 export const SHARDBORN_PASS_WINS: Readonly<Record<Flavour, Readonly<Record<Personality, number>>>> = {
   'no menders': { raider: 4, balanced: 14, doomsday: 14 },
-  'with menders': { raider: 0, balanced: 14, doomsday: 14 },
 };
 
 const SERIES_TIMEOUT = 3_000_000;
 
 const env = (k: string): string => (typeof process !== 'undefined' ? (process.env[k] ?? '') : '');
 
-/** The opponent of a flavour: the tank-spam variant, with or without Menders, and the environment's changes. */
-export const tuningOf = (f: Flavour): Partial<SteamrollTuning> => ({ ...TANKSPAM, menders: f === 'with menders' ? 1 : 0, ...variant() });
+/** The opponent: the tank-spam variant and the environment's changes. */
+export const tuningOf = (): Partial<SteamrollTuning> => ({ ...TANKSPAM, ...variant() });
 
 export interface TankspamGame {
   o: MatchOptions;
@@ -85,7 +83,7 @@ export function tankspamGames(p: Personality, f: Flavour, shardborn = false): Ta
         difficulties: seat === 0 ? [DIFFICULTIES.hard, STEAMROLL_DIFFICULTY] : [STEAMROLL_DIFFICULTY, DIFFICULTIES.hard],
         personalities: seat === 0 ? [p, 'balanced'] : ['balanced', p],
         opponents: seat === 0 ? ['ai', 'steamroll'] : ['steamroll', 'ai'],
-        steamroll: tuningOf(f),
+        steamroll: tuningOf(),
         rules: aiRules(),
         maxTicks: TANKSPAM_TICKS,
       },
@@ -125,7 +123,7 @@ function report(p: Personality, f: Flavour, games: readonly TankspamGame[], rs: 
   const ai = rs.map((r, i) => r.ai[games[i]!.seat]!);
   const sum = (g: (s: (typeof ai)[number]) => number): number => ai.reduce((n, s) => n + g(s), 0);
   const out = [
-    `${shardborn ? 'SHB-37' : 'HAR-7'} ${p} ${f}: Hard AI as ${shardborn ? 'Shardborn' : 'Vrax'} against the tank-spam opponent, ${rs.length} games (${shard}), tuning ${JSON.stringify({ ...STEAMROLL_TUNING, ...tuningOf(f) })}, played in ${took.toFixed(1)} min`,
+    `${shardborn ? 'SHB-37' : 'HAR-7'} ${p} ${f}: Hard AI as ${shardborn ? 'Shardborn' : 'Vrax'} against the tank-spam opponent, ${rs.length} games (${shard}), tuning ${JSON.stringify({ ...STEAMROLL_TUNING, ...tuningOf() })}, played in ${took.toFixed(1)} min`,
     levelsLine(),
     rulesLine(),
     `${shardborn ? 'SHB-37' : 'AI-32'} tankspam ${f} ${p}: Hard AI ${t.wins} won ${t.losses} lost ${t.undecided} undecided`,
@@ -158,8 +156,9 @@ async function checkSeries(p: Personality, f: Flavour, shardborn: boolean): Prom
     expect({ art: s.produced.art, air: s.produced.air, scout: s.produced.scout, hero: s.produced.hero }, where).toEqual({ art: 0, air: 0, scout: 0, hero: 0 });
     expect(s.produced.tank, where).toBeGreaterThan(0);
     expect(s.retreats, where).toBe(0);
-    // Its barracks train its opening's rifles and, with Menders, the squads they carry: never more squads than that.
-    if (f === 'no menders') expect(s.produced.at, where).toBe(0);
+    // Its barracks train its opening's rifles and nothing more; its factories no Hornets (HRN-5).
+    expect(s.produced.at, where).toBe(0);
+    expect(s.hornets, where).toBe(0);
   });
   // Its crushers kite.
   expect(rs.reduce((n, r, i) => n + (r.ai[1 - games[i]!.seat]!.steamroll?.kites ?? 0), 0)).toBeGreaterThan(0);
@@ -174,7 +173,7 @@ const SHARDBORN = env('SHARDBORN_SERIES') === '1';
 describe('the Hard AI as Vrax against the tank-spam opponent', () => {
   for (const f of FLAVOURS) {
     for (const p of PERSONALITIES) {
-      it(`HAR-7, HAR-11: tankspam ${f} ${p}: the opponent plays Aegis, trains crushers and only the squads its Menders carry, kites, attacks, and replays the same game`, async () => {
+      it(`HAR-7, HAR-11, HRN-5: tankspam ${f} ${p}: the opponent plays Aegis, trains crushers and no squads after its opening and no Hornets, kites, attacks, and replays the same game`, async () => {
         await checkSeries(p, f, false);
       }, SERIES_TIMEOUT);
 
@@ -185,7 +184,7 @@ describe('the Hard AI as Vrax against the tank-spam opponent', () => {
         expect(tally(games, rs).wins).toBeGreaterThanOrEqual(PASS_WINS[f][p]);
       }, SERIES_TIMEOUT);
 
-      it.runIf(SHARDBORN)(`SHB-37, HAR-7: the Hard AI as Shardborn, tankspam ${f} ${p}: the opponent plays Aegis, trains crushers and only the squads its Menders carry, kites, attacks, and replays the same game`, async () => {
+      it.runIf(SHARDBORN)(`SHB-37, HAR-7: the Hard AI as Shardborn, tankspam ${f} ${p}: the opponent plays Aegis, trains crushers and no squads after its opening and no Hornets, kites, attacks, and replays the same game`, async () => {
         await checkSeries(p, f, true);
       }, SERIES_TIMEOUT);
 

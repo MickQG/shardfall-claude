@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES } from '../../src/ai/ai';
 import { playMatch } from '../../src/ai/harness';
 import { kitOf } from '../../src/ai/kit';
-import { menderOf } from '../../src/ai/menders';
+import { supportOf } from '../../src/ai/support';
 import { factionOfKind } from '../../src/audio/recipes';
 import { BUILDING_DEFS, FACTIONS, haulerOf, hqOf, refineryOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { IDEAL_HAULERS, isHaulerKind } from '../../src/data/haulers';
@@ -24,9 +24,11 @@ import { createGame, snapshot } from '../../src/sim';
  * before it; 3171344458 with it until the Bulwark Tank's range went back to 6 (BAL-18, round 7); 1238651135 from then until the
  * round's last word: the Bulwark at range 5.5 (BAL-18) and the Glare Skimmer at range 8 (SKM-1); 3899629100 from then until
  * the AI counted its defences when judging harassers and held its units to the leash while answering them (AI-50, AI-51),
- * which HAR-9's pass mark needed with those ranges.
+ * which HAR-9's pass mark needed with those ranges. Owner's round 8 (issue #233): 1225611170 until the Field Mender gave way to the
+ * Hornet (HRN-1, HRN-5), the Motor Pool's repair drones (DRN-1) and the Bulwark Tank's range 6 (BAL-18); the round's 1.25 s
+ * artillery shells (CMB-18) left it as it was.
  */
-const AEGIS_VRAX_HASH = 1225611170;
+const AEGIS_VRAX_HASH = 3335252105;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
@@ -52,7 +54,7 @@ describe('the Shardborn are a third faction (SHB-6)', () => {
       superweapon: 'shb_cascade',
       hauler: 'shb_tumbler',
     });
-    expect(menderOf('crystal')).toBe('shb_choir');
+    expect(supportOf('crystal')).toBe('shb_choir');
     for (const f of FACTIONS) {
       const kit = kitOf(f);
       for (const k of [kit.hq, kit.power, kit.refinery, kit.barracks, kit.factory, kit.lab, kit.turret, kit.superweapon]) expect(BUILDING_DEFS[k]?.faction, k).toBe(f);

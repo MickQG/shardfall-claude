@@ -9,6 +9,12 @@ export interface Sound {
 
 const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail', prism: 'laser', laser: 'laser', lensFeed: 'laser' };
 
+/** Kinds whose shots have a sound of their own, whatever their weapon type: the Hornet's barrage, one short launch a rocket (HRN-4). */
+export const SHOT_BY_KIND: Readonly<Record<string, Sound['name']>> = { hum_hornet: 'barrage' };
+
+/** How loud a repair drone's crackle is against the Choir's heal (DRN-3): quieter, as three drones per Motor Pool crackle at once. */
+export const DRONE_MEND_GAIN = 0.45;
+
 /** The sound an event should make for this viewer. Own fire is a little louder than distant enemy fire. */
 export function soundFor(e: SimEvent, viewer: number): Sound {
   switch (e.t) {
@@ -24,11 +30,9 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
       return { name: 'sw_launch', gain: 0.8 };
     case 'strike':
       return { name: 'sw_strike', gain: 1 };
-    // The Field Mender (AUD-17): a welding crackle as it mends, a clunk as a squad climbs in or out.
+    // The Choir regrowing its army (SHB-15, SHB-32): a soft glassy shimmer.
     case 'mend':
       return { name: 'weld', gain: e.owner === viewer ? 0.45 : 0.3 };
-    case 'board':
-      return { name: 'clunk', gain: 0.6 };
     // Shatter (SHB-11): the shard patch forming tinkles faintly under the death's own shatter (SHB-32).
     case 'shatter':
       return { name: 'shatter', gain: 0.3 };
@@ -82,7 +86,8 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
       const faction = k ? factionOfKind(k) : who.factionOf(e.owner);
       // A feeding lens's beam is quieter than the Focus beam it joins (SHB-14).
       const gain = e.weapon === 'lensFeed' ? base.gain * 0.5 : base.gain;
-      return { ...base, gain, name: faction === 'crystal' ? crystalShot(e, base.name) : base.name, at, size: 1, faction };
+      const own = k ? SHOT_BY_KIND[k] : undefined;
+      return { ...base, gain, name: own ?? (faction === 'crystal' ? crystalShot(e, base.name) : base.name), at, size: 1, faction };
     }
     case 'boom':
       return { ...base, at, size: explosionSize(e.r), faction: who.boomFaction(at.x, at.y) };
@@ -99,7 +104,8 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
     case 'place':
       return { ...base, at, size: 1, faction: factionOfKind(e.kind) };
     case 'mend':
-    case 'board':
+      // A Motor Pool's drone (DRN-3) crackles softer than the Choir's heal (SHB-32), which mends an area at once.
+      return { ...base, gain: e.area ? base.gain : base.gain * DRONE_MEND_GAIN, at, size: 1, faction: who.factionOf(e.owner) };
     case 'shatter':
     case 'mine':
       return { ...base, at, size: 1, faction: who.factionOf(e.owner) };

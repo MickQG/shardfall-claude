@@ -9,7 +9,7 @@ import { bodyPose, restingMotion, rideMotion } from './motion';
 import { castFromStandIns, Instancer } from './instancer';
 import { GpuTimer } from './gpuTimer';
 import { PR_MAX, ResolutionGovernor } from './resolution';
-import { poseRig, previewDraws, rigStyle, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
+import { poseRig, rigStyle, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { UNIT_RIGS } from './units3d';
 import { crystalMaterial, modelMaterials, setSurface } from './surface3d';
@@ -276,7 +276,7 @@ class Scene3d implements MenuScene {
     const lit = style === 'crystal' ? this.facet : style === 'organic' ? this.organic : this.metal;
     for (const d of tree.drawn) {
       const make = def.shapes[d.geo];
-      if (!make || !previewDraws(def, d.geo)) continue; // a carrier stands empty (R3D-38)
+      if (!make) continue;
       const key = `${kind}/${d.geo}`;
       let b = shapes.get(key);
       if (!b) {

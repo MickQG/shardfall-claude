@@ -20,8 +20,8 @@ describe('select-all-combat', () => {
   it('CTL-6: yields nothing when the player has no combat units', () => {
     expect(combatUnitIds([{ id: 2, owner: 0, kind: 'hum_hauler' }], 0)).toEqual([]);
   });
-  it('CTL-6 SHB-17: the unarmed Shardborn Choir counts as an army unit for Q, a box and attack-move, like the Field Mender', () => {
-    const army = [{ id: 1, owner: 0, kind: 'shb_choir' }, { id: 2, owner: 0, kind: 'shb_tumbler' }, { id: 3, owner: 0, kind: 'hum_mender' }, { id: 4, owner: 0, kind: 'shb_lancer' }];
+  it('CTL-6 SHB-17: the unarmed Shardborn Choir counts as an army unit for Q, a box and attack-move, as the armed Hornet does', () => {
+    const army = [{ id: 1, owner: 0, kind: 'shb_choir' }, { id: 2, owner: 0, kind: 'shb_tumbler' }, { id: 3, owner: 0, kind: 'hum_hornet' }, { id: 4, owner: 0, kind: 'shb_lancer' }];
     expect(combatUnitIds(army, 0)).toEqual([1, 3, 4]);
     expect(attackMoveIds(army, [1, 2], 0)).toEqual([1]);
     expect(boxSelect(army.map((u, i) => ({ ...u, sx: 100 + i, sy: 100 })), 0, 0, 500, 500, 0).sort()).toEqual([1, 3, 4]);

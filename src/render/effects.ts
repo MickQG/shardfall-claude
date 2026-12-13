@@ -47,9 +47,16 @@ export const ELITE_SHOT_2D = 0xd36bff;
 /** The Paladin's red (HERO-12; owner, round 7): its blast shells and pod missiles, and their muzzle flashes. */
 export const PALADIN_SHOT_2D = 0xff3a2a;
 export const PALADIN_MUZZLE_2D = 0xff5a3c;
-/** The Carapace's large green acid blob (HVY-5; owner, round 7), its flash, and how big it is drawn, px (a shell is 3). */
-export const CARAPACE_ACID_2D = 0x9dff3c;
-export const CARAPACE_FLASH_2D = 0xc8ff4a;
+/**
+ * The Carapace's large acid blob (HVY-5; owner, round 7), its flash, and how big it is drawn, px (a shell is 3): emerald
+ * rather than the other Vrax acids' lime (owner, round 8), as in the 3D view.
+ */
+export const CARAPACE_ACID_2D = 0x38ff88;
+export const CARAPACE_FLASH_2D = 0x8affbe;
+/** The Bastion's red arm-laser bolts (HVY-5; owner, round 8), how long one takes to cross, ms, and its length, px. */
+export const BASTION_LASER_2D = 0xff2a3c;
+export const LASER_BOLT_MS_2D = 140;
+export const LASER_BOLT_LEN_2D = 16;
 export const CARAPACE_BLOB_2D = 7;
 /**
  * The Shardborn beams' charge in the classic view (SHB-45; owner, round 7): a glow that swells at the muzzle for this
@@ -67,6 +74,27 @@ export const SHB_CHARGE_2D: Readonly<Record<string, { ms: number; r: number }>> 
 export const CHARGE_HELD_2D = 800;
 
 /**
+ * The Hornet's barrage in the classic view (HRN-3): each small rocket rises this high on its shallow arc, px, is drawn this
+ * big, px, and bursts this big where it lands, px (a tank shell's burst grows to 16).
+ */
+export const BARRAGE_2D = { lift: 9, rocket: 2, burst: 7 } as const;
+
+/**
+ * Where rocket `volley` (0..5) of a Hornet's barrage leaves and lands, px from the unit's and the target's centre
+ * (HRN-3): from the left and right pods in turn, across the line of fire (`ang`, radians on screen), and spread over
+ * the target so the six bursts do not stack.
+ */
+export function barrageOffset2D(volley: number, ang: number): { from: { x: number; y: number }; to: { x: number; y: number } } {
+  const side = volley % 2 === 0 ? 1 : -1;
+  const across = { x: -Math.sin(ang), y: Math.cos(ang) };
+  const spread = ((volley * 5) % 6) / 5 - 0.5;
+  return {
+    from: { x: across.x * side * 4, y: across.y * side * 4 },
+    to: { x: across.x * spread * 14 + Math.cos(ang) * (volley % 3 - 1) * 3, y: across.y * spread * 14 + Math.sin(ang) * (volley % 3 - 1) * 3 },
+  };
+}
+
+/**
  * The colour of a shot of `weapon` fired by a unit of `kind` in the classic view: the elite colour (BAL-7), the Paladin's
  * red (HERO-12), the Shardborn's crystal colours (SHB-20), else the weapon's own.
  */
@@ -74,6 +102,7 @@ export function shotColor2D(weapon: string, kind: string | undefined, elite = fa
   if (elite) return ELITE_SHOT_2D;
   if (kind === 'hum_paladin') return PALADIN_SHOT_2D;
   if (kind === 'ali_carapace') return CARAPACE_ACID_2D;
+  if (kind === 'hum_bastion') return BASTION_LASER_2D;
   return (isCrystal(kind) ? CRYSTAL_SHOT[weapon] : undefined) ?? WEAPON_COLOR[weapon] ?? 0xffffff;
 }
 
@@ -107,6 +136,8 @@ export class Effects {
       {
         const kind = kindOf?.(e.src);
         // The Monolith's and Geode's beams deal rail damage but keep their pink beam look (SHB-19): the look goes by kind.
+        // The Bastion's rail damage is drawn as its red arm-laser bolts (HVY-5; owner, round 8).
+        if (kind === 'hum_bastion') return this.laserBolt(e, now);
         if (e.weapon === 'rail' && !isCrystal(kind)) return this.rail(e, now, (kind ?? '').startsWith('ali_'));
         return this.shot(e, now, kind);
       }
@@ -128,6 +159,15 @@ export class Effects {
     let now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
+    // The Hornet's barrage (HRN-3): each rocket leaves its own pod, the sides in turn, and lands a little apart from the rest.
+    const barrage = kind === 'hum_hornet';
+    if (barrage) {
+      const v = barrageOffset2D(e.volley ?? 0, Math.atan2(b.y - a.y, b.x - a.x));
+      a.x += v.from.x;
+      a.y += v.from.y;
+      b.x += v.to.x;
+      b.y += v.to.y;
+    }
     const color = shotColor2D(e.weapon, kind, e.elite === true);
     const aY = a.y - (e.air ? 0 : 10);
     // A Shardborn beam gathers a glow at its muzzle first (SHB-45); the flash and beam follow when it is full.
@@ -160,14 +200,14 @@ export class Effects {
       const arc = e.weapon === 'blast' && e.flight > 10;
       // The Carapace hurls a large green acid blob on a gentle arc, dripping as it flies, splattering where it lands (HVY-5).
       const blob = kind === 'ali_carapace';
-      const lift = arc ? 60 : blob ? 18 : 0;
+      const lift = arc ? 60 : blob ? 18 : barrage ? BARRAGE_2D.lift : 0;
       this.add(life, now, (k, g) => {
         const x = a.x + (b.x - a.x) * k;
         const y = aY + (b.y - aY) * k - Math.sin(k * Math.PI) * lift;
         g.clear();
         if (blob) g.circle(x, y, CARAPACE_BLOB_2D + 3).fill({ color, alpha: 0.3 });
-        g.circle(x, y, blob ? CARAPACE_BLOB_2D : arc ? 4 : 3).fill(color);
-        if (blob) g.circle(x - 2, y - 2, 2.5).fill({ color: 0xf0ffd0, alpha: 0.85 });
+        g.circle(x, y, blob ? CARAPACE_BLOB_2D : arc ? 4 : barrage ? BARRAGE_2D.rocket : 3).fill(color);
+        if (blob) g.circle(x - 2, y - 2, 2.5).fill({ color: 0xdcfff0, alpha: 0.85 });
         // Smoke trail; a blob drips green instead.
         for (let i = 1; i <= 4; i++) {
           const kk = Math.max(0, k - i * 0.04);
@@ -183,7 +223,7 @@ export class Effects {
         g.clear();
         if (t <= 0) return;
         if (!blob) {
-          g.circle(b.x, b.y - 6, 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+          g.circle(b.x, b.y - 6, barrage ? BARRAGE_2D.burst * (0.5 + t) : 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
           return;
         }
         // A green splat: a spreading pool and droplets thrown out round it.
@@ -215,6 +255,27 @@ export class Effects {
         g.circle(b.x, b.y - 8, 4 * (1 - k) + 1).fill({ color, alpha: 1 - k });
       }, b.y);
     }
+  }
+
+  /** A laser bolt (the Bastion's, HVY-5): a red flash at the arm, a short red bolt with a white core crossing to the target, and a spark where it hits. */
+  private laserBolt(e: Extract<SimEvent, { t: 'shot' }>, now: number): void {
+    const a = toScreen(e.x, e.y);
+    const b = toScreen(e.tx, e.ty);
+    const aY = a.y - 12;
+    const bY = b.y - 8;
+    const color = shotColor2D(e.weapon, 'hum_bastion', e.elite === true);
+    this.add(90, now, (k, g) => g.clear().circle(a.x, aY, 4 * (1 - k) + 1).fill({ color, alpha: 1 - k }), a.y);
+    const len = Math.hypot(b.x - a.x, bY - aY) || 1;
+    const ux = (b.x - a.x) / len;
+    const uy = (bY - aY) / len;
+    this.add(LASER_BOLT_MS_2D, now, (k, g) => {
+      const hx = a.x + (b.x - a.x) * k;
+      const hy = aY + (bY - aY) * k;
+      const back = Math.min(LASER_BOLT_LEN_2D, len * k);
+      g.clear().moveTo(hx - ux * back, hy - uy * back).lineTo(hx, hy).stroke({ color, width: 3.2 });
+      g.moveTo(hx - ux * back, hy - uy * back).lineTo(hx, hy).stroke({ color: 0xffffff, width: 1.1 });
+    }, b.y);
+    this.add(130, now + LASER_BOLT_MS_2D, (k, g) => g.clear().circle(b.x, bY, 5 * (1 - k) + 1).fill({ color, alpha: 1 - k }), b.y);
   }
 
   /** A rail shot (WLK-10): a charge glow at the muzzle, then a streak drawn whole at once that fades, and sparks at the target. */

@@ -33,14 +33,12 @@ export interface SteamrollTuning {
   /** Haulers it keeps on a big field; one fewer on a smaller one. */
   haulers: number;
   /**
-   * 1: tank spam (HAR-7): once its opening is over its barracks train only the anti-armour squads its Field Menders carry,
-   * and its factories crushers; 0: its squads in the mix above.
+   * 1: tank spam (HAR-7): once its opening is over its barracks train nothing and its factories crushers (and haulers);
+   * 0: its squads in the mix above.
    */
   tankspam: number;
   /** 1: its crushers kite (HAR-7): they keep just outside the reach of the enemy units they outrange while they shoot. */
   kite: number;
-  /** 1: Field Menders in its army by the AI's count (AI-29), loaded with anti-armour squads; 0: none. */
-  menders: number;
   /** How deep its unit queues may be (HAR-7), so its credits go into factories before queues; 0: its deeper calibrated queues. */
   queue: number;
 }
@@ -49,14 +47,14 @@ export interface SteamrollTuning {
  * takes its army's value below the launch size meanwhile, while the army is still worth this share of it.
  */
 export const LAUNCH_HOLD = 0.75;
-export const STEAMROLL_TUNING: Readonly<SteamrollTuning> = { launch: 14000, crushers: 6, bonus: STEAMROLL_DIFFICULTY.bonus, antiArmour: 0.55, barracks: 5, factories: 5, fields: 3, haulers: 4, tankspam: 0, kite: 0, menders: 1, queue: 0 };
+export const STEAMROLL_TUNING: Readonly<SteamrollTuning> = { launch: 14000, crushers: 6, bonus: STEAMROLL_DIFFICULTY.bonus, antiArmour: 0.55, barracks: 5, factories: 5, fields: 3, haulers: 4, tankspam: 0, kite: 0, queue: 0 };
 
 /**
  * The tank-spam opponent (HAR-7): the steamroll opponent playing the build the owner beats the Hard AI as Vrax with: one
- * barracks, five factories massing crushers (Bulwark Tanks) that kite, and no Field Menders unless `menders: 1` is added.
+ * barracks, which trains nothing after its opening, and five factories massing crushers (Bulwark Tanks) that kite.
  * It mines its two home fields and keeps its unit queues two deep, so its credits go into factories first.
  */
-export const TANKSPAM: Readonly<Partial<SteamrollTuning>> = { tankspam: 1, kite: 1, menders: 0, barracks: 1, crushers: 12, queue: 2, fields: 2 };
+export const TANKSPAM: Readonly<Partial<SteamrollTuning>> = { tankspam: 1, kite: 1, barracks: 1, crushers: 12, queue: 2, fields: 2 };
 
 /** Named opponent variants a match series may ask for (STEAMROLL_VARIANT), as changes to STEAMROLL_TUNING. */
 export const STEAMROLL_PRESETS: Readonly<Record<string, Readonly<Partial<SteamrollTuning>>>> = { tankspam: TANKSPAM };
@@ -158,9 +156,8 @@ export const antiArmourOf = (faction: Faction): string => find(faction, 'anti-ar
  * barracks and factories in turn up to its maxima, mines `fields` fields (crawling toward a field beyond reach with the
  * buildings it wants anyway) with 3 to 4 haulers each, and keeps its army at home until it is worth `launch` credits
  * with `crushers` crushers. Then everything attacks as one body with crush orders and never turns back; what it trains
- * meanwhile follows in groups. No scouts, artillery, aircraft, hero, lab, turrets or superweapon. As Aegis it keeps Field
- * Menders in its army by the AI's count, loaded with anti-armour squads, though its tanks never fall back to them (AI-29).
- * Its tank-spam variant (HAR-7, TANKSPAM) trains crushers and only the squads its Menders carry, and its crushers kite.
+ * meanwhile follows in groups. No scouts, artillery, aircraft, hero, lab, turrets, superweapon or Hornets (HRN-5). Its
+ * tank-spam variant (HAR-7, TANKSPAM) trains only crushers (and haulers) after its opening, and its crushers kite.
  */
 export class SteamrollAI extends AI {
   protected override readonly doctrine: Doctrine;
@@ -189,10 +186,8 @@ export class SteamrollAI extends AI {
     const at = (this.antiArmour = antiArmourOf(faction));
     const hauler = this.kit.hauler;
     this.stats.steamroll = { launches: [], peakRefineries: 0, peakBarracks: 0, peakFactories: 0, peakHaulers: 0, peakArmy: 0, kites: 0, ready: 0 };
-    // Field Menders in its army by the AI's own count, loaded the same way (AI-29), unless its tuning says none; the Vrax have none.
-    const mender = tuning.menders ? this.menders.kind : null;
     this.doctrine = {
-      trains: (k) => k === crusher || k === rifle || k === at || k === hauler || k === mender,
+      trains: (k) => k === crusher || k === rifle || k === at || k === hauler,
       structure: (have) => this.structure(have),
       pick: (building, allowed, haulersWanted) => this.pick(building, allowed, haulersWanted),
       haulers: (standard) => this.haulers(standard),
@@ -249,28 +244,14 @@ export class SteamrollAI extends AI {
     const p = this.stats.produced;
     if (building === this.kit.factory) {
       if (p.tank > 0 && haulersWanted > 0 && allowed.includes(this.kit.hauler)) return this.kit.hauler;
-      // A Field Mender when one is wanted: the AI offers it only then (AI-29).
-      if (this.menders.kind !== null && allowed.includes(this.menders.kind)) return this.menders.kind;
       return allowed.includes(this.crusher) ? this.crusher : null;
     }
     if (building !== this.kit.barracks) return null;
     if (!allowed.includes(this.antiArmour) || this.openingRifles < 0) return allowed.includes(this.rifle) ? this.rifle : null;
-    // Tank spam (HAR-7): after its opening, only a squad for each Field Mender to carry.
-    if (this.tuning.tankspam) return this.squadsForMenders() > 0 ? this.antiArmour : null;
+    // Tank spam (HAR-7): after its opening, nothing.
+    if (this.tuning.tankspam) return null;
     const rifles = p.inf - this.openingRifles;
     return p.at < this.tuning.antiArmour * (p.at + rifles + 1) ? this.antiArmour : this.rifle;
-  }
-
-  /** Anti-armour squads its Field Menders still want aboard (HAR-7): its Menders, less the squads it has (aboard or not) or has queued. */
-  private squadsForMenders(): number {
-    const s = this.snap;
-    const kind = this.menders.kind;
-    if (!s || !kind || !this.tuning.menders) return 0;
-    const own = s.units.filter((u) => u.owner === this.player);
-    const menders = own.filter((u) => u.kind === kind);
-    const squads = own.filter((u) => u.kind === this.antiArmour).length + menders.filter((u) => u.cargo).length;
-    const queued = this.own.reduce((n, b) => n + b.queue.filter((q) => q.kind === this.antiArmour).length, 0);
-    return menders.length - squads - queued;
   }
 
   /** Haulers: per field it mines, `haulers` on a big field, one fewer on a smaller one; the AI's number while it mines none. */

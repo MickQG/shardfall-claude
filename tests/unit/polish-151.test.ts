@@ -80,9 +80,9 @@ describe('the Hammer waits for its barrel (R3D-32)', () => {
     expect(ms).toBeLessThan(MAX_ELEV_WAIT);
     expect(elevationReady(true, e, 0)).toBe(true);
   });
-  it('R3D-32, CMB-18: a 1 s artillery shell still shows at least 300 ms of its arc after the longest barrel wait', () => {
+  it('R3D-32, CMB-18: a 1.25 s artillery shell still shows at least 300 ms of its arc after the longest barrel wait', () => {
     const flightMs = (ARTILLERY_FLIGHT * 1000) / TICKS_PER_SECOND;
-    expect(flightMs).toBe(1000);
+    expect(flightMs).toBe(1250);
     expect(flightAfterWait(flightMs, MAX_ELEV_WAIT)).toBeGreaterThanOrEqual(300);
   });
   it('R3D-32: both the match and the unit sheet hold the shot for the elevation', () => {

@@ -5,7 +5,6 @@ import { clearOrder, orderMove } from './movement';
 import { isLowPower } from './economy';
 import { faces } from './facing';
 import { removeBuilding } from './production';
-import { loseCargo } from './carrier';
 import type { Building, GroupRoute, State, Strike, Unit } from './state';
 import { centreDist, FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
 import { ELITE_REPAIR, gainXp, MAX_RANK, maxHpOf, missileDamage, unitDamage } from './units';
@@ -298,8 +297,8 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean; high?: boolean }, byId: Map<number, Entity>, riders: ReadonlyMap<number, Unit>): void {
-  const credit = p.shooter >= 0 ? (byId.get(p.shooter) ?? riders.get(p.shooter)) : undefined;
+function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean; high?: boolean }, byId: Map<number, Entity>): void {
+  const credit = p.shooter >= 0 ? byId.get(p.shooter) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
   // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
   const by: By = { type: w.type, hero: !!p.hero, high: !!p.high };
@@ -422,19 +421,6 @@ function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity
 }
 
 /**
- * The reach an unarmed carrier (the Field Mender) fights an attack or attack-move order with (SQD-8): its passenger's
- * weapon when it carries one; when empty, only on an attack order, a reach of its repair range that can follow any
- * target. Undefined otherwise: an idle carrier never goes after an enemy on its own. It is never fired.
- */
-function carrierReach(u: Unit): WeaponDef | undefined {
-  const d = unitDef(u.kind);
-  if (!d.carries || (u.mode !== 'attack' && u.mode !== 'amove')) return undefined;
-  if (u.cargo) return unitDef(u.cargo.kind).weapon;
-  if (u.mode !== 'attack') return undefined;
-  return { damage: 0, range: d.repair?.range ?? 3, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
-}
-
-/**
  * The reach an unarmed escort (the Choir, SHB-15) follows an attack order's target with: its repair range, able to follow
  * any target. Undefined on any other order. It is never fired.
  */
@@ -548,27 +534,22 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   if (u.cooldown > 0) u.cooldown--;
   if (u.cooldown2 > 0) u.cooldown2--;
   u.sinceHurt = Math.min(u.sinceHurt + 1, 100000);
-  // A squad on its way to board a carrier neither fires nor diverts (SQD-3).
-  if (u.ride >= 0) {
-    u.target = -1;
-    return;
-  }
   if (u.mode === 'move' && u.path.length === 0 && !u.waiting) u.mode = 'idle';
   const own = def.weapon;
   if (own && u.mode === 'move' && (def.crusher || def.firesMoving)) return fireOnTheMove(s, u, own, byId, occ);
   // An unarmed escort travels with an attack-move from behind its army (SHB-15).
   if (!own && def.escort && u.mode === 'amove' && u.amove >= 0) return escortMove(s, u, def.escort, byId);
-  const w = own ?? carrierReach(u) ?? escortReach(u);
-  // An empty carrier on an attack-move just drives to the point (SQD-8).
+  const w = own ?? escortReach(u);
+  // An unarmed unit on an attack-move just travels to the point.
   if (!w && u.mode === 'amove') u.mode = 'move';
   if (!w || u.mode === 'move') {
     if (u.mode === 'move') u.target = -1;
     return;
   }
 
-  // A hero's weapons pass the `hitOnlyBy` limit (SHB-40), and so does a reach that is never fired (an unarmed carrier's or
-  // escort's): it only follows its target.
-  const pass = !!def.hero || (!own && !u.cargo);
+  // A hero's weapons pass the `hitOnlyBy` limit (SHB-40), and so does a reach that is never fired (an unarmed escort's):
+  // it only follows its target.
+  const pass = !!def.hero || !own;
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
   if (t && (t.owner === u.owner || !canHit(w, t, pass) || !visibleTo(s, u.owner, t))) {
     t = undefined;
@@ -604,8 +585,6 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   }
 
   const d = distTo(u.x, u.y, t);
-  // A carrier's passenger shoots the carrier's target first once it is in its reach (SQD-8).
-  if (!own && u.cargo && d <= rangeFp(w)) u.cargo.target = t.id;
   if (def.weapon2) firePod(s, u, def.weapon2, t);
   // In range but behind a building: move for a clear shot instead of firing through it (CMB-14).
   if (d <= rangeFp(w) && !lineOfFire(s, occ, u.x, u.y, t, w, !!def.air)) {
@@ -622,7 +601,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
       u.path = [];
       u.waiting = false;
     }
-    // A slow turner fires only once it faces its target (HERO-5). A carrier never fires itself (SQD-8).
+    // A slow turner fires only once it faces its target (HERO-5). An unarmed escort never fires.
     if (own && u.cooldown === 0 && faces(u, t)) {
       if (own.channel) channelFire(s, u, own, t);
       else {
@@ -635,30 +614,6 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     clearOrder(u);
   } else if (rechase(s, u, t)) {
     chase(s, u, t);
-  }
-}
-
-/**
- * A carrier's passenger fires its own weapon from inside (SQD-4): at its own range from the carrier's position, also while
- * the carrier moves, at the best visible enemy it has a clear shot at; it keeps its target while that stays in range. It
- * is credited with what it deals.
- */
-function tickRider(s: State, c: Unit, r: Unit, byId: Map<number, Entity>, occ: Int32Array): void {
-  if (r.cooldown > 0) r.cooldown--;
-  r.x = c.x;
-  r.y = c.y;
-  const w = unitDef(r.kind).weapon;
-  if (!w) return;
-  let t = r.target >= 0 ? byId.get(r.target) : undefined;
-  if (t && (t.owner === c.owner || !canHit(w, t) || !visibleTo(s, c.owner, t) || distTo(c.x, c.y, t) > rangeFp(w) || !lineOfFire(s, occ, c.x, c.y, t, w, false))) t = undefined;
-  if (!t && (s.tick + r.id) % 5 === 0) {
-    const id = acquire(s, c.owner, c.x, c.y, w, rangeFp(w), (e) => lineOfFire(s, occ, c.x, c.y, e, w, false));
-    t = id >= 0 ? byId.get(id) : undefined;
-  }
-  r.target = t ? t.id : -1;
-  if (t && r.cooldown === 0) {
-    fire(s, { x: c.x, y: c.y, owner: c.owner, id: r.id }, w, t, r);
-    r.cooldown = w.cooldown;
   }
 }
 
@@ -707,21 +662,13 @@ export function tickCombat(s: State): void {
   for (const b of s.buildings) byId.set(b.id, b);
 
   const occ = buildingTiles(s);
-  // Passengers fire from inside their carriers and earn experience, but are never in `byId`: nothing hits them (SQD-4, SQD-5).
-  const riders = new Map<number, Unit>();
-  for (const u of s.units) {
-    tickUnit(s, u, byId, occ);
-    if (u.cargo) {
-      riders.set(u.cargo.id, u.cargo);
-      tickRider(s, u, u.cargo, byId, occ);
-    }
-  }
+  for (const u of s.units) tickUnit(s, u, byId, occ);
   for (const b of s.buildings) tickBuilding(s, b, byId);
 
   if (s.projectiles.length > 0) {
     const due = s.projectiles.filter((p) => p.hit <= s.tick + 0);
     s.projectiles = s.projectiles.filter((p) => p.hit > s.tick);
-    for (const p of due) land(s, p, byId, riders);
+    for (const p of due) land(s, p, byId);
   }
   const landed: Strike[] = [];
   if (s.strikes.length > 0) {
@@ -745,8 +692,6 @@ export function tickCombat(s: State): void {
       s.events.push({ t: 'die', x: u.x, y: u.y, big: unitDef(u.kind).armor === 'heavy', owner: u.owner, id: u.id, kind: u.kind });
       const p = s.players[u.owner];
       if (p) p.stats.unitsLost++;
-      // Its passenger dies with it (SQD-5).
-      loseCargo(s, u);
       shatter(s, u);
     }
     s.units = s.units.filter((u) => u.hp > 0);
