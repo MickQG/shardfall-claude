@@ -507,12 +507,84 @@ interface Shot {
 }
 
 interface Flash {
-  mesh: THREE.Mesh;
+  /** Where the mark lies and whether it shows: a slot of its pool's one instanced draw, never drawn itself (PERF-10). */
+  mesh: THREE.Object3D;
+  /** Its colour and opacity, written into the pool's instance at the end of each update. */
+  color: THREE.Color;
+  opacity: number;
   born: number;
   life: number;
   size: number;
   /** Brightens over its life instead of fading (a superweapon's marked ground). */
   grow?: boolean;
+}
+
+/**
+ * A pool of ground marks or rings drawn as one instanced mesh (PERF-10): each mark is a slot with its own place, colour
+ * and opacity; the visible ones are copied into the instances once a frame. The material's opacity is multiplied by each
+ * instance's, so marks fade one by one exactly as separate meshes did.
+ */
+class FlashPool {
+  readonly flashes: Flash[] = [];
+  readonly mesh: THREE.InstancedMesh;
+  private readonly alpha: THREE.InstancedBufferAttribute;
+  private readonly tint = new THREE.Color();
+
+  constructor(geo: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial, size: number, order: number) {
+    instanceOpacity(mat);
+    this.mesh = new THREE.InstancedMesh(geo, mat, size);
+    this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(size), 1);
+    this.alpha.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.geometry = geo.clone(); // its own copy, as the opacity attribute lives on the geometry
+    this.mesh.geometry.setAttribute('instanceOpacity', this.alpha);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, this.tint.set(1, 1, 1));
+    this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = order;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.count = 0;
+    for (let i = 0; i < size; i++) {
+      const slot = new THREE.Object3D();
+      slot.visible = false;
+      this.flashes.push({ mesh: slot, color: new THREE.Color(1, 1, 1), opacity: 0, born: -1e9, life: 1, size: 1 });
+    }
+  }
+
+  /** The oldest mark, to reuse. */
+  oldest(): Flash {
+    return this.flashes.reduce((a, b) => (b.born < a.born ? b : a));
+  }
+
+  /** Copy the visible marks into the instances (all of them while warming, so the program compiles). */
+  sync(warm = false): void {
+    let n = 0;
+    for (const f of this.flashes) {
+      if (!f.mesh.visible && !warm) continue;
+      f.mesh.updateMatrix();
+      this.mesh.setMatrixAt(n, f.mesh.matrix);
+      this.mesh.setColorAt(n, f.color);
+      this.alpha.setX(n, f.opacity);
+      n++;
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+    this.alpha.needsUpdate = true;
+  }
+}
+
+/** Let an instanced basic material take a per-instance opacity from the `instanceOpacity` attribute (PERF-10). */
+function instanceOpacity(mat: THREE.MeshBasicMaterial): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float instanceOpacity;\nvarying float vInstanceOpacity;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInstanceOpacity = instanceOpacity;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vInstanceOpacity;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity * vInstanceOpacity );');
+  };
+  mat.customProgramCacheKey = () => 'instanceOpacity';
 }
 
 /**
@@ -539,10 +611,19 @@ export class CombatFx {
   private fragments: Fragment[] = [];
   private shots: Shot[] = [];
   private lights: { light: THREE.PointLight; until: number; power: number; born: number }[] = [];
-  private rings: Flash[] = [];
-  private scorches: Flash[] = [];
+  private ringPool!: FlashPool;
+  private scorchPool!: FlashPool;
+  private puddlePool!: FlashPool;
+  private get rings(): Flash[] {
+    return this.ringPool.flashes;
+  }
+  private get scorches(): Flash[] {
+    return this.scorchPool.flashes;
+  }
   /** Glowing acid puddles, drawn additively over the ground. */
-  puddles: Flash[] = [];
+  get puddles(): Flash[] {
+    return this.puddlePool.flashes;
+  }
   /** Long-lived columns of light (superweapon beams). */
   private beams: { tail: Vec; head: Vec; born: number; life: number; width: number; color: number; intensity: number }[] = [];
   /** Falling Starfall meteors (SHB-19): each comes in from the side, from `from` to `to` between `start` and `end`. */
@@ -581,36 +662,20 @@ export class CombatFx {
     }
     const ringGeo = new THREE.RingGeometry(0.8, 1, 40);
     ringGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 12; i++) {
-      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd8a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
-      mesh.visible = false;
-      mesh.renderOrder = 4;
-      this.root.add(mesh);
-      this.rings.push({ mesh, born: -1e9, life: 1, size: 1 });
-    }
+    // Shockwave rings, puddles and scorch marks: each pool is one instanced draw (PERF-10).
+    this.ringPool = new FlashPool(ringGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 12, 4);
     const scorchTex = scorchTexture();
     // Puddles are rounder than scorch marks.
     const puddleTex = scorchTexture(0.1);
-    for (let i = 0; i < 12; i++) {
-      const mesh = new THREE.Mesh(scorchGeoFor(), new THREE.MeshBasicMaterial({ color: BIO, alphaMap: puddleTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-      mesh.visible = false;
-      mesh.renderOrder = 3;
-      this.root.add(mesh);
-      this.puddles.push({ mesh, born: -1e9, life: 1, size: 1 });
-    }
-    const scorchGeo = scorchGeoFor();
-    for (let i = 0; i < 24; i++) {
-      const mesh = new THREE.Mesh(scorchGeo, new THREE.MeshBasicMaterial({ color: 0x0a0806, alphaMap: scorchTex, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-      mesh.visible = false;
-      mesh.renderOrder = 2;
-      this.root.add(mesh);
-      this.scorches.push({ mesh, born: -1e9, life: 1, size: 1 });
-    }
+    this.puddlePool = new FlashPool(scorchGeoFor(), new THREE.MeshBasicMaterial({ alphaMap: puddleTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 12, 3);
+    this.scorchPool = new FlashPool(scorchGeoFor(), new THREE.MeshBasicMaterial({ alphaMap: scorchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 24, 2);
+    for (const f of this.scorches) f.color.setHex(0x0a0806);
+    this.root.add(this.ringPool.mesh, this.puddlePool.mesh, this.scorchPool.mesh);
   }
 
   /** Show every pooled effect mesh (for shader compilation before the first frame), or restore them. */
   warm(on: boolean): void {
-    for (const f of [...this.rings, ...this.scorches, ...this.puddles]) f.mesh.visible = on;
+    for (const p of [this.ringPool, this.scorchPool, this.puddlePool]) p.sync(on);
     this.glow.warm(on);
     this.smoke.warm(on);
     this.streaks.mesh.count = on ? 1 : 0;
@@ -1290,11 +1355,11 @@ export class CombatFx {
 
   /** A glowing pool on the ground: acid that fades over a few seconds (R3D-12), or a superweapon's mark that grows. */
   private puddle(at: Vec, size: number, now: number, color = BIO, life = 3800, grow = false): void {
-    const f = this.puddles.reduce((a, b) => (b.born < a.born ? b : a));
+    const f = this.puddlePool.oldest();
     f.mesh.position.set(at.x, this.groundAt(at.x, at.z) + 0.025, at.z);
     f.mesh.rotation.y = this.rng.range(0, Math.PI * 2);
     f.mesh.scale.setScalar(size * 1.5);
-    (f.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+    f.color.setHex(color);
     f.born = now;
     f.life = life;
     f.size = size;
@@ -1804,9 +1869,9 @@ export class CombatFx {
   }
 
   private ring(at: Vec, size: number, life: number, now: number, color = 0xffd8a0): void {
-    const f = this.rings.reduce((a, b) => (b.born < a.born ? b : a));
+    const f = this.ringPool.oldest();
     f.mesh.position.set(at.x, this.groundAt(at.x, at.z) + 0.06, at.z);
-    (f.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+    f.color.setHex(color);
     f.born = now;
     f.life = life;
     f.size = size;
@@ -1814,7 +1879,7 @@ export class CombatFx {
   }
 
   private scorch(at: Vec, size: number, now: number): void {
-    const f = this.scorches.reduce((a, b) => (b.born < a.born ? b : a));
+    const f = this.scorchPool.oldest();
     f.mesh.position.set(at.x, this.groundAt(at.x, at.z) + 0.02, at.z);
     f.mesh.rotation.y = this.rng.range(0, Math.PI * 2);
     f.mesh.scale.setScalar(size);
@@ -2026,7 +2091,7 @@ export class CombatFx {
         continue;
       }
       f.mesh.scale.setScalar(f.size * (0.15 + k));
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - k) ** 2;
+      f.opacity = (1 - k) ** 2;
     }
     for (const f of this.puddles) {
       const k = (now - f.born) / f.life;
@@ -2036,7 +2101,7 @@ export class CombatFx {
       }
       // Glows brightest just after the splash, with a slow shimmer, then fades away; a superweapon's mark grows instead.
       const shimmer = 0.85 + 0.15 * Math.sin(now / 90 + f.size * 7);
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (f.grow ? 0.15 + 0.5 * k * k : 0.8 * (1 - k) ** 1.5) * shimmer;
+      f.opacity = (f.grow ? 0.15 + 0.5 * k * k : 0.8 * (1 - k) ** 1.5) * shimmer;
     }
     for (const f of this.scorches) {
       const k = (now - f.born) / f.life;
@@ -2044,8 +2109,9 @@ export class CombatFx {
         f.mesh.visible = false;
         continue;
       }
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0.75 * Math.min(1, (1 - k) * 3);
+      f.opacity = 0.75 * Math.min(1, (1 - k) * 3);
     }
+    for (const p of [this.ringPool, this.scorchPool, this.puddlePool]) p.sync();
     this.shake *= Math.exp(-dt * 9);
     if (this.shake < 0.001) this.shake = 0;
   }

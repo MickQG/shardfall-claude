@@ -57,6 +57,9 @@ export interface Follow {
   z: number;
   vx: number;
   vz: number;
+  /** The target of the last frame, where the target ramps from over this frame (R3D-39); unset before the first. */
+  px?: number;
+  pz?: number;
 }
 
 /**
@@ -71,29 +74,39 @@ export const SMOOTH_TIME = 0.03;
 export const SQUAD_SMOOTH_TIME = 0.06;
 
 /**
+ * One axis of a critically damped spring (natural frequency `w`) chasing a target that moves evenly from `t0` to `t1`
+ * over `dt` s, solved exactly: from position `x` and velocity `v`, returns them at the end of the frame (R3D-39).
+ */
+function chase(x: number, v: number, t0: number, t1: number, dt: number, w: number): [number, number] {
+  const u = (t1 - t0) / dt;
+  // Relative to its steady trail (u / w * 2 behind a target moving at u), the spring just decays: e'' + 2we' + w^2 e = 0.
+  const e0 = x - t0 + (2 * u) / w;
+  const de0 = v - u;
+  const b = de0 + w * e0;
+  const k = Math.exp(-w * dt);
+  return [t1 - (2 * u) / w + (e0 + b * dt) * k, u + (b - w * (e0 + b * dt)) * k];
+}
+
+/**
  * Move a drawn position toward the target (`tx`, `tz`) with a critically damped spring, in place (R3D-10), riding
- * through what unevenness is left after the drawn time (frames of uneven length, a late snapshot). A target more than
- * `snap` tiles away is taken at once.
+ * through what unevenness is left after the drawn time (frames of uneven length, a late snapshot). The target is taken
+ * to move evenly from where it was last frame, and the spring is solved exactly, so a unit moving at a steady speed is
+ * drawn at that steady speed and a steady trail whatever the frame lengths (R3D-39). A target more than `snap` tiles
+ * away is taken at once.
  */
 export function follow(f: Follow, tx: number, tz: number, dt: number, smoothTime = SMOOTH_TIME, snap = 3): void {
   if (Math.hypot(tx - f.x, tz - f.z) > snap) {
-    f.x = tx;
-    f.z = tz;
+    f.x = f.px = tx;
+    f.z = f.pz = tz;
     f.vx = f.vz = 0;
     return;
   }
   if (dt <= 0) return;
   const w = 2 / smoothTime;
-  const k = w * dt;
-  const e = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
-  const ox = f.x - tx;
-  const oz = f.z - tz;
-  const sx = (f.vx + w * ox) * dt;
-  const sz = (f.vz + w * oz) * dt;
-  f.vx = (f.vx - w * sx) * e;
-  f.vz = (f.vz - w * sz) * e;
-  f.x = tx + (ox + sx) * e;
-  f.z = tz + (oz + sz) * e;
+  [f.x, f.vx] = chase(f.x, f.vx, f.px ?? tx, tx, dt, w);
+  [f.z, f.vz] = chase(f.z, f.vz, f.pz ?? tz, tz, dt, w);
+  f.px = tx;
+  f.pz = tz;
 }
 
 /**
@@ -328,10 +341,14 @@ export const ELEV_DOWN_MS = 1000;
 export const ELEV_HOLD_MS = 3000;
 export const elevTarget = (hasTarget: boolean, sinceFireMs: number): number => (hasTarget || sinceFireMs < ELEV_HOLD_MS ? 1 : 0);
 
-/** A fast scout car's calm ride over the ground (R3D-33): a little bob, pitch and roll that grow with speed (`stride` 0..1). */
+/**
+ * A fast scout car's calm ride over the ground (R3D-33): a little bob, pitch and roll that grow with speed (`stride`
+ * 0..1). The bob eases into and out of each dip (a squared sine, not a folded one), so the body never kicks at its lowest
+ * point (R3D-39).
+ */
 export function rideMotion(ride: number, stride: number, t: number, seed: number): BodyPose {
   const k = ride * stride;
-  return { pitch: k * 0.5 * Math.sin(t * 0.0053 + seed), roll: k * Math.sin(t * 0.0037 + seed * 2), bob: k * 0.3 * Math.abs(Math.sin(t * 0.0079 + seed)) };
+  return { pitch: k * 0.5 * Math.sin(t * 0.0053 + seed), roll: k * Math.sin(t * 0.0037 + seed * 2), bob: k * 0.3 * Math.sin(t * 0.0079 + seed) ** 2 };
 }
 
 /** The hauler's cooling vent breathes vapour when its throttle opens past this acceleration, tiles/s², and no more often than this, ms (R3D-30). */

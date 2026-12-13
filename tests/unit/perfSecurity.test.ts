@@ -108,7 +108,22 @@ describe('performance', () => {
     const g = new ResolutionGovernor(PR_MAX);
     for (let i = 0; i < 3000; i++) expect(g.step(16.7, 3, 15)).toBe(false);
     expect(g.ratio).toBe(PR_MAX);
-    expect(PR_MIN).toBe(0.85);
+  });
+
+  it('PERF-2: any frame that misses 60 fps counts as slow, so a GPU-bound game at 50 to 57 fps drops a step within about a second, down to a floor of 0.75', () => {
+    expect(PR_MIN).toBe(0.75);
+    const g = new ResolutionGovernor(1);
+    // 19 ms frames (about 53 fps) with the GPU busy: before, these were "on time enough" and never lowered anything.
+    let first = -1;
+    for (let i = 0; i < 2000 && first < 0; i++) if (g.step(19, 3, 15)) first = i;
+    expect(first).toBeGreaterThan(0);
+    expect(first * 19).toBeLessThanOrEqual(1100);
+    expect(g.ratio).toBeCloseTo(0.9);
+    for (let i = 0; i < 2000; i++) g.step(19, 3, 15);
+    expect(g.ratio).toBe(PR_MIN);
+    // Now and then a missed frame (one in five) is not sustained slowness: nothing changes.
+    const h = new ResolutionGovernor(1);
+    for (let i = 0; i < 3000; i++) expect(h.step(i % 5 === 0 ? 33.3 : 16.7, 3, 15)).toBe(false);
   });
 
   it('R3D-29: with a GPU reading, slow frames drop only when the GPU is the bottleneck, and a raise waits for headroom', () => {

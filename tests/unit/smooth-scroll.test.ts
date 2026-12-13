@@ -4,7 +4,7 @@ import { PAN_MAX_DT, PAN_SPEED, panStep } from '../../src/render/camera';
 import { Instancer, SHADOW_LAYER } from '../../src/render3d/instancer';
 import { castsShadow, Shape } from '../../src/render3d/kit';
 import { snapShadowTarget, SUN_OFFSET } from '../../src/render3d/lighting3d';
-import { ResolutionGovernor } from '../../src/render3d/resolution';
+import { PR_MIN, ResolutionGovernor } from '../../src/render3d/resolution';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
 
 describe('smooth scrolling and simple shadows', () => {
@@ -50,9 +50,8 @@ describe('smooth scrolling and simple shadows', () => {
       if (g.step(33.3, 3, 15)) seen.push(g.ratio);
     }
     expect(seen[0]).toBeCloseTo(0.9); // the first drop comes within a few seconds, one step
-    expect(g.ratio).toBe(0.85); // and it stops at the floor
-    expect(Math.min(...seen)).toBe(0.85);
-    expect(g.ratio).toBe(0.85);
+    expect(g.ratio).toBe(PR_MIN); // and it stops at the floor
+    expect(Math.min(...seen)).toBe(PR_MIN);
   });
 
   it('PERF-3: a canvas resize is not part of a resolution change when post-processing is on (the composer scales up to a fixed canvas)', () => {

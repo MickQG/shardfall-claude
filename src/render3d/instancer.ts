@@ -21,6 +21,20 @@ interface Batch {
 
 /** Layer the shadow stand-ins live on: the camera never sees it, the shadow pass enables it (PERF-4). */
 export const SHADOW_LAYER = 1;
+/**
+ * Let `renderer`'s shadow pass draw the shadow stand-ins (PERF-4). They live on their own layer, which the camera never
+ * draws; the shadow pass takes its layer test from the camera too, and runs after the scene's draw list is built, so the
+ * layer is switched on for that call alone.
+ */
+export function castFromStandIns(renderer: THREE.WebGLRenderer): void {
+  const drawShadows = renderer.shadowMap.render.bind(renderer.shadowMap);
+  renderer.shadowMap.render = (lights, scene, camera): void => {
+    camera.layers.enable(SHADOW_LAYER);
+    drawShadows(lights, scene, camera);
+    camera.layers.disable(SHADOW_LAYER);
+  };
+}
+
 /** Stand-ins are never shaded: the shadow pass swaps in a depth material anyway. */
 const SHADOW_MAT = new THREE.MeshBasicMaterial();
 
@@ -90,6 +104,8 @@ export class Instancer {
     // Copies are culled per unit before they are queued; the batch's own bounds are meaningless.
     mesh.frustumCulled = false;
     mesh.count = 0;
+    // A batch never moves (its copies carry their own matrices), so its own matrix is never recomposed (PERF-9).
+    mesh.matrixAutoUpdate = false;
     this.parent.add(mesh);
     let proxy: THREE.InstancedMesh | null = null;
     if (shadow && stand) {
@@ -99,6 +115,7 @@ export class Instancer {
       proxy.castShadow = true;
       proxy.frustumCulled = false;
       proxy.count = 0;
+      proxy.matrixAutoUpdate = false;
       this.parent.add(proxy);
     }
     return { mesh, n: 0, cap, geo, mat, shadow, order, proxy, stand };

@@ -6,8 +6,9 @@ import { BUILDING_RIGS, crystalShape } from './buildings3d';
 import { addEnvironment, configureRenderer, configureSunShadow, createComposer, glowLevels, matchLights } from './lighting3d';
 import { aimPoint, cameraAngle, FADE_IN_MS, FADE_OUT_MS, HQ_SPOT, SCENE_CAST, SCENE_FOV, SCENE_PITCH, sceneFraming, sceneSlots, shardPlan, TARGET_HEIGHT, type SceneFaction, type SceneSlot } from '../render/menuPlan';
 import { bodyPose, restingMotion, rideMotion } from './motion';
-import { Instancer } from './instancer';
-import { PR_MAX } from './resolution';
+import { castFromStandIns, Instancer } from './instancer';
+import { GpuTimer } from './gpuTimer';
+import { PR_MAX, ResolutionGovernor } from './resolution';
 import { poseRig, previewDraws, rigStyle, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
 import { newMember, stepSquad, type Member } from './squad3d';
 import { UNIT_RIGS } from './units3d';
@@ -17,6 +18,7 @@ import { noiseNormalMap } from './noiseNormal';
 import { patchedGroundTexture } from './terrain3d';
 import { HAZE_COLOR } from './horizon3d';
 import { CombatFx } from './fx3d';
+import type { Built } from './kit';
 
 /**
  * The live faction scene behind the menu (MENU-10, MENU-11): the picked faction's hero and every other unit kind standing in
@@ -82,6 +84,24 @@ export const figureLift = (def: RigDef): number => airY(def);
 /** One mining cycle of the hauler, ms (as the unit sheet's preview). */
 const MINE_MS = 2400;
 const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: false };
+
+/** One drawn part of a figure: its node, and the batches it is drawn in (MENU-17). */
+interface DrawnPart {
+  obj: THREE.Object3D;
+  litKey: string;
+  lit: THREE.BufferGeometry | null;
+  mat: THREE.Material;
+  glowKey: string;
+  glow: THREE.BufferGeometry | null;
+  glowMat: THREE.Material;
+  stand: THREE.BufferGeometry | null;
+}
+
+/** Half the side of the sun's shadow box, tiles: it covers the whole ring of units and the shard field around the HQ (MENU-17). */
+export const MENU_SHADOW_HALF = 13;
+
+/** The sun's shadows are redrawn every this many frames while the scene moves (MENU-17): it only breathes and sways. */
+export const MENU_SHADOW_EVERY = 2;
 
 interface Figure {
   def: RigDef;
@@ -154,7 +174,6 @@ class Scene3d implements MenuScene {
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private gritAt = 0;
-  private sun: THREE.DirectionalLight;
   private stage = new THREE.Group();
   /** Geometry owned by the ground (index 0) and by the current stage. */
   private geos: THREE.BufferGeometry[] = [];
@@ -178,6 +197,13 @@ class Scene3d implements MenuScene {
   private dist = 30;
   /** A camera angle forced by a test (radians), or null to follow the orbit. */
   private forced: number | null = null;
+  /** The figures' parts, drawn through instanced batches with the match's shadow stand-ins (MENU-17). */
+  private parts: DrawnPart[] = [];
+  private figInst: Instancer | null = null;
+  private frameNo = 0;
+  /** Sharpness follows the frame rate as in the match (PERF-2, MENU-17). */
+  private res = new ResolutionGovernor(Math.min(PR_MAX, window.devicePixelRatio || 1));
+  private gpuTimer: GpuTimer;
 
   constructor(private host: HTMLElement, o: MenuSceneOptions) {
     this.faction = o.faction;
@@ -189,16 +215,22 @@ class Scene3d implements MenuScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     configureRenderer(this.renderer);
     this.renderer.toneMappingExposure = 1.1;
+    this.renderer.shadowMap.autoUpdate = false;
+    castFromStandIns(this.renderer);
+    this.gpuTimer = new GpuTimer(this.renderer.getContext());
     this.canvas = this.renderer.domElement;
     this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .45s ease-out';
     host.appendChild(this.canvas);
     const { sun, hemi } = matchLights();
-    this.sun = sun;
     sun.color.setHex(0xffcf9c);
     sun.intensity = 2.7;
     hemi.intensity = 0.8;
-    // One shadow map: the ring of units and the shard field are about 24 tiles across.
-    configureSunShadow(sun, 12, 1024, 40);
+    // One shadow map: the ring of units and the shard field, loose crystals included, are about 26 tiles across.
+    configureSunShadow(sun, MENU_SHADOW_HALF, 1024, 40);
+    // The sun stands over the HQ for good: its shadow box covers the whole ring and field, so the orbit never moves the
+    // shadow map and shadows neither crawl nor need redrawing for the camera (MENU-17).
+    sun.position.set(HQ_SPOT.x + SUN_AT[0], SUN_AT[1], HQ_SPOT.z + SUN_AT[2]);
+    sun.target.position.set(HQ_SPOT.x, 0, HQ_SPOT.z);
     this.scene.add(hemi, sun, sun.target, this.stage);
     addEnvironment(this.scene, this.renderer);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(GROUND_RADIUS, 64).rotateX(-Math.PI / 2), this.groundMat);
@@ -227,31 +259,46 @@ class Scene3d implements MenuScene {
   }
 
   private clearStage(): void {
+    this.stage.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
     this.stage.clear();
+    this.parts = [];
     for (const g of this.geos.splice(1)) g.dispose();
     this.figures = [];
   }
 
-  /** Add a model's parts under its tree's nodes, as the preview and the match do. */
-  private dress(def: RigDef, tree: RigTree, hive: boolean): void {
+  /**
+   * Record a model's parts to be drawn at its tree's nodes, as the match does (MENU-17): each shape is built once per
+   * build and drawn through an instanced batch, casting its shadow from the shape's low-detail stand-in (PERF-4).
+   */
+  private dress(def: RigDef, kind: string, tree: RigTree, hive: boolean, shapes: Map<string, Built>): void {
     const team = OWNER_COLORS[0] ?? 0xffffff;
     const style = rigStyle(def);
     const lit = style === 'crystal' ? this.facet : style === 'organic' ? this.organic : this.metal;
     for (const d of tree.drawn) {
       const make = def.shapes[d.geo];
       if (!make || !previewDraws(def, d.geo)) continue; // a carrier stands empty (R3D-38)
-      const b = make().build(team);
-      if (b.lit) {
-        const m = new THREE.Mesh(b.lit, lit);
-        m.castShadow = m.receiveShadow = true;
-        d.obj.add(m);
-        this.geos.push(b.lit);
+      const key = `${kind}/${d.geo}`;
+      let b = shapes.get(key);
+      if (!b) {
+        b = make().build(team);
+        shapes.set(key, b);
+        for (const g of [b.lit, b.glow, b.shadow]) if (g) this.geos.push(g);
       }
-      if (b.glow) {
-        d.obj.add(new THREE.Mesh(b.glow, hive ? this.hiveGlow : this.glow));
-        this.geos.push(b.glow);
-      }
+      this.parts.push({ obj: d.obj, litKey: `${key}|L`, lit: b.lit, mat: lit, glowKey: `${key}|G`, glow: b.glow, glowMat: hive ? this.hiveGlow : this.glow, stand: b.shadow ?? null });
     }
+  }
+
+  /** Queue every figure's parts at their nodes' current places (MENU-17). */
+  private drawParts(): void {
+    const inst = this.figInst;
+    if (!inst) return;
+    this.stage.updateMatrixWorld();
+    inst.begin();
+    for (const p of this.parts) {
+      if (p.lit) inst.push(p.litKey, p.lit, p.mat, true, p.obj.matrixWorld, undefined, 0, p.stand);
+      if (p.glow) inst.push(p.glowKey, p.glow, p.glowMat, false, p.obj.matrixWorld);
+    }
+    inst.end();
   }
 
   private build(f: SceneFaction): void {
@@ -266,6 +313,8 @@ class Scene3d implements MenuScene {
     this.groundMat.needsUpdate = true;
     const cast = SCENE_CAST[f];
     const slots = sceneSlots(f);
+    this.figInst = new Instancer(this.stage);
+    const shapes = new Map<string, Built>();
     const add = (kind: string, s: SceneSlot, i: number): Figure | null => {
       const building = !!BUILDING_RIGS[kind];
       const make = UNIT_RIGS[kind] ?? BUILDING_RIGS[kind];
@@ -276,7 +325,7 @@ class Scene3d implements MenuScene {
       const trees: RigTree[] = [];
       for (let k = 0; k < n; k++) {
         const tree = rigTree(def);
-        this.dress(def, tree, building && kind.startsWith('ali_'));
+        this.dress(def, kind, tree, building && kind.startsWith('ali_'), shapes);
         tree.root.scale.setScalar(def.scale ?? 1);
         group.add(tree.root);
         trees.push(tree);
@@ -385,6 +434,7 @@ class Scene3d implements MenuScene {
         poseRig(tree, { ...STILL, turret: 0.3 * Math.sin(now / 2600 + f.seed), pitch: pose.pitch, roll: pose.roll, bob: pose.bob, time: now, reach: def.radius * 0.25, walker, crouch: mm?.crouch ?? 0, phase: i * 1.7, ...work });
       });
     }
+    this.drawParts();
   }
 
   private fit(): void {
@@ -393,15 +443,23 @@ class Scene3d implements MenuScene {
     if (w === this.w && h === this.h) return;
     this.w = w;
     this.h = h;
-    const pr = Math.min(PR_MAX, window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(pr);
+    this.renderer.setPixelRatio(this.res.max);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
+    this.fitBuffers();
+    const pr = this.res.ratio;
     this.camera.aspect = w / h;
     this.frameGroup();
     this.fx?.setScale((h * pr) / (2 * Math.tan((FOV * Math.PI) / 360)));
     if (this.still || this.paused) this.draw(this.time);
+  }
+
+  /**
+   * Size the post-processing buffers to the governor's ratio (PERF-2): the canvas keeps its size and the last pass scales
+   * up to it, so a change of sharpness costs no slow frame (PERF-3).
+   */
+  private fitBuffers(): void {
+    this.composer.setPixelRatio(this.res.ratio);
+    this.composer.setSize(Math.max(1, this.w), Math.max(1, this.h));
   }
 
   /** Frame the whole group in the free strip right of the panel from 1600 px up (MENU-11): back off and shift the picture right. */
@@ -413,7 +471,7 @@ class Scene3d implements MenuScene {
   }
 
   /** Place the camera `t` seconds into the orbit (or at the fixed angle while holding still) and draw. */
-  private draw(t: number): void {
+  private draw(t: number, shadows = true): void {
     if (this.gone) return;
     const a = this.forced ?? cameraAngle(t, this.still);
     const d = this.dist;
@@ -423,8 +481,7 @@ class Scene3d implements MenuScene {
     this.target.set(aim.x, TARGET_HEIGHT, aim.z);
     this.camera.position.set(this.target.x + Math.cos(a) * cp * d, this.target.y + Math.sin(PITCH) * d, this.target.z + Math.sin(a) * cp * d);
     this.camera.lookAt(this.target);
-    this.sun.position.set(this.target.x + SUN_AT[0], SUN_AT[1], this.target.z + SUN_AT[2]);
-    this.sun.target.position.set(this.target.x, 0, this.target.z);
+    if (shadows) this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
   }
 
@@ -436,12 +493,19 @@ class Scene3d implements MenuScene {
     const frame = (now: number): void => {
       if (this.gone || this.still || this.paused) return;
       if (!this.t0) this.t0 = now - this.time * 1000;
-      const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0.016;
+      const interval = this.last ? now - this.last : 0;
+      const dt = this.last ? Math.min(0.05, interval / 1000) : 0.016;
       this.last = now;
       this.time = (now - this.t0) / 1000;
+      const cpu0 = performance.now();
       this.pose(now, dt);
       this.fx?.update(now, dt);
-      this.draw(this.time);
+      const prep = performance.now() - cpu0;
+      this.gpuTimer.begin();
+      this.draw(this.time, this.frameNo++ % MENU_SHADOW_EVERY === 0);
+      this.gpuTimer.end();
+      this.gpuTimer.poll();
+      if (interval > 0 && this.res.step(interval, prep, this.gpuTimer.ms)) this.fitBuffers();
       this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);

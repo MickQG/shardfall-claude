@@ -1,20 +1,20 @@
 /**
- * Adaptive resolution (PERF-2): when frames actually run slow and the GPU is the bottleneck, render fewer pixels; when
- * frames are back on time for a while, step sharpness back up. A game that holds 60 fps never loses sharpness.
+ * Adaptive resolution (PERF-2): when frames miss 60 fps and the GPU is the bottleneck, render fewer pixels; when frames
+ * are back on time for a while, step sharpness back up. A game that holds 60 fps never loses sharpness.
  * Pixel ratio stays within [PR_MIN, PR_MAX] device pixels per CSS pixel.
  */
 export const PR_MAX = 1.25;
 /** Low's ceiling: one device pixel per CSS pixel. */
 export const PR_MAX_LOW = 1;
-/** Lowest ratio (R3D-29): below this the picture visibly softens, so a screen is never pushed further. */
-export const PR_MIN = 0.85;
+/** Lowest ratio (PERF-2): a 60 fps target outranks the last bit of sharpness, down to here and no further. */
+export const PR_MIN = 0.75;
 export const PR_STEP = 0.1;
-/** A frame slower than this counts as slow, ms (under 50 fps). */
-export const SLOW_MS = 20;
 /** A frame no slower than this counts as on time, ms (60 Hz with a little slack). */
 export const ON_TIME_MS = 17.5;
+/** A frame slower than this counts as slow, ms: any frame that missed 60 fps (PERF-2). */
+export const SLOW_MS = ON_TIME_MS;
 /** Slow frames for this long, ms, before dropping a step. */
-export const DROP_AFTER_MS = 1500;
+export const DROP_AFTER_MS = 1000;
 /** On-time frames for this long, ms, before raising a step. */
 export const RAISE_AFTER_MS = 8000;
 /** With a GPU reading: the GPU is the bottleneck when it takes at least this share of the frame interval. */

@@ -2,7 +2,8 @@ import { DIFFICULTIES, resolvePersonality } from './ai/ai';
 import { brawlConfig, duelConfig, mapIdOf, mapSeedOf, resolveMapSeed, rushConfig, showcaseConfig, skirmishConfig } from './data/maps';
 import { buildingDef, unitDef, type Faction } from './data/defs';
 import { factionOf, factionsOfParams } from './ui/factionPick';
-import { AudioEngine } from './audio/engine';
+import { AudioEngine, type PlayOpts } from './audio/engine';
+import { StartQueue } from './audio/startQueue';
 import { BattleIntensity } from './audio/intensity';
 import { worldSoundFor, type SoundWho } from './audio/plan';
 import { AckGate, mostNumerousKind, panGain, ShotTagger } from './audio/recipes';
@@ -96,6 +97,8 @@ document.head.appendChild(flyStyle);
 // match that starts on Low (PERF-5).
 const view: WorldRenderer = use3d ? new (await import('./render3d/view3d')).View3D({ msaa: settings.quality === 'low' }) : new (await import('./render/gameView')).GameView();
 const audio = new AudioEngine();
+/** World sounds wait here and start a couple per frame, so a tick's sounds never all land in one frame (PERF-11). */
+const soundStarts = new StartQueue<{ name: Parameters<AudioEngine['play']>[0]; gain: number; opts: PlayOpts }>();
 audio.setMuted(settings.muted);
 audio.setVolume(settings.volume);
 audio.setMusicOn(settings.musicOn);
@@ -385,7 +388,7 @@ function playEvents(events: readonly SimEvent[], snap: Snapshot | null): void {
     if (ev.t === 'shot') tagger.note(ev.tx / FP, ev.ty / FP, s.faction);
     const p = proj.toScreen(s.at.x, s.at.y);
     const pg = panGain(p.x, p.y, vp.width, vp.height);
-    audio.play(s.name, s.gain, { faction: s.faction, size: s.size, pan: pg.pan, near: pg.gain });
+    soundStarts.push({ name: s.name, gain: s.gain, opts: { faction: s.faction, size: s.size, pan: pg.pan, near: pg.gain } });
     if (ev.t === 'shot' && ev.owner === PLAYER) fighting.noteDamage(ev.src, performance.now());
     if (ev.t === 'die' && ev.owner === PLAYER) fighting.noteDamage(ev.id, performance.now());
     // A superweapon launch or strike gets a musical stinger over the score (AUD-15).
@@ -448,6 +451,7 @@ function frame(prevTime: number): (t: number) => void {
     const events = sim.events.splice(0);
     for (const ev of events) view.spawn(ev, t);
     if (events.length > 0) playEvents(events, sim.curr);
+    soundStarts.drain((q) => audio.play(q.name, q.gain, q.opts));
     view.canvas.style.cursor = cursorCss(cursorFor(cursorState()));
     const curr = sim.curr;
     if (curr && curr.over && !resultShown) {
