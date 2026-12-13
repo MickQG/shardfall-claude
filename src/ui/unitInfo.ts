@@ -13,8 +13,10 @@ export interface UnitCard {
   hitsAir: boolean;
   regenerates: boolean;
   canAttack: boolean;
-  /** What an unarmed support unit does instead of fighting (repairing, carrying a squad), in plain words; null for others. */
+  /** What an unarmed support unit does instead of fighting (the Choir's healing), in plain words; null for others. */
   work: string | null;
+  /** It keeps firing while it moves (SKM-3, WLK-5, HRN-2, HRN-6). */
+  firesMoving: boolean;
   /** A hero's aura (HERO-9) in plain words, or null. */
   aura: string | null;
   /** What a crusher runs over (BAL-1, BAL-10, WLK-4), in plain words, or null for a unit that crushes nothing. */
@@ -40,10 +42,10 @@ export interface UnitStats {
   firepower: number;
 }
 
-/** Damage per second of a unit kind: damage times squad figures, 20 ticks a second over the cooldown (INF-7). */
+/** Damage per second of a unit kind: damage times squad figures and the shots of a volley, 20 ticks a second over the cooldown (INF-7). */
 export function firepower(d: UnitDef): number {
   const w = d.weapon;
-  return w ? Math.round(((w.damage * (d.squad ?? 1) * 20) / w.cooldown) * 10) / 10 : 0;
+  return w ? Math.round(((w.damage * (d.squad ?? 1) * (w.salvo?.count ?? 1) * 20) / w.cooldown) * 10) / 10 : 0;
 }
 
 export function unitStats(d: UnitDef): UnitStats {
@@ -59,7 +61,7 @@ export function statMax(): UnitStats {
 /** How full a bar is, 0..1: the square root of the share of the largest, so small units still show (INF-7). */
 export const statFill = (value: number, max: number): number => (max > 0 ? Math.sqrt(Math.max(0, value) / max) : 0);
 
-const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Repair and transport', walker: 'Anti-armour', heavyinf: 'Heavy infantry' };
+const ROLE: Record<UnitDef['role'], string> = { harvester: 'Harvester', infantry: 'Infantry', antiarmor: 'Anti-armour', scout: 'Scout', tank: 'Tank', artillery: 'Artillery', air: 'Air', raider: 'Raider', support: 'Support', walker: 'Anti-armour', heavyinf: 'Heavy infantry' };
 const ARMOUR: readonly [ArmorType, string][] = [
   ['light', 'Light'],
   ['heavy', 'Heavy'],
@@ -83,14 +85,17 @@ const toughness = (hp: number): UnitCard['toughness'] => (hp < 150 ? 'Fragile' :
 const speed = (s: number): UnitCard['speed'] => (s < 30 ? 'Slow' : s < 50 ? 'Average' : 'Fast');
 const range = (r: number): NonNullable<UnitCard['range']> => (r < 2 ? 'Melee' : r < 5 ? 'Short' : r < 8 ? 'Medium' : 'Long');
 
-/** What an unarmed unit does in place of fighting (INF-3, R3D-38): repairs and carries, in plain words, or null. */
+/** What an unarmed unit does in place of fighting (INF-3): the Choir's healing (SHB-15), in plain words, or null. */
 export function workOf(d: UnitDef): string | null {
-  if (d.weapon) return null;
-  const parts = [d.repair ? `repairs vehicles within ${d.repair.range} tiles` : '', d.carries?.length ? 'carries one infantry squad' : ''].filter(Boolean);
-  if (!parts.length) return null;
-  const text = parts.join('; ');
-  return text[0]!.toUpperCase() + text.slice(1);
+  if (d.weapon || !d.repair) return null;
+  return `Heals friendly units within ${d.repair.range} tiles`;
 }
+
+/** A rocket tank (the Hornet, HRN-6): a tank whose weapon looses a volley of rockets. */
+const ROCKET_TANK = 'Rocket tank';
+
+/** What a fast skirmisher that fires on the move says of it (HRN-6). */
+export const FIRES_MOVING_TEXT = 'Fires on the move';
 
 /** A hero's aura (HERO-9) in plain words, or null. */
 export const auraOf = (d: UnitDef): string | null => (d.aura ? `Boosts the firepower of friendly units within ${d.aura.range} tiles by ${d.aura.pct}%` : null);
@@ -127,7 +132,7 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         kind,
         name: d.name,
         cost: d.cost,
-        role: d.hero ? 'Hero tank' : ROLE[d.role],
+        role: d.hero ? 'Hero tank' : d.role === 'tank' && w?.type === 'rocket' && w.salvo ? ROCKET_TANK : ROLE[d.role],
         toughness: toughness(d.hp),
         speed: speed(d.speed),
         range: w ? range(w.range) : null,
@@ -135,6 +140,7 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         regenerates: d.regen !== undefined,
         canAttack: !!w,
         work: workOf(d),
+        firesMoving: !!d.firesMoving && !!w,
         aura: auraOf(d),
         crushes: crushesOf(d),
         uncrushable: d.uncrushable ? UNCRUSHABLE_TEXT : null,

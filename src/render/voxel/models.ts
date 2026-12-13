@@ -206,29 +206,49 @@ function hauler(): UnitModel {
   return { hull: m, loadPivot: { x: -4, y: 0, z: 6 } };
 }
 
+/** The Hornet's slate panels (HRN-3), as in the 3D view. */
+const SLATE = mat(0x6a7883, { metal: true });
+const SLATE_D = mat(0x404b54, { metal: true });
+
 /**
- * The Field Mender in the classic view (R3D-38): a six-wheeled hull with a team stripe, a low cab at the front, a crew
- * compartment at the back with a roof hatch (its light is drawn as an overlay while a squad is inside), and the repair arm
- * as a turret that turns toward what it mends.
+ * The Hornet in the classic view (HRN-3): a long, low wedge on two tracks, longer and flatter than the tank, with
+ * team-coloured side panels and a team chevron on the glacis; on a low, flat turret, two rocket pods side by side, each
+ * with three dark tube mouths.
  */
-function mender(): UnitModel {
-  const m = unit(22, 12, 9, [STEEL, STEEL_D, RUBBER, TEAM, GLASS, WARM]);
-  for (const x of [2, 9, 16]) for (const y of [0, 10]) box(m, x, y, 0, 4, 2, 4, 3); // wheels
-  box(m, 1, 2, 2, 20, 8, 2, 2); // chassis
-  box(m, 2, 1, 3, 18, 1, 1, 4); // team stripes
-  box(m, 2, 10, 3, 18, 1, 1, 4);
-  box(m, 14, 2, 4, 7, 8, 2, 1); // cab
-  box(m, 20, 3, 5, 1, 6, 1, 5); // windshield
-  box(m, 1, 2, 4, 12, 8, 4, 1); // crew compartment
-  box(m, 3, 4, 8, 4, 4, 1, 2); // hatch rim
-  box(m, 21, 3, 3, 1, 1, 1, 6); // headlights
-  box(m, 21, 8, 3, 1, 1, 1, 6);
-  const t = unit(14, 6, 6, [STEEL, STEEL_D, TEAM, GLASS]);
-  cylinder(t, 3, 3, 0, 2.2, 1, 2); // swivel
-  box(t, 3, 2, 1, 6, 2, 2, 1); // arm
-  box(t, 8, 2, 2, 4, 2, 2, 2);
-  box(t, 12, 2, 1, 2, 2, 2, 4); // emitter
-  return { hull: m, turret: { model: t, pivot: { x: 0, y: 0, z: 8 } }, loadPivot: { x: -6, y: 0, z: 9 } };
+function hornet(): UnitModel {
+  const h = unit(24, 12, 4, [SLATE, SLATE_D, RUBBER, TEAM, GLASS, WARM]);
+  for (const y of [0, 10]) {
+    box(h, 1, y, 0, 20, 2, 2, 2); // tracks
+    box(h, 0, y, 0, 1, 2, 1, 2);
+    box(h, 21, y, 0, 1, 2, 1, 2);
+  }
+  box(h, 0, 2, 1, 22, 8, 1, 1); // lower hull
+  box(h, 22, 3, 1, 2, 6, 1, 1); // the sharp nose
+  box(h, 1, 0, 1, 20, 1, 1, 1); // sloped side plates over the tracks
+  box(h, 1, 11, 1, 20, 1, 1, 1);
+  box(h, 1, 1, 2, 19, 10, 1, 0); // deck
+  box(h, 20, 2, 2, 2, 8, 1, 0); // glacis
+  box(h, 4, 0, 2, 13, 1, 1, 3); // team side panels
+  box(h, 4, 11, 2, 13, 1, 1, 3);
+  box(h, 17, 4, 3, 2, 1, 1, 3); // team chevron on the glacis
+  box(h, 17, 7, 3, 2, 1, 1, 3);
+  box(h, 18, 5, 3, 2, 2, 1, 3);
+  box(h, 1, 3, 3, 4, 6, 1, 1); // power vent at the tail
+  box(h, 0, 4, 2, 1, 4, 1, 4); // its lit slot
+  box(h, 23, 3, 1, 1, 1, 1, 4); // running lights
+  box(h, 23, 8, 1, 1, 1, 1, 4);
+  const t = unit(14, 14, 3, [SLATE, SLATE_D, TEAM, GUN, GLASS]);
+  cylinder(t, 7, 7, 0, 3.2, 2, 0); // low flat turret
+  cylinder(t, 7, 7, 2, 2.2, 1, 2); // team plate
+  for (const y of [0, 11]) {
+    box(t, 2, y, 0, 10, 3, 2, 1); // rocket pod
+    box(t, 12, y, 0, 1, 3, 2, 3); // its face, three tubes
+    box(t, 3, y + 1, 2, 6, 1, 1, 2); // team stripe on top
+  }
+  box(t, 5, 3, 0, 4, 1, 1, 1); // pylons
+  box(t, 5, 10, 0, 4, 1, 1, 1);
+  box(t, 10, 6, 2, 1, 2, 1, 4); // sensor
+  return { hull: h, turret: { model: t, pivot: { x: -2, y: 0, z: 3 } } };
 }
 
 function gorger(): UnitModel {
@@ -472,7 +492,7 @@ export const UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   hum_hauler: hauler,
   hum_paladin: paladin,
   hum_sentinel: sentinel,
-  hum_mender: mender,
+  hum_hornet: hornet,
   ali_gorger: gorger,
   ali_skitter: skitter,
   ali_spitter: spitter,

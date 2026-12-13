@@ -59,7 +59,6 @@ function traits(d: UnitDef): string {
   if (d.choir) t.push(`choir ${d.choir} tiles`);
   if (d.shatter) t.push(`shatter ${d.shatter}%`);
   if (d.repair) t.push(`repair ${d.repair.rate}/s${d.repair.area ? ' area' : ''} ${d.repair.range} tiles`);
-  if (d.carries?.length) t.push(`carries ${d.carries.map((k) => UNIT_DEFS[k]?.name ?? k).join(', ')}`);
   if (d.capacity) t.push(`carries ${d.capacity} shards`);
   return t.length ? t.join('; ') : '-';
 }

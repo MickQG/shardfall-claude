@@ -54,6 +54,11 @@ interface Look {
   acid?: AcidTint;
   /** A laser bolt (the Bastion's, HVY-5): a white-hot core drawn down the middle of the tracer. */
   core?: boolean;
+  /**
+   * A small rocket (the Hornet's barrage, HRN-3): a thin, short-lived smoke trail instead of a launcher's thick one, a
+   * flame at its tail, and a small burst where it lands.
+   */
+  thin?: boolean;
 }
 
 /** A Vrax acid's colours: its glow, the deep colour it fades to, and its pale heart. */
@@ -118,8 +123,6 @@ const CASCADE_RINGS: readonly (readonly [number, number])[] = [[0, 1.8], [80, 2.
 
 /** Shots fired by top-rank (elite) units glow in this colour instead of their weapon's own (BAL-7). */
 export const ELITE_SHOT = 0xd36bff;
-/** The green-blue of a Field Mender's repair stream (R3D-38). */
-export const REPAIR_COLOR = 0x4fffd0;
 
 /** How long a lance beam is held on its target, ms (SKM-4). */
 export const LANCE_BEAM_MS = 420;
@@ -135,9 +138,6 @@ const RAIL_BLUE = 0x8fd8ff;
 const RAIL_WHITE = 0xe8f8ff;
 /** When a dying walker bursts, ms after death: its legs have buckled and it has dropped onto its body (WLK-11). */
 export const WALKER_BURST_MS = 650;
-/** Welding sparks a second at a repair's contact point (half on lower quality), and how fast they fall, tiles per second squared (R3D-38). */
-export const WELD_SPARKS_PER_S = 120;
-export const WELD_G = 7;
 
 /**
  * How long a Shardborn prism beam is held on the target, and how long a Lens Array's continuous laser lasts after its
@@ -164,6 +164,20 @@ export function focusJunction(muzzle: THREE.Object3D, out: THREE.Vector3): THREE
 export const PALADIN_RED = 0xff3a2a;
 export const PALADIN_FLASH = 0xff5a3c;
 
+/** The green-blue of a repair drone's beam (DRN-2). */
+export const REPAIR_COLOR = 0x4fffd0;
+/**
+ * Welding sparks a second where a drone's beam lands (half on lower quality: a few, DRN-2), and how fast they fall, tiles
+ * per second squared.
+ */
+export const WELD_SPARKS_PER_S = 24;
+export const WELD_G = 7;
+
+/** The Hornet's rockets (HRN-3): the flame at their tails, how high they arc (a fraction of the distance, shallow), and how big each bursts where it lands, tiles. */
+export const BARRAGE_FLAME = 0xffb048;
+export const BARRAGE_ARC = 0.06;
+export const BARRAGE_BURST = 0.2;
+
 /** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
 export const PRISM_PINK = 0xff5fd0;
 const PRISM_HOT = 0xffc2f0;
@@ -182,6 +196,9 @@ export const LOOKS: Record<WeaponLook, Look> = {
   howitzer: { color: 0xffb060, intensity: 2.2, speed: 0, len: 0.22, width: 0.035, arc: 0.38, flash: 0.8, flashColor: 0xffb050, smokeTrail: true, hit: 'blast', shake: 0.08 },
   rocket: { color: 0xffa040, intensity: 2.6, speed: 0, len: 0.14, width: 0.03, arc: 0.12, flash: 0.22, flashColor: 0xffb060, smokeTrail: true, hit: 'blast', shake: 0.02 },
   // The Paladin's pod missiles (HERO-7): small, quick rockets lobbed on a steep arc with a smoke trail, red (HERO-12).
+  // The Hornet's barrage (HRN-3): six small, fast rockets, one from each pod tube in turn, on a shallow arc, each with a
+  // hot flame at its tail and a thin smoke trail, bursting small where it lands.
+  barrage: { color: BARRAGE_FLAME, intensity: 2.5, speed: 0, len: 0.2, width: 0.016, arc: BARRAGE_ARC, flash: 0.15, flashColor: 0xffc070, smokeTrail: true, hit: 'blast', shake: 0.01, thin: true },
   missile: { color: PALADIN_RED, intensity: 2.4, speed: 0, len: 0.55, width: 0.028, arc: MISSILE_ARC, flash: 0.3, flashColor: PALADIN_FLASH, smokeTrail: true, hit: 'blast', shake: 0.02 },
   claw: { color: 0xd8ffb0, intensity: 2.5, speed: 0, len: 0, width: 0.02, arc: 0, flash: 0, flashColor: 0, smokeTrail: false, hit: 'slash', shake: 0, bio: true },
   acid: { color: 0xb8ff40, intensity: 2, speed: 0, len: 0.1, width: 0.05, arc: 0.28, flash: 0.16, flashColor: 0xc8ff4a, smokeTrail: false, hit: 'acid', shake: 0, bio: true },
@@ -657,7 +674,7 @@ export class CombatFx {
   warnings: { at: Vec; r: number; start: number; end: number; glow: number; core: number; lastRing: number; lastMote: number; lastLight: number; sky: boolean }[] = [];
   /** Effects scheduled for later. */
   private later: { at: number; fn: (now: number) => void }[] = [];
-  /** When each welder (by key) last threw sparks, so the spray keeps its rate whatever the frame rate (R3D-38). */
+  /** When each repair drone (by key) last threw sparks, so the spray keeps its rate whatever the frame rate (DRN-2). */
   private welds = new Map<number, number>();
   /** Harvesters at work, by unit id (R3D-19): mining from a crystal or unloading into a refinery. */
   links = new Map<number, { from: Vec; to: Vec; until: number; organic: boolean; unload: boolean; last: number; seed: number }>();
@@ -1186,7 +1203,8 @@ export class CombatFx {
           const sp = r.range(1, 2.6);
           this.smoke.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(2.2, 4), vz: Math.sin(a) * sp, life: r.range(600, 1000), size0: 0.07, size1: 0.05, color0: 0x3a3228, alpha: 0.9, gravity: 9 }, now);
         }
-      } else if (L === LOOKS.missile) this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : 0.32, now, PALADIN_RED, SHOT_BLAST_DIM);
+      } else if (L === LOOKS.barrage) this.explosion(at, BARRAGE_BURST, now, 0xffa040, SHOT_BLAST_DIM);
+      else if (L === LOOKS.missile) this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : 0.32, now, PALADIN_RED, SHOT_BLAST_DIM);
       else this.explosion(at, splash > 0 ? 0.4 + splash * 0.4 : L === LOOKS.cannon ? 0.45 : 0.32, now, 0xffa040, SHOT_BLAST_DIM);
       return;
     }
@@ -1394,62 +1412,47 @@ export class CombatFx {
   }
 
   /**
-   * A Field Mender's repair stream (R3D-38), called every frame it mends: a thin green-blue beam from the arm's tip to the
-   * vehicle, flickering, with motes drifting along it now and then.
+   * A repair drone's beam (DRN-2), called every frame it mends: a thin green-blue beam from the drone's arm to the unit,
+   * flickering, with a mote drifting along it now and then, and a few welding sparks and a soft glow where it lands. No
+   * lights (PERF-5): the glow is particles in the existing pools.
    */
-  repairStream(from: Vec, to: Vec, now: number, key = 0, flickerLight = false): void {
+  repairStream(from: Vec, to: Vec, now: number, key = 0): void {
     const r = this.rng;
-    const flicker = 0.75 + 0.25 * Math.sin(now * 0.05);
-    this.beam(from, to, 0.018, REPAIR_COLOR, 1.6 * flicker, 45, now);
-    this.beam(from, to, 0.006, 0xd8fff6, 2.2 * flicker, 45, now);
-    if (r.next() < 0.3) {
+    const flicker = 0.75 + 0.25 * Math.sin(now * 0.05 + key);
+    this.beam(from, to, 0.012, REPAIR_COLOR, 1.4 * flicker, 45, now);
+    this.beam(from, to, 0.004, 0xd8fff6, 2 * flicker, 45, now);
+    if (r.next() < 0.15) {
       const k = r.range(0.2, 0.9);
-      this.glow.emit({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k, vx: (to.x - from.x) * 0.8, vy: (to.y - from.y) * 0.8 + 0.2, vz: (to.z - from.z) * 0.8, life: 220, size0: 0.05, size1: 0.02, color0: REPAIR_COLOR, alpha: 0.9 }, now);
+      this.glow.emit({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k, vx: (to.x - from.x) * 0.8, vy: (to.y - from.y) * 0.8 + 0.2, vz: (to.z - from.z) * 0.8, life: 220, size0: 0.04, size1: 0.015, color0: REPAIR_COLOR, alpha: 0.9 }, now);
     }
-    this.weld(to, from, now, key, flickerLight);
+    this.weld(to, from, now, key);
   }
 
   /**
-   * Welding at a repair's contact point (R3D-38): a steady spray of bright sparks, so many a second whatever the frame
-   * rate, thrown back off the hull toward the arm and out, falling under gravity; some bounce once off the ground and
-   * fade. A hot white glow sits on the point, and a pooled light flickers there when asked (no new lights, PERF-5).
+   * Welding where a repair beam lands (DRN-2): a few bright sparks a second, whatever the frame rate, thrown back toward
+   * the drone and out, falling under gravity, and a soft green-white glow on the point.
    */
-  weld(at: Vec, toward: Vec, now: number, key: number, flickerLight: boolean): void {
+  weld(at: Vec, toward: Vec, now: number, key: number): void {
     const r = this.rng;
     if (this.welds.size > 64) this.welds.clear();
     const last = this.welds.get(key) ?? now - 16;
     const rate = this.quality.rich ? WELD_SPARKS_PER_S : WELD_SPARKS_PER_S / 2;
-    const due = Math.min(8, ((now - last) / 1000) * rate);
+    const due = Math.min(4, ((now - last) / 1000) * rate);
     const n = Math.floor(due) + (r.next() < due % 1 ? 1 : 0);
     this.welds.set(key, now);
-    // Out of the hull, toward the arm, in the ground plane.
     let ox = toward.x - at.x;
     let oz = toward.z - at.z;
     const ol = Math.hypot(ox, oz) || 1;
     ox /= ol;
     oz /= ol;
-    const ground = this.groundAt(at.x, at.z);
     for (let i = 0; i < n; i++) {
       const a = r.range(-1.3, 1.3);
-      const sp = r.range(0.6, 2.0);
+      const sp = r.range(0.5, 1.6);
       const vx = (ox * Math.cos(a) - oz * Math.sin(a)) * sp;
       const vz = (oz * Math.cos(a) + ox * Math.sin(a)) * sp;
-      const vy = r.range(0.4, 2.2);
-      const life = r.range(320, 620);
-      // When it would reach the ground (y = ground + vy t - g t^2 / 2), it goes out there and maybe bounces.
-      const h = at.y - ground;
-      const land = (vy + Math.sqrt(vy * vy + 2 * WELD_G * h)) / WELD_G;
-      const flight = Math.min(life, land * 1000);
-      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx, vy, vz, life: flight, size0: 0.075, size1: 0.025, color0: 0xfff2b8, color1: 0xff8a20, alpha: 2.6, gravity: WELD_G }, now);
-      if (flight < life && r.next() < 0.55) {
-        const bx = at.x + vx * land;
-        const bz = at.z + vz * land;
-        const up = (WELD_G * land - vy) * 0.35;
-        this.later.push({ at: now + flight, fn: (t) => this.glow.emit({ x: bx, y: ground + 0.01, z: bz, vx: vx * 0.4, vy: up, vz: vz * 0.4, life: (life - flight) * 0.8 + 120, size0: 0.035, size1: 0.012, color0: 0xffc060, color1: 0xff5a10, alpha: 1.6, gravity: WELD_G }, t) });
-      }
+      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx, vy: r.range(0.4, 1.8), vz, life: r.range(220, 420), size0: 0.05, size1: 0.018, color0: 0xfff2b8, color1: 0xff8a20, alpha: 2.2, gravity: WELD_G }, now);
     }
-    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 70, size0: r.range(0.14, 0.22), size1: 0.08, color0: 0xffffff, color1: 0xbff8ff, alpha: 1.8 }, now);
-    if (flickerLight) this.light(at.x + ox * 0.15, at.y + 0.1, at.z + oz * 0.15, 0xc8f4ff, r.range(0.7, 1.3), 70, now, 3);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 70, size0: r.range(0.1, 0.16), size1: 0.06, color0: 0xffffff, color1: REPAIR_COLOR, alpha: 1.4 }, now);
   }
 
   /** A column of light drawn every frame for `life` ms, thinning and fading as it goes. */
@@ -2087,7 +2090,11 @@ export class CombatFx {
         } else if (!L.shard) this.streaks.add(this.w, this.v, L.width, s.color, L.intensity);
         if (now - s.lastTrail > 16) {
           s.lastTrail = now;
-          if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);
+          if (L.thin) {
+            // A small rocket (HRN-3): a thin wisp of smoke that thins out quickly, and a hot flame at its tail.
+            this.smoke.emit({ x: this.w.x, y: this.w.y, z: this.w.z, vy: 0.06, life: this.quality.rich ? 520 : 260, size0: 0.03, size1: 0.11, color0: 0xc4beb4, color1: 0x86827a, alpha: 0.38, drag: 1 }, now);
+            this.glow.emit({ x: this.w.x, y: this.w.y, z: this.w.z, life: 60, size0: L.width * 5, size1: L.width * 1.5, color0: 0xffffff, color1: L.color, alpha: 1.3 }, now);
+          } else if (L.smokeTrail) this.smoke.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vy: 0.1, life: this.quality.rich ? 900 : 400, size0: 0.05, size1: 0.28, color0: 0xb8b2a8, color1: 0x77736c, alpha: 0.42, drag: 1 }, now);
           this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, life: L.bio ? 220 : 90, size0: L.width * (L.bio ? 6 : 5), size1: L.width * 2, color0: s.color, color1: L.bio && s.color === L.color ? acidOf(L).deep : s.color, alpha: 1.1 * glowOf(L) }, now);
           if (L.bio) {
             // An acid glob drips glowing droplets and trails a wisp of green vapour (R3D-12).

@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { buildingDef, canCrush, DAMAGE_PCT, UNIT_DEFS, unitDef, type UnitDef } from '../../src/data/defs';
+import { NET_VERSION, sanitizeCommand } from '../../src/net/protocol';
+import { createGame, damageAgainst, FP, submit, tick, type Game, type MapDef, type SimEvent, type UnitSpawn } from '../../src/sim';
+import type { Unit } from '../../src/sim/state';
+
+const W = 40;
+const open = (): MapDef => ({ width: W, height: 30, heights: new Array<number>(W * 30).fill(0) });
+const game = (units: UnitSpawn[]): Game => createGame({ seed: 5, map: open(), units });
+const one = (g: Game, kind: string, owner = 0): Unit => g.state.units.find((u) => u.kind === kind && u.owner === owner)!;
+const centre = (t: number): number => t * FP + FP / 2;
+/** A target that stands still, never fights back and does not die. */
+const bag = (u: Unit): Unit => {
+  u.hp = 1_000_000;
+  u.auto = false;
+  return u;
+};
+const hornet = unitDef('hum_hornet');
+const rockets = hornet.weapon!;
+
+describe('HRN-1: the Hornet', () => {
+  it('HRN-1: an Aegis Motor Pool vehicle needing nothing else, in the Field Mender\'s place in the unit list, with its stats', () => {
+    expect(hornet).toMatchObject({ faction: 'human', name: 'Hornet', armor: 'light', hp: 320, speed: 58, vision: 8, cost: 750, buildTime: 420, builtAt: 'hum_factory', requires: [], role: 'tank' });
+    expect(buildingDef('hum_factory').name).toBe('Motor Pool');
+    expect(hornet.squad ?? 1).toBe(1);
+    expect(hornet.air).toBeFalsy();
+    expect(hornet.hero).toBeFalsy();
+    const kinds = Object.keys(UNIT_DEFS);
+    const at = kinds.indexOf('hum_hornet');
+    expect(kinds[at - 1]).toBe('hum_artillery');
+    expect(kinds[at + 1]).toBe('hum_bastion');
+    expect(kinds).not.toContain('hum_mender');
+  });
+
+  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 6, ground and air, 2 ticks apart, each landing 6 ticks after launch, then 80 ticks to reload', () => {
+    expect(rockets).toMatchObject({ damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
+    const g = game([
+      { owner: 0, kind: 'hum_hornet', tx: 10, ty: 10 },
+      { owner: 1, kind: 'hum_hauler', tx: 14, ty: 10 },
+    ]);
+    const h = one(g, 'hum_hornet');
+    const target = bag(one(g, 'hum_hauler', 1));
+    submit(g, { type: 'attack', player: 0, units: [h.id], target: target.id });
+    const launches: { tick: number; delay: number; flight: number }[] = [];
+    const hits: { tick: number; dealt: number }[] = [];
+    for (let i = 0; i < 140; i++) {
+      const t = g.state.tick;
+      const before = target.hp;
+      tick(g);
+      for (const e of g.state.events) if (e.t === 'shot' && e.src === h.id) launches.push({ tick: t + (e.delay ?? 0), delay: e.delay ?? 0, flight: e.flight });
+      if (target.hp < before) hits.push({ tick: t, dealt: before - target.hp });
+    }
+    // Two barrages in 140 ticks, 80 ticks apart.
+    expect(launches).toHaveLength(12);
+    const first = launches[0]!.tick;
+    expect(launches.slice(0, 6).map((l) => l.tick - first)).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(launches[6]!.tick - first).toBe(80);
+    expect(launches.every((l) => l.flight === 6)).toBe(true);
+    // Each rocket lands, and hurts, on its own tick 6 ticks after its launch.
+    const per = damageAgainst(rockets, unitDef('hum_hauler').armor);
+    expect(hits.slice(0, 6)).toEqual(launches.slice(0, 6).map((l) => ({ tick: l.tick + 6, dealt: per })));
+  });
+
+  it('HRN-1: it never crushes anything, even driving through an enemy squad', () => {
+    expect(hornet.crusher).toBeFalsy();
+    for (const k of Object.keys(UNIT_DEFS)) expect(canCrush('hum_hornet', k), k).toBe(false);
+    const g = game([
+      { owner: 0, kind: 'hum_hornet', tx: 6, ty: 10 },
+      { owner: 1, kind: 'hum_rifleman', tx: 12, ty: 10 },
+    ]);
+    bag(one(g, 'hum_rifleman', 1));
+    submit(g, { type: 'move', player: 0, units: [one(g, 'hum_hornet').id], x: centre(20), y: centre(10) });
+    const ev: SimEvent[] = [];
+    for (let i = 0; i < 200; i++) {
+      tick(g);
+      ev.push(...g.state.events);
+    }
+    expect(ev.some((e) => e.t === 'die' && e.crushed)).toBe(false);
+    expect(one(g, 'hum_rifleman', 1)).toBeDefined();
+  });
+});
+
+describe('HRN-2: a hit-and-run unit', () => {
+  it('HRN-2: faster than every other non-hero tank of every faction, slower than every scout', () => {
+    const defs = Object.entries(UNIT_DEFS) as [string, UnitDef][];
+    const tanks = defs.filter(([k, d]) => d.role === 'tank' && !d.hero && k !== 'hum_hornet');
+    const scouts = defs.filter(([, d]) => d.role === 'scout');
+    expect(new Set(tanks.map(([, d]) => d.faction))).toEqual(new Set(['human', 'alien', 'crystal']));
+    expect(scouts.length).toBeGreaterThanOrEqual(3);
+    for (const [k, d] of tanks) expect(hornet.speed, k).toBeGreaterThan(d.speed);
+    for (const [k, d] of scouts) expect(hornet.speed, k).toBeLessThan(d.speed);
+  });
+
+  it('HRN-2: on a move order it fires at an enemy in range without stopping', () => {
+    const drive = (withEnemy: boolean): { arrived: number; dealt: number } => {
+      const g = game([{ owner: 0, kind: 'hum_hornet', tx: 4, ty: 10 }, ...(withEnemy ? [{ owner: 1, kind: 'hum_hauler', tx: 16, ty: 13 }] : [])]);
+      const h = one(g, 'hum_hornet');
+      const foe = withEnemy ? bag(one(g, 'hum_hauler', 1)) : undefined;
+      const start = foe?.hp ?? 0;
+      submit(g, { type: 'move', player: 0, units: [h.id], x: centre(30), y: centre(10) });
+      let arrived = -1;
+      for (let i = 0; i < 600 && arrived < 0; i++) {
+        tick(g);
+        if (Math.floor(h.x / FP) === 30 && Math.floor(h.y / FP) === 10 && h.path.length === 0) arrived = g.state.tick;
+      }
+      return { arrived, dealt: foe ? start - foe.hp : 0 };
+    };
+    const alone = drive(false);
+    const past = drive(true);
+    expect(alone.arrived).toBeGreaterThan(0);
+    expect(past.dealt).toBeGreaterThan(0);
+    // It never slowed down for the fight: it arrives on the very same tick as with no enemy about.
+    expect(past.arrived).toBe(alone.arrived);
+  });
+
+  it('HRN-2: a barrage does more than twice a Bulwark shell to heavy armour, but less over its reload than a Bulwark firing all that time; rockets do less to light than to heavy', () => {
+    const shell = unitDef('hum_tank').weapon!;
+    const barrage = (armor: 'light' | 'heavy'): number => rockets.salvo!.count * damageAgainst(rockets, armor);
+    expect(barrage('heavy')).toBeGreaterThan(2 * damageAgainst(shell, 'heavy'));
+    // Over the Hornet's 80-tick reload the Bulwark deals 80 / 25 shells' worth.
+    expect(barrage('heavy') * shell.cooldown).toBeLessThan(damageAgainst(shell, 'heavy') * rockets.cooldown);
+    expect(DAMAGE_PCT.rocket.light).toBeLessThan(DAMAGE_PCT.rocket.heavy);
+    expect(damageAgainst(rockets, 'light')).toBeLessThan(damageAgainst(rockets, 'heavy'));
+  });
+});
+
+describe('HRN-7: the Field Mender is gone from the simulation', () => {
+  it('HRN-7: no unit carries a squad or repairs a single vehicle; the network refuses board and unload; the network version went up', () => {
+    for (const [k, d] of Object.entries(UNIT_DEFS)) {
+      expect('carries' in d, k).toBe(false);
+      if (d.repair) expect(d.repair.area, k).toBe(true);
+    }
+    expect(sanitizeCommand({ type: 'board', units: [1], carrier: 2 }, 0)).toBeNull();
+    expect(sanitizeCommand({ type: 'unload', units: [1] }, 0)).toBeNull();
+    expect(NET_VERSION).toBe(17);
+  });
+});

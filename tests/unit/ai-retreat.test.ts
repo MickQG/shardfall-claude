@@ -189,7 +189,7 @@ describe('retreat (AI-37)', () => {
   it('AI-47: in an overwhelmed group its melee units make no fighting retreat: they run to the fallback point with a plain move, and no attack-move sends them back; its ranged units still fight when they cannot outrun the enemy', () => {
     expect(MELEE_REACH).toBe(2);
     expect(['ali_skitter', 'ali_stalker', 'ali_brute'].every(isMelee)).toBe(true);
-    expect(['ali_spitter', 'hum_rifleman', 'hum_tank', 'hum_mender'].some(isMelee)).toBe(false);
+    expect(['ali_spitter', 'hum_rifleman', 'hum_tank', 'hum_hornet'].some(isMelee)).toBe(false);
     expect(DEFAULT_RULES.meleeRun).toBe(true);
     // The pure rule's choice is the same for any faction, so the bench's Aegis AI is given Vrax units.
     const play = (army: string[], rules?: Partial<typeof DEFAULT_RULES>) => {

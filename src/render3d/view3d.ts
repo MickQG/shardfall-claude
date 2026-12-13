@@ -26,8 +26,9 @@ import { planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
-import { MENDER_HATCH, MENDER_TIP } from './mender3d';
-import { heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
+import { buildingRings, heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
+import { DRONE_SCALE, DRONE_TIP, droneShape } from './drones3d';
+import { assignDrones, DRONE_BOB, DRONE_BOB_RATE, DRONE_NEAR, homeSpot, mendSpot, newDrones, stepDrone, type Drone } from '../render/drones';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
 import { DEFAULT_TARGET, scatterKind, shotScatter, wallEnd, type Offset, type ScatterKind, type ScatterTarget } from './scatter';
 import { BREAK_FIRST_MS, pieceAt, planBreakup, type Piece, type PieceStart } from './breakup';
@@ -98,13 +99,6 @@ const CRASH_CARRY = 0.8;
 
 /** How long a fallen squad member stays before it has sunk away, ms (R3D-15). */
 const FALLEN_MS = 2600;
-/** How long a Field Mender's arm takes to unfold to what it mends, and to fold back onto the roof, ms (R3D-38). */
-export const ARM_UNFOLD_MS = 650;
-export const ARM_FOLD_MS = 900;
-/** How far unfolded the arm must be before the repair stream and sparks show (R3D-38). */
-const ARM_READY = 0.85;
-/** How often the welding light at the contact point flickers anew, ms (R3D-38). */
-const WELD_FLICKER_MS = 110;
 /** How long a dying hover hull takes to drop onto the ground, ms (SKM-4). */
 const HOVER_DROP_MS = 350;
 // How high air units fly (SHB-2): shared with picking, so a click lands on the body where it is drawn (CTL-23).
@@ -210,13 +204,9 @@ interface UnitObj {
   work: number;
   /** The howitzer's barrel elevation, 0 in its travel lock .. 1 raised (R3D-32), and when the hauler last breathed vapour. */
   elev: number;
-  /** Has a gun or arm that pitches toward its target (SKM-4, R3D-38), and how far up it points, radians, eased. */
+  /** Has a gun that pitches toward its target (SKM-4), and how far up it points, radians, eased. */
   pitches: boolean;
   aimPitch: number;
-  /** A Field Mender's crane arm: how far it is unfolded, 0 folded on the roof .. 1 reaching out (R3D-38). */
-  arm: number;
-  /** When its welding light last flickered, ms (R3D-38). */
-  lastWeld: number;
   /** The hauler's stop settle (R3D-30). */
   settle: Settle;
   lastPuff: number;
@@ -254,6 +244,9 @@ interface BuildingObj {
   drawn: number;
   /** A refinery's dock, drawn on its pad beside the building (R3D-22). */
   dock: { rig: RigInst; root: THREE.Group } | null;
+  /** A Motor Pool's repair drones (DRN-2): the units the simulation says they mend, and the drones as drawn (made when first shown). */
+  mending: readonly number[];
+  drones: Drone[] | null;
 }
 
 interface PendingShot {
@@ -263,8 +256,6 @@ interface PendingShot {
   e: Extract<SimEvent, { t: 'shot' }>;
   look: RigDef['weapon'];
   to: THREE.Vector3;
-  /** A passenger's shot: the carrier it fires from, out of its hatch (SQD-4, R3D-38). */
-  carrier?: UnitObj;
   /** A volley's shot: the muzzle it leaves from (SHB-12, SHB-19), else the next in turn. */
   muzzle?: number;
   /** Where the shot starts when not at a muzzle: a prism bounce leaves the first unit it hit (SHB-8, SHB-19). */
@@ -331,8 +322,6 @@ export class View3D {
   private pending: PendingShot[] = [];
   /** Missiles of a Paladin's salvo waiting to leave their pods (HERO-7). */
   private missiles: { at: number; src: UnitObj; side: number; to: THREE.Vector3; flightMs: number; elite: boolean }[] = [];
-  /** Passenger squads by id, with the carrier each rides in (SQD-4, R3D-38): their shots leave from its hatch. */
-  private riders = new Map<number, UnitObj>();
   private missileTurn = 0;
   /** Shots each shooter has fired so far, by id: picks where each lands on its target (AIM-3). Render state only. */
   private shotCount = new Map<number, number>();
@@ -392,7 +381,7 @@ export class View3D {
   private badgeGeos = new Map<BadgeShape, { fill: THREE.BufferGeometry; edge: THREE.BufferGeometry }>();
   private ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
   private ringMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false });
-  /** A selected Field Mender's repair reach (R3D-38) and a hero's aura (HERO-9): thin rings, drawn with the selection rings' material. */
+  /** A selected hero's aura (HERO-9): thin rings, drawn with the selection rings' material. */
   private reachGeo = new THREE.RingGeometry(0.975, 1, 96).rotateX(-Math.PI / 2);
   private reachTint = new THREE.Color();
   /** Order acknowledgement rings (UI-13); its opacity fades with the newest marker (they rarely overlap in time). */
@@ -408,6 +397,8 @@ export class View3D {
   private uiP = new THREE.Vector3();
   private uiC = new THREE.Color();
   private uiQ = new THREE.Quaternion();
+  /** A drone's turn (DRN-2), apart from `uiQ`, which the flat UI pieces keep at rest. */
+  private droneQ = new THREE.Quaternion();
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private host: HTMLElement | null = null;
@@ -839,10 +830,8 @@ export class View3D {
       drum: 0,
       work: 0,
       elev: 0,
-      pitches: figures[0]!.anims.some((a) => a.anim.k === 'aim' || (a.anim.k === 'crane' && a.anim.lo !== undefined)),
+      pitches: figures[0]!.anims.some((a) => a.anim.k === 'aim'),
       aimPitch: 0,
-      arm: 0,
-      lastWeld: 0,
       settle: restingSettle(),
       lastPuff: 0,
       alive: size,
@@ -925,25 +914,18 @@ export class View3D {
           src.strikes++;
         }
       } else {
-        // A passenger fires out of its carrier's hatch (SQD-4, R3D-38).
-        const carrier = src ? undefined : this.riders.get(e.src);
-        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz), ...(carrier ? { carrier } : {}), ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
+        this.pending.push({ at: now + plan.delayMs, src, figure: 0, e, look, to: this.shotEnd(e.src, shot, 0, kind, tx, base, tz, dx, dz), ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}) });
       }
       return;
     }
     if (e.t === 'mend') {
-      // Sparks where the repair lands, each time it does (R3D-38).
-      const [x, z] = P(e.x, e.y);
-      const m = this.units.get(e.id);
       const u = this.units.get(e.to);
       if (e.area) {
         // The Choir heals all round it at once (SHB-15, SHB-19): a soft regrowth glint on each unit it heals, itself
         // included, not a beam to each; cheap, since many come on one tick.
         if (u && !u.dying && this.inView(u.x, u.groundY, u.z, 1)) this.fx.regrow(this.v.set(u.x, u.groundY + airY(u.def) + u.def.height * (u.def.scale ?? 1) * 0.5, u.z), u.def.radius * (u.def.scale ?? 1), now);
-        return;
       }
-      // The Choir regrows crystal (SHB-15, SHB-19): glinting splinters, not welding sparks.
-      this.fx.sparks(this.mendContact(m ? m.x : x, m ? m.z : z, e.to, u ? u.x : x, u ? u.z : z, this.v), m && kindStyle(m.kind) === 'crystal' ? 'crystal' : 'metal', now);
+      // A Motor Pool's drone mend (DRN-2) is drawn by its drone, beaming while it hovers by the unit (animateDrones).
       return;
     }
     if (e.t === 'shatter') {
@@ -1169,14 +1151,6 @@ export class View3D {
       } else if (p.from) {
         // A prism bounce (SHB-8): from the first unit hit to the second.
         this.fx.shot(look, p.from, p.to, flight, now, p.e.elite === true);
-      } else if (p.carrier) {
-        // Out of the carrier's roof hatch (R3D-38).
-        const c = p.carrier;
-        const h = c.motion.heading;
-        const from = new THREE.Vector3(c.x + Math.cos(h) * MENDER_HATCH[0], c.groundY + MENDER_HATCH[1] + 0.08, c.z + Math.sin(h) * MENDER_HATCH[0]);
-        this.v2.subVectors(p.to, from).normalize();
-        this.fx.muzzle(look, from, this.v2, now);
-        this.fx.shot(look, from, p.to, flight, now, p.e.elite === true);
       } else {
         // The shooter is not drawn (out of sight): start at its position.
         const from = new THREE.Vector3(p.e.x / FP, this.groundAt(p.e.x / FP, p.e.y / FP) + 0.3, p.e.y / FP);
@@ -1528,7 +1502,6 @@ export class View3D {
     for (const b of snap?.buildings ?? []) buildingAt.set(b.id, b);
     const seen = this.seenIds;
     seen.clear();
-    this.riders.clear();
     for (const u of units) {
       seen.add(u.id);
       let o = this.units.get(u.id);
@@ -1567,24 +1540,18 @@ export class View3D {
       if (u.load > o.load) o.mineAt = t;
       else if (u.load < o.load) o.unloadAt = t;
       o.load = u.load;
-      // A Field Mender's hatch light shows while a squad is inside, and its passenger's shots leave from it (R3D-38).
-      if (u.cargo) {
-        o.load = 1;
-        this.riders.set(u.cargo.id, o);
-      }
       o.groundY += (this.groundAt(o.x, o.z) - o.groundY) * Math.min(1, dt * 10);
       const max = maxHpOf(u.kind, u.rank);
       this.setAlive(o, squadAlive(u.kind, u.hp, max), t);
-      // Aim: the current target (GFX-10), else a recently fired direction, else straight ahead; a Field Mender's arm turns
-      // toward what it mends (R3D-38).
-      const aimId = u.mend ?? u.target;
+      // Aim: the current target (GFX-10), else a recently fired direction, else straight ahead.
+      const aimId = u.target;
       const tgt = aimId >= 0 ? byId.get(aimId) : undefined;
       const tb = !tgt && aimId >= 0 ? buildingAt.get(aimId) : undefined;
       if (tgt) o.aim = Math.atan2(tgt.ty - o.z, tgt.tx - o.x);
       else if (tb) o.aim = Math.atan2(tb.ty + buildingDef(tb.kind).h / 2 - o.z, tb.tx + buildingDef(tb.kind).w / 2 - o.x);
       const aiming = !!tgt || !!tb || t <= o.aimHold;
       o.turretYaw = turnToward(o.turretYaw, aiming ? o.aim : o.motion.heading, TURRET_RATE * dt);
-      // A gun or arm that pitches (the Skimmer's lance, SKM-4; the Mender's arm, R3D-38) tilts toward the middle of its
+      // A gun that pitches (the Skimmer's lance, SKM-4) tilts toward the middle of its
       // target, and back to level without one.
       if (o.pitches) {
         let want = 0;
@@ -1597,8 +1564,6 @@ export class View3D {
         }
         o.aimPitch += (want - o.aimPitch) * Math.min(1, dt * 5);
       }
-      // A Field Mender unfolds its arm while it mends and folds it back onto the roof after (R3D-38).
-      if (u.kind === 'hum_mender') o.arm = slew(o.arm, u.mend !== undefined ? 1 : 0, dt, ARM_UNFOLD_MS, ARM_FOLD_MS);
       this.poseUnit(o, aiming, t, dt);
       // UI: selection ring on the ground, health bar over the model (both instanced, R3D-13).
       const sel = vs.selectedUnits.has(u.id);
@@ -1610,7 +1575,7 @@ export class View3D {
         // A hero always stands in its ring, dim until selected, in place of the selection ring (HERO-10); only units in the list are drawn, so a hero in the fog has none.
         if (heroR !== null) this.ringAt(o.x, o.groundY + 0.03, o.z, heroR * (1 + 0.35 * fl), o.team, fl, heroRingLevel(sel));
         else if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
-        // A selected Field Mender shows how far it repairs (R3D-38, CMB-16), a selected hero how far its aura reaches (HERO-9).
+        // A selected hero shows how far its aura reaches (HERO-9).
         if (sel) {
           for (const r of selectedRings(u.kind)) {
             this.uiM.compose(this.uiP.set(o.x, o.groundY + 0.035, o.z), this.uiQ, this.uiS.set(r.range, 1, r.range));
@@ -1637,8 +1602,6 @@ export class View3D {
       }
       if (this.inView(o.x, o.root.position.y, o.z, def.radius + (o.members.length ? 0.5 : 0))) {
         this.drawUnit(o, this.tint.setRGB(1, 1, 1), t);
-        // The repair stream from the arm's tip to what it mends (R3D-38).
-        if (tgt && u.mend !== undefined) this.mendStream(o, tgt, t);
       }
     }
     for (const [id, o] of this.units) {
@@ -1655,30 +1618,50 @@ export class View3D {
   }
 
   /**
-   * A Field Mender's repair stream (R3D-38), once its arm is out: from the tool head's tip, whose matrices are current, to
-   * the contact point on the side of the vehicle it mends facing the tip, where welding sparks spray and a light flickers.
+   * A Motor Pool's repair drones (DRN-2): idle, they circle just above its roof; each unit its drones mend draws one,
+   * which flies there at a fixed speed, hovers beside it facing it and, once there, plays its repair beam onto it,
+   * following it as it moves; then it flies home. Drawn with the other instanced parts; the beam and sparks use the
+   * effect pools (no lights, PERF-5).
    */
-  private mendStream(o: UnitObj, to: RenderUnit, t: number): void {
-    if (o.arm < ARM_READY) return;
-    const tool = o.figures[0]?.drawn.find((d) => d.geo === 'tool');
-    if (!tool) return;
-    const from = this.v.set(...MENDER_TIP).applyMatrix4(tool.obj.matrixWorld);
-    const at = this.mendContact(from.x, from.z, to.id, to.tx, to.ty, this.v2);
-    const weld = t - o.lastWeld > WELD_FLICKER_MS;
-    if (weld) o.lastWeld = t;
-    this.fx.repairStream(from, at, t, o.seed, weld);
+  private animateDrones(id: number, o: BuildingObj, t: number, dt: number): void {
+    const roof = o.y + o.def.height;
+    o.drones ??= newDrones(o.x, o.z, roof, t);
+    const drones = o.drones;
+    assignDrones(drones, o.mending);
+    const geo = this.shapeGeo('hum_drone/body', droneShape, o.team);
+    drones.forEach((d, slot) => {
+      const u = d.target !== null ? this.units.get(d.target) : undefined;
+      if (u && !u.dying) {
+        const k = u.def.scale ?? 1;
+        const goal = mendSpot(u.x, u.z, u.groundY + airY(u.def), u.def.height * k, u.def.radius * k * 0.6, o.x, o.z, slot);
+        d.mending = stepDrone(d, goal, dt, (x, z) => this.groundAt(x, z), { x: u.x, z: u.z }) < DRONE_NEAR;
+      } else {
+        stepDrone(d, homeSpot(o.x, o.z, roof, slot, t), dt, (x, z) => this.groundAt(x, z));
+        d.mending = false;
+      }
+      const bob = Math.sin((t / 1000) * DRONE_BOB_RATE + slot * 2.1) * DRONE_BOB;
+      if (!this.inView(d.x, d.y, d.z, 0.4)) return;
+      this.droneQ.setFromAxisAngle(this.v.set(0, 1, 0), -d.yaw);
+      this.uiM.compose(this.uiP.set(d.x, d.y + bob, d.z), this.droneQ, this.uiS.setScalar(DRONE_SCALE));
+      if (geo.lit) this.inst.push(`hum_drone/body|${o.team}|L`, geo.lit, this.metalMat, true, this.uiM, this.tint.setScalar(1), 0, geo.shadow ?? null);
+      if (geo.glow) this.inst.push(`hum_drone/body|${o.team}|G`, geo.glow, this.glowMat, false, this.uiM, this.tint.setScalar(1));
+      if (u && d.mending) {
+        const from = this.v.set(...DRONE_TIP).multiplyScalar(DRONE_SCALE).applyQuaternion(this.droneQ).add(this.uiP);
+        const to = this.mendContact(from.x, from.z, u, this.v2);
+        this.fx.repairStream(from, to, t, id * 4 + slot);
+      }
+    });
   }
 
-  /** Where a repair lands on unit `id` at (`tx`, `ty`): on its side facing (`fx`, `fz`), at about half its height (R3D-38). */
-  private mendContact(fx: number, fz: number, id: number, tx: number, ty: number, out: THREE.Vector3): THREE.Vector3 {
-    const target = this.units.get(id);
-    const k = target ? (target.def.scale ?? 1) : 1;
-    const y = this.groundAt(tx, ty) + (target ? Math.min(0.45, target.def.height * k * 0.55) : 0.3);
-    const dx = fx - tx;
-    const dz = fz - ty;
+  /** Where a repair beam lands on unit `u`: on its side facing (`fx`, `fz`), about half way up it (DRN-2). */
+  private mendContact(fx: number, fz: number, u: UnitObj, out: THREE.Vector3): THREE.Vector3 {
+    const k = u.def.scale ?? 1;
+    const y = u.groundY + airY(u.def) + Math.min(0.45, u.def.height * k * 0.55);
+    const dx = fx - u.x;
+    const dz = fz - u.z;
     const d = Math.hypot(dx, dz);
-    const r = target && d > 1e-3 ? Math.min(d * 0.8, target.def.radius * k * 0.6) / d : 0;
-    return out.set(tx + dx * r, y, ty + dz * r);
+    const r = d > 1e-3 ? Math.min(d * 0.8, u.def.radius * k * 0.6) / d : 0;
+    return out.set(u.x + dx * r, y, u.z + dz * r);
   }
 
   private drawUnit(o: UnitObj, tint: THREE.Color, t: number): void {
@@ -1849,7 +1832,6 @@ export class View3D {
         feed: o.work,
         elev: o.elev,
         aim: o.aimPitch,
-        arm: o.arm,
         pod: podOpen(t - o.podSince, salvoOf(o.kind, this.msPerTick)),
       };
       poseRig(f, rp);
@@ -2089,12 +2071,13 @@ export class View3D {
         // Only the viewer's own new buildings rise from the ground (GFX-1).
         const born = this.seeded && b.owner === vs.viewer && !this.known.has(b.id) ? vs.time : -Infinity;
         const yaw = b.owner === 0 ? Math.PI / 4 : (-3 * Math.PI) / 4;
-        o = { kind: b.kind, team: OWNER_COLORS[b.owner] ?? 0xffffff, def, rig, root, ring, born, x, z, y, hpFrac: 1, aim: yaw, aimHold: 0, turretYaw: yaw, turreted: rig.anims.some((a) => a.anim.k === 'turret'), lastFire: -1e9, muzzleTurn: 0, dying: null, lastSmoke: 0, nextSpark: 0, drawn: -1, dock };
+        o = { kind: b.kind, team: OWNER_COLORS[b.owner] ?? 0xffffff, def, rig, root, ring, born, x, z, y, hpFrac: 1, aim: yaw, aimHold: 0, turretYaw: yaw, turreted: rig.anims.some((a) => a.anim.k === 'turret'), lastFire: -1e9, muzzleTurn: 0, dying: null, lastSmoke: 0, nextSpark: 0, drawn: -1, dock, mending: [], drones: null };
         this.buildings.set(b.id, o);
         this.known.add(b.id);
       }
       o.hpFrac = b.hp / Math.max(1, d.hp);
       o.ring.visible = vs.selectedBuilding === b.id;
+      o.mending = b.drones ?? [];
     }
     this.seeded = true;
     for (const [id, o] of this.buildings) {
@@ -2153,6 +2136,14 @@ export class View3D {
         else o.dock.root.position.y = o.root.position.y;
         o.dock.root.updateMatrixWorld(true);
         this.drawRig(o.dock.rig, this.tint.setScalar(tint), 1);
+      }
+      if (o.dying === null && k >= 1 && buildingDef(o.kind).drones) this.animateDrones(id, o, t, dt);
+      // A selected Motor Pool shows how far its drones reach (DRN-2).
+      if (vs.selectedBuilding === id && o.dying === null) {
+        for (const r of buildingRings(o.kind)) {
+          this.uiM.compose(this.uiP.set(o.x, o.y + 0.035, o.z), this.uiQ, this.uiS.set(r.range, 1, r.range));
+          this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75), 3);
+        }
       }
       if (!visible || o.dying !== null || k < 1) continue;
       // Health bar while selected or below half health (R3D-20), sized to the building.

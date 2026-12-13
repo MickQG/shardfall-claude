@@ -27,8 +27,8 @@ const AEGIS_OWNER = 0;
 const VRAX_OWNER = 1;
 
 /**
- * Each Shardborn unit's Aegis and Vrax counterparts for the scale row, by role. The Vrax have no support unit: the Choir
- * stands beside the Glare Skimmer, the Vrax's other heavy hovering unit, for scale.
+ * Each Shardborn unit's Aegis and Vrax counterparts for the scale row, by role. Neither has a support unit: the Choir
+ * stands beside the Hornet (HRN-7) and the Glare Skimmer, mid-tier vehicles, for scale.
  */
 export const COUNTERPARTS: Readonly<Record<string, readonly [string, string]>> = {
   shb_tumbler: ['hum_hauler', 'ali_gorger'],
@@ -37,7 +37,7 @@ export const COUNTERPARTS: Readonly<Record<string, readonly [string, string]>> =
   shb_flicker: ['hum_buggy', 'ali_stalker'],
   shb_geode: ['hum_tank', 'ali_brute'],
   shb_lens: ['hum_artillery', 'ali_lobber'],
-  shb_choir: ['hum_mender', 'ali_skimmer'],
+  shb_choir: ['hum_hornet', 'ali_skimmer'],
   shb_facetguard: ['hum_bastion', 'ali_carapace'],
   shb_monolith: ['hum_sentinel', 'ali_thresher'],
   shb_heartstone: ['hum_paladin', 'ali_strider'],

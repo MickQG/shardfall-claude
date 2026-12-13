@@ -119,7 +119,7 @@ function loosePieces(kind: string): string[] {
 }
 
 describe('restyled models have no loose pieces', () => {
-  for (const [kind, name] of [['hum_hauler', 'Shard Hauler'], ['hum_tank', 'Bulwark Tank'], ['hum_artillery', 'Hammer Artillery'], ['ali_brute', 'Brute']] as const) {
+  for (const [kind, name] of [['hum_hauler', 'Shard Hauler'], ['hum_tank', 'Bulwark Tank'], ['hum_artillery', 'Hammer Artillery'], ['hum_hornet', 'Hornet'], ['ali_brute', 'Brute']] as const) {
     it(`R3D-35 R3D-37: no piece of the ${name} hangs in the air: at rest every piece is joined to the rest of the model within 0.03 tiles`, () => {
       expect(loosePieces(kind)).toEqual([]);
     }, 30_000);

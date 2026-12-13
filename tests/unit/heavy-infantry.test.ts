@@ -4,7 +4,7 @@ import { kitOf } from '../../src/ai/kit';
 import { rifleOf } from '../../src/ai/steamroll';
 import { canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
-import { createGame, FP, isVehicle, snapshot, submit, tick, type Command, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
+import { createGame, FP, snapshot, submit, tick, type Command, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
 import { aiRules } from '../matches/aiRules';
 import { open } from './battle';
 
@@ -36,8 +36,6 @@ describe('heavy infantry in the data (spec 036)', () => {
       for (const x of plain) expect(d.speed, `${k} vs ${x}`).toBeGreaterThan(unitDef(x).speed);
       // The AI's basic infantry is still the rifle squad, not the heavy one.
       expect(rifleOf(f)).not.toBe(k);
-      // A squad of two: never a vehicle a Field Mender repairs.
-      expect(isVehicle(k)).toBe(false);
     }
     expect(rifleOf('human')).toBe('hum_rifleman');
     expect(rifleOf('alien')).toBe('ali_skitter');

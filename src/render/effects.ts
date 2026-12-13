@@ -74,6 +74,27 @@ export const SHB_CHARGE_2D: Readonly<Record<string, { ms: number; r: number }>> 
 export const CHARGE_HELD_2D = 800;
 
 /**
+ * The Hornet's barrage in the classic view (HRN-3): each small rocket rises this high on its shallow arc, px, is drawn this
+ * big, px, and bursts this big where it lands, px (a tank shell's burst grows to 16).
+ */
+export const BARRAGE_2D = { lift: 9, rocket: 2, burst: 7 } as const;
+
+/**
+ * Where rocket `volley` (0..5) of a Hornet's barrage leaves and lands, px from the unit's and the target's centre
+ * (HRN-3): from the left and right pods in turn, across the line of fire (`ang`, radians on screen), and spread over
+ * the target so the six bursts do not stack.
+ */
+export function barrageOffset2D(volley: number, ang: number): { from: { x: number; y: number }; to: { x: number; y: number } } {
+  const side = volley % 2 === 0 ? 1 : -1;
+  const across = { x: -Math.sin(ang), y: Math.cos(ang) };
+  const spread = ((volley * 5) % 6) / 5 - 0.5;
+  return {
+    from: { x: across.x * side * 4, y: across.y * side * 4 },
+    to: { x: across.x * spread * 14 + Math.cos(ang) * (volley % 3 - 1) * 3, y: across.y * spread * 14 + Math.sin(ang) * (volley % 3 - 1) * 3 },
+  };
+}
+
+/**
  * The colour of a shot of `weapon` fired by a unit of `kind` in the classic view: the elite colour (BAL-7), the Paladin's
  * red (HERO-12), the Shardborn's crystal colours (SHB-20), else the weapon's own.
  */
@@ -138,6 +159,15 @@ export class Effects {
     let now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
+    // The Hornet's barrage (HRN-3): each rocket leaves its own pod, the sides in turn, and lands a little apart from the rest.
+    const barrage = kind === 'hum_hornet';
+    if (barrage) {
+      const v = barrageOffset2D(e.volley ?? 0, Math.atan2(b.y - a.y, b.x - a.x));
+      a.x += v.from.x;
+      a.y += v.from.y;
+      b.x += v.to.x;
+      b.y += v.to.y;
+    }
     const color = shotColor2D(e.weapon, kind, e.elite === true);
     const aY = a.y - (e.air ? 0 : 10);
     // A Shardborn beam gathers a glow at its muzzle first (SHB-45); the flash and beam follow when it is full.
@@ -170,13 +200,13 @@ export class Effects {
       const arc = e.weapon === 'blast' && e.flight > 10;
       // The Carapace hurls a large green acid blob on a gentle arc, dripping as it flies, splattering where it lands (HVY-5).
       const blob = kind === 'ali_carapace';
-      const lift = arc ? 60 : blob ? 18 : 0;
+      const lift = arc ? 60 : blob ? 18 : barrage ? BARRAGE_2D.lift : 0;
       this.add(life, now, (k, g) => {
         const x = a.x + (b.x - a.x) * k;
         const y = aY + (b.y - aY) * k - Math.sin(k * Math.PI) * lift;
         g.clear();
         if (blob) g.circle(x, y, CARAPACE_BLOB_2D + 3).fill({ color, alpha: 0.3 });
-        g.circle(x, y, blob ? CARAPACE_BLOB_2D : arc ? 4 : 3).fill(color);
+        g.circle(x, y, blob ? CARAPACE_BLOB_2D : arc ? 4 : barrage ? BARRAGE_2D.rocket : 3).fill(color);
         if (blob) g.circle(x - 2, y - 2, 2.5).fill({ color: 0xdcfff0, alpha: 0.85 });
         // Smoke trail; a blob drips green instead.
         for (let i = 1; i <= 4; i++) {
@@ -193,7 +223,7 @@ export class Effects {
         g.clear();
         if (t <= 0) return;
         if (!blob) {
-          g.circle(b.x, b.y - 6, 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+          g.circle(b.x, b.y - 6, barrage ? BARRAGE_2D.burst * (0.5 + t) : 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
           return;
         }
         // A green splat: a spreading pool and droplets thrown out round it.

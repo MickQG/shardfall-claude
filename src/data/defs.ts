@@ -94,9 +94,9 @@ export interface UnitDef {
    */
   turnRate?: number;
   /**
-   * A repair vehicle (CMB-16, CMB-17): hit points a second it restores to one damaged friendly vehicle within `range`
-   * tiles (`rate`), and to itself at all times (`self`). With `area` it regrows every damaged unit of its owner whose
-   * centre is within `range` tiles of its own instead, every kind and itself included (the Choir, SHB-15).
+   * An area mender (the Choir, SHB-15): once a second it regrows `rate` hit points on every damaged unit of its owner
+   * whose centre is within `range` tiles of its own, every kind and itself included. `area` must be set: no unit mends
+   * a single vehicle any more (HRN-7). `self` is unused (0).
    */
   repair?: { rate: number; range: number; self: number; area?: boolean };
   /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Choir, SHB-15). */
@@ -114,8 +114,6 @@ export interface UnitDef {
   choir?: number;
   /** Shatter (SHB-11): on death, this percent of its cost forms as shards on its tile. */
   shatter?: number;
-  /** Unit kinds it carries as its one passenger, a squad that fires from inside (SQD-3). */
-  carries?: readonly string[];
   /**
    * Only these may target or damage it (SHB-40): weapons of one of `types`; with `heroes`, any hero's weapons; and with
    * `highReach`, any weapon marked `highReach`. Every other weapon passes it over, its splash and bounces included;
@@ -160,8 +158,18 @@ export interface BuildingDef {
    * `reach` tiles of it (Chebyshev), and pays its owner for them.
    */
   mines?: { every: number; take: number; reach: number };
+  /**
+   * Repair drones (DRN-1, the Aegis Motor Pool): once a second it mends up to `count` of its owner's damaged units whose
+   * centre is within `range` tiles of its footprint, `rate` hit points each, the most damaged first.
+   */
+  drones?: { count: number; range: number; rate: number };
   tier: 1 | 2 | 3;
 }
+
+/** The Motor Pool's repair drones (DRN-1): units mended at once, reach in tiles from the footprint, hit points a second each. */
+export const DRONE_COUNT = 3;
+export const DRONE_RANGE = 5;
+export const DRONE_RATE = 5;
 
 export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, number>>>> = {
   pierce: { light: 100, heavy: 40, structure: 30, air: 100 },
@@ -190,7 +198,8 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
   hum_reactor: { faction: 'human', name: 'Fusion Reactor', w: 2, h: 2, hp: 600, cost: 300, buildTime: 300, requires: ['hum_hq'], power: 70, vision: 5, tier: 1 },
   hum_refinery: { faction: 'human', name: 'Shard Refinery', w: 3, h: 2, hp: 900, cost: 600, buildTime: 500, requires: ['hum_reactor'], power: -15, vision: 6, refinery: true, tier: 1 },
   hum_barracks: { faction: 'human', name: 'Garrison', w: 2, h: 2, hp: 700, cost: 400, buildTime: 400, requires: ['hum_reactor'], power: -10, vision: 6, tier: 1 },
-  hum_factory: { faction: 'human', name: 'Motor Pool', w: 3, h: 3, hp: 1100, cost: 900, buildTime: 700, requires: ['hum_refinery', 'hum_barracks'], power: -25, vision: 6, tier: 2 },
+  // Repair drones mend up to three of its owner's units near it (DRN-1; owner, round 8).
+  hum_factory: { faction: 'human', name: 'Motor Pool', w: 3, h: 3, hp: 1100, cost: 900, buildTime: 700, requires: ['hum_refinery', 'hum_barracks'], power: -25, vision: 6, tier: 2, drones: { count: DRONE_COUNT, range: DRONE_RANGE, rate: DRONE_RATE } },
   hum_turret: {
     faction: 'human', name: 'Pulse Turret', w: 1, h: 1, hp: 900, cost: 450, buildTime: 350, requires: ['hum_barracks'], power: -15, vision: 8, needsPower: true, tier: 1,
     // A pulse beam: full damage to every armour, so armour cannot simply walk through the line (BAL-13).
@@ -249,19 +258,18 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   hum_tank: {
     faction: 'human', name: 'Bulwark Tank', speed: 42, hp: 550, radius: 104, vision: 7, cost: 800, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', crusher: true, role: 'tank',
-    // Range 5.5 since the owner's round 7 (BAL-18; 6 before 2026-12-06, then 5, then briefly 6 again in round 7).
-    weapon: { damage: 38, range: 5.5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
+    // Range 6 since the owner's round 8 (BAL-18; 6 before 2026-12-06, then 5, briefly 6 again in round 7, then 5.5).
+    weapon: { damage: 38, range: 6, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
   },
   hum_artillery: {
     faction: 'human', name: 'Hammer Artillery', speed: 26, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
     weapon: { damage: 64, range: 13, cooldown: 60, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
-  // A repair vehicle with no gun of its own (CMB-15): it mends one damaged friendly vehicle at a time and itself (CMB-16,
-  // CMB-17), and carries one Rifleman or Rocketeer squad that fires from inside (SQD-3, SQD-4). It never crushes.
-  hum_mender: {
-    faction: 'human', name: 'Field Mender', speed: 40, hp: 350, radius: 100, vision: 7, cost: 750, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', role: 'support',
-    repair: { rate: 6, range: 3, self: 3 },
-    carries: ['hum_rifleman', 'hum_rocketeer'],
+  // A fast hit-and-run rocket tank (HRN-1; owner, round 8, in the Field Mender's place): it looses a barrage of six
+  // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing.
+  hum_hornet: {
+    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 750, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
+    weapon: { damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } },
   },
   // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).

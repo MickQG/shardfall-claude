@@ -16,7 +16,8 @@ import { isoProjector, type Projector } from './projector';
 import type { WorldRenderer } from './worldRenderer';
 import type { RenderUnit } from './interp';
 import { TILE_H, TILE_W, tileToScreen } from './iso';
-import { heroRingLevel, heroRingRadius, selectedRings } from './rings';
+import { buildingRings, heroRingLevel, heroRingRadius, selectedRings } from './rings';
+import { assignDrones, DRONE_BOB, DRONE_BOB_RATE, DRONE_NEAR, homeSpot, mendSpot, newDrones, stepDrone, type Drone } from './drones';
 import type { RallyLine } from '../ui/rally';
 import type { AckMarker } from '../ui/acknowledge';
 import { animateUnit, drawRankBadge, drawUnit, setFacing, setSquad, type UnitArt } from './unitArt';
@@ -97,6 +98,10 @@ export class GameView implements WorldRenderer {
   private unitLayer = new Container();
   private shardGfx = new Graphics();
   private overlay = new Graphics();
+  /** The Motor Pools' repair drones (DRN-2): glowing dots over everything on the ground, by building id. */
+  private droneGfx = new Graphics();
+  private drones = new Map<number, Drone[]>();
+  private dronesAt = -1;
   private sprites = new Map<number, UnitSprite>();
   private bsprites = new Map<number, BuildingSprite>();
   private seeded = false;
@@ -125,7 +130,7 @@ export class GameView implements WorldRenderer {
       this.world.addChild(this.fog.sprite);
     }
     this.effects.layer.sortableChildren = true;
-    this.world.addChild(this.effects.layer);
+    this.world.addChild(this.effects.layer, this.droneGfx);
     this.app.stage.addChild(this.world, this.dust);
     this.bloom = new AdvancedBloomFilter({ threshold: 0.55, bloomScale: 0.85, brightness: 1.05, blur: 5, quality: 3 });
   }
@@ -486,10 +491,61 @@ export class GameView implements WorldRenderer {
     best.aimHold = now + 700;
   }
 
+  /**
+   * The Motor Pools' repair drones in the classic view (DRN-2): small glowing dots that circle above the roof, fly to the
+   * units the drones mend at the same speed as in the 3D view, hover beside them with a thin green-blue line to them,
+   * and fly home. Heights are in tiles, drawn TILE_H px a tile up the screen; the ground is taken as flat.
+   */
+  private drawDrones(snap: Snapshot, units: readonly RenderUnit[], vs: ViewState): void {
+    const g = this.droneGfx;
+    g.clear();
+    const t = vs.time;
+    const dt = this.dronesAt < 0 ? 0 : Math.min(0.1, Math.max(0, (t - this.dronesAt) / 1000));
+    this.dronesAt = t;
+    const at = new Map(units.map((u) => [u.id, u]));
+    const flat = (): number => 0;
+    const live = new Set<number>();
+    for (const b of snap.buildings) {
+      const d = buildingDef(b.kind);
+      if (!d.drones) continue;
+      live.add(b.id);
+      const cx = b.tx + d.w / 2;
+      const cz = b.ty + d.h / 2;
+      const roof = buildingHeight(b.kind) / TILE_H;
+      // A selected Motor Pool shows how far its drones reach, on the ground under everything (DRN-2).
+      if (vs.selectedBuilding === b.id) {
+        const c = tileToScreen(cx, cz);
+        for (const r of buildingRings(b.kind)) this.overlay.ellipse(c.x, c.y, (r.range * Math.SQRT2 * TILE_W) / 2, (r.range * Math.SQRT2 * TILE_H) / 2).stroke({ color: r.color, width: 1.5, alpha: 0.6 });
+      }
+      let list = this.drones.get(b.id);
+      if (!list) this.drones.set(b.id, (list = newDrones(cx, cz, roof, t)));
+      assignDrones(list, b.drones ?? []);
+      list.forEach((dr, slot) => {
+        const u = dr.target !== null ? at.get(dr.target) : undefined;
+        if (u) {
+          dr.mending = stepDrone(dr, mendSpot(u.tx, u.ty, 0, 0.45, 0.3, cx, cz, slot), dt, flat, { x: u.tx, z: u.ty }) < DRONE_NEAR;
+        } else {
+          stepDrone(dr, homeSpot(cx, cz, roof, slot, t), dt, flat);
+          dr.mending = false;
+        }
+        const p = tileToScreen(dr.x, dr.z);
+        const y = p.y - (dr.y + Math.sin((t / 1000) * DRONE_BOB_RATE + slot * 2.1) * DRONE_BOB) * TILE_H;
+        if (u && dr.mending) {
+          const q = tileToScreen(u.tx, u.ty);
+          g.moveTo(p.x, y).lineTo(q.x, q.y - 8).stroke({ color: 0x4fffd0, width: 1.5, alpha: 0.75 + 0.25 * Math.sin(t / 40 + slot) });
+          g.circle(q.x, q.y - 8, 2.5 + Math.sin(t / 55 + slot) ** 2 * 1.5).fill({ color: 0xd8fff6, alpha: 0.85 });
+        }
+        g.circle(p.x, y, 4.5).fill({ color: 0x4fffd0, alpha: 0.3 });
+        g.circle(p.x, y, 2.4).fill({ color: 0xd8fff6, alpha: 0.95 });
+      });
+    }
+    for (const id of [...this.drones.keys()]) if (!live.has(id)) this.drones.delete(id);
+  }
+
   private drawOverlay(vs: ViewState, units: readonly RenderUnit[]): void {
     const g = this.overlay;
     g.clear();
-    // A selected Field Mender's repair reach (R3D-38) and a hero's aura (HERO-9): thin ellipses on the ground.
+    // A selected healer's reach (the Choir, SHB-15) and a hero's aura (HERO-9): thin ellipses on the ground.
     for (const u of units) {
       if (!vs.selectedUnits.has(u.id)) continue;
       const c = tileToScreen(u.tx, u.ty);
@@ -546,6 +602,7 @@ export class GameView implements WorldRenderer {
       this.syncBuildings(snap, vs);
     }
     this.drawOverlay(vs, units);
+    if (snap) this.drawDrones(snap, units, vs);
 
     const seen = new Set<number>();
     // Where each unit's target is (tile space), so turrets keep tracking it between shots.
@@ -575,12 +632,11 @@ export class GameView implements WorldRenderer {
       s.moving = moved ? 6 : Math.max(0, s.moving - 1);
       if (moved) s.heading = facingOf(mdx, mdy, FACINGS);
       // The weapon points at its target while a shot holds it, else along the heading. Hulls without a turret turn with it.
-      // A Field Mender's arm turns toward what it mends (R3D-38).
-      const aimF = aimFacing({ x: u.tx, y: u.ty }, targetAt(u.mend ?? u.target), s.heading, vs.time <= s.aimHold ? s.aim : null, FACINGS);
+      const aimF = aimFacing({ x: u.tx, y: u.ty }, targetAt(u.target), s.heading, vs.time <= s.aimHold ? s.aim : null, FACINGS);
       setFacing(s.art, s.art.turret ? s.heading : aimF, aimF);
       s.lastTx = u.tx;
       s.lastTy = u.ty;
-      animateUnit(s.art, vs.time + u.id * 37, s.moving > 0, u.cargo ? 1 : u.load / 200, vs.fx.particles || vs.fx.shake);
+      animateUnit(s.art, vs.time + u.id * 37, s.moving > 0, u.load / 200, vs.fx.particles || vs.fx.shake);
       const max = maxHpOf(u.kind, u.rank);
       if (s.art.mates.length > 0) setSquad(s.art, squadAlive(u.kind, u.hp, max));
       if (s.rank !== u.rank) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, DIFFICULTIES, artilleryInProduction, GROWTH_BANK, GROWTH_MAX, LAB_FROM, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, TURRETS_FROM, type AiRules, type Personality } from '../../src/ai/ai';
-import { SteamrollAI } from '../../src/ai/steamroll';
-import { unitDef } from '../../src/data/defs';
+import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, DIFFICULTIES, artilleryInProduction, GROWTH_BANK, GROWTH_MAX, HORNET_EVERY, hornetEvery, hornetOf, hornetOr, LAB_FROM, PERSONALITIES, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, RAIDER_HORNET_EVERY, TURRETS_FROM, wantsHornet, type AiRules, type Personality } from '../../src/ai/ai';
+import { STEAMROLL_TUNING, SteamrollAI, TANKSPAM } from '../../src/ai/steamroll';
+import { UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, snapshot, submit, tick, type Command, type Game } from '../../src/sim';
 
@@ -246,4 +246,75 @@ describe('production first (AI-22)', () => {
       expect(guns.state.buildings.filter((b) => b.owner === 0).flatMap((b) => b.queue.filter((q) => q.kind === 'hum_artillery'))).toHaveLength(0);
     });
   });
+});
+
+describe('Hornets in the Aegis tank share (HRN-5)', () => {
+  it('HRN-5: one tank in three is a Hornet (Raider one in two): the Bulwark Tanks first, then the Hornet, in a fixed pattern', () => {
+    expect([HORNET_EVERY, RAIDER_HORNET_EVERY]).toEqual([3, 2]);
+    expect(PERSONALITIES.map(hornetEvery)).toEqual([2, 3, 3]);
+    for (const every of [HORNET_EVERY, RAIDER_HORNET_EVERY]) {
+      let tanks = 0;
+      let hornets = 0;
+      const seq: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        const h = wantsHornet(tanks, hornets, every);
+        seq.push(h ? 'H' : 'B');
+        tanks++;
+        if (h) hornets++;
+      }
+      expect(hornets).toBe(30 / every);
+      expect(seq.slice(0, 2 * every).join('')).toBe(every === 3 ? 'BBHBBH' : 'BHBH');
+    }
+  });
+
+  it('HRN-5: the Hornet is the Motor Pool tank that does not crush, and it takes the place only of a tank the mix picked, never of a hero, artillery or anything else', () => {
+    const pool = Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'hum_factory');
+    expect(hornetOf(pool)).toBe('hum_hornet');
+    expect(unitDef('hum_hornet').crusher).toBeFalsy();
+    expect(hornetOf(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'ali_pit'))).toBeNull();
+    expect(hornetOf(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'shb_forge'))).toBeNull();
+    expect(hornetOr('hum_hornet', 'hum_tank')).toBe('hum_hornet');
+    expect(hornetOr(null, 'hum_tank')).toBe('hum_tank');
+    for (const k of ['hum_artillery', 'hum_paladin', 'hum_buggy', null]) expect(hornetOr('hum_hornet', k)).toBe(k);
+  });
+
+  /** Tank-role units its factories order over `rounds` decisions `every` ticks apart, with the bank refilled and the queues emptied each time. */
+  function tanksOrdered(who: AI, rounds: number, every = 1): string[] {
+    const g = base({ factories: 5, haulers: 9 });
+    const out: string[] = [];
+    for (let i = 0; i < rounds; i++) {
+      g.state.players[0]!.credits = 20000;
+      for (const b of g.state.buildings) if (b.owner === 0 && b.kind === 'hum_factory') b.queue.length = 0;
+      for (const c of who.think(snapshot(g, 0))) {
+        if (c.type === 'produce' && UNIT_DEFS[c.kind]?.role === 'tank' && !unitDef(c.kind).hero) out.push(c.kind);
+        submit(g, c);
+      }
+      for (let t = 0; t < every; t++) tick(g);
+    }
+    return out;
+  }
+
+  it('HRN-5: the Aegis AI trains Hornets at its factories on every difficulty and personality, about one tank in three (Raider about one in two); its stats count them', () => {
+    const cases: [keyof typeof DIFFICULTIES, Personality][] = [...PERSONALITIES.map((p): [keyof typeof DIFFICULTIES, Personality] => ['hard', p]), ['medium', 'balanced'], ['easy', 'doomsday']];
+    for (const [d, p] of cases) {
+      const who = new AI(0, 'human', DIFFICULTIES[d], MAP, 6, p);
+      const tanks = tanksOrdered(who, 40, DIFFICULTIES[d].thinkEvery);
+      const hornets = tanks.filter((k) => k === 'hum_hornet').length;
+      const where = `${d} ${p}`;
+      expect(tanks.length, where).toBeGreaterThanOrEqual(12);
+      expect(new Set(tanks), where).toEqual(new Set(['hum_tank', 'hum_hornet']));
+      expect(hornets / tanks.length, where).toBeCloseTo(1 / hornetEvery(p), 1);
+      expect(who.stats.hornets, where).toBe(hornets);
+    }
+  }, 120_000);
+
+  it('HRN-5: the steamroll opponent (HAR-5) and its tank-spam variant (HAR-7) train no Hornets', () => {
+    for (const tuning of [STEAMROLL_TUNING, { ...STEAMROLL_TUNING, ...TANKSPAM }]) {
+      const sr = new SteamrollAI(0, 'human', MAP, 6, tuning);
+      const tanks = tanksOrdered(sr, 40);
+      expect(tanks.length).toBeGreaterThan(5);
+      expect(tanks.every((k) => k === 'hum_tank')).toBe(true);
+      expect(sr.stats.hornets).toBe(0);
+    }
+  }, 60_000);
 });

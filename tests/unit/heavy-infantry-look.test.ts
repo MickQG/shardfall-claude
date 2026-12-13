@@ -224,7 +224,7 @@ describe('heavy infantry look and sound (HVY-5)', () => {
       new THREE.Color(c).getHSL(hsl);
       return hsl.h * 360 > 75 && hsl.h * 360 < 160 && hsl.s > 0.6;
     };
-    // Its own colour: at least 30 degrees of hue from every other Vrax acid, in both views, and short of the Field Mender's repair teal.
+    // Its own colour: at least 30 degrees of hue from every other Vrax acid, in both views, and short of the drones' repair teal.
     for (const c of [LOOKS.acidBlob.color, CARAPACE_ACID_2D]) {
       for (const other of [LOOKS.acid.color, LOOKS.acidBig.color, LOOKS.heroAcid.color, LOOKS.railSpike.color, 0x9dff3c]) expect(Math.abs(hue(c) - hue(other)), other.toString(16)).toBeGreaterThan(30);
       expect(hue(REPAIR_COLOR) - hue(c)).toBeGreaterThan(15);

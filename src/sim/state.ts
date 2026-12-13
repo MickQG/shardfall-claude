@@ -77,12 +77,6 @@ export interface Unit {
   rank: number;
   /** Facing, in steps of 256 a circle; turned slowly by units with a turn rate (HERO-5), else unused. */
   facing: number;
-  /** A carrier's passenger squad, held out of `State.units` while inside (SQD-3, SQD-5), or null. */
-  cargo: Unit | null;
-  /** A squad on its way to board: the carrier's id, or -1 (SQD-3). */
-  ride: number;
-  /** A repair vehicle: the unit it is mending now, or -1 (CMB-16). */
-  mend: number;
   /** A channelled laser (SHB-13): ticks it has stood still, up to PLANT_TICKS (planted); ticks of unplanting left; the tick it last fired, or -1. */
   plant: number;
   unplant: number;
@@ -149,6 +143,8 @@ export interface Building {
   pad: [number, number] | null;
   /** A mining building (SHB-10): shards it has mined so far, so its owner's bonus is paid exactly over all of them. */
   mined: number;
+  /** Repair drones (DRN-1): the ids of the units its drones are mending now, most damaged first; empty when none. */
+  drones: number[];
 }
 
 export interface Player {
@@ -248,9 +244,6 @@ export function addUnit(s: State, owner: number, kind: string, x: number, y: num
     auto: d.capacity !== undefined, hv: Hv.Idle, load: 0, dock: -1, queuedAt: 0, dockTries: 0, home: -1, sinceHurt: 1000, target: -1, cooldown: 0, cooldown2: 0, mode: 'idle', amove: -1, xp: 0, rank: 0,
     // A slow turner starts facing the middle of the map, where the fight is (HERO-5).
     facing: d.turnRate ? Math.max(0, dirOf(((s.grid.width * FP) >> 1) - x, ((s.grid.height * FP) >> 1) - y)) : 0,
-    cargo: null,
-    ride: -1,
-    mend: -1,
     plant: 0,
     unplant: 0,
     fired: -1,
@@ -264,7 +257,7 @@ export function addBuilding(s: State, owner: number, kind: string, tx: number, t
   const W = s.grid.width;
   const open = (x: number, y: number): boolean => !isBlocked(s.grid, x, y);
   const pad = choosePad(kind, tx, ty, W, s.grid.height, open, (x, y) => nearestShard2(s.shards, W, x, y)) ?? null;
-  const b: Building = { id: s.nextId++, owner, kind, tx, ty, hp: d.hp, queue: [], rally: null, repairing: false, cooldown: 0, charge: 0, target: -1, pad, mined: 0 };
+  const b: Building = { id: s.nextId++, owner, kind, tx, ty, hp: d.hp, queue: [], rally: null, repairing: false, cooldown: 0, charge: 0, target: -1, pad, mined: 0, drones: [] };
   s.buildings.push(b);
   rebuildBlocked(s);
   return b;

@@ -4,7 +4,7 @@ import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, 
 import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
-import { MENDER_FALLBACK, MenderPlan, menderOf, mendersWanted, supportRule } from './menders';
+import { SupportPlan, choirsWanted, countsForChoir, supportOf } from './support';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
 
@@ -357,13 +357,31 @@ export function walkerShare(plan: Personality, armoured: boolean): number {
 export const wantsWalker = (walkerValue: number, armyValue: number, share: number, walker: string): boolean => walkerValue < share * (armyValue + unitDef(walker).cost);
 
 /**
- * A factory's choice after its hero, scout, artillery floor and Field Mender (WLK-7): a walker that is due, `walker`, ahead
+ * A factory's choice after its hero, scout, artillery floor and support unit (WLK-7): a walker that is due, `walker`, ahead
  * of everything in the mix, artillery included; otherwise the Skimmer or the usual choice as skimOr picks.
  */
 export const walkerOr = (walker: string | null, skim: string | null, usual: string | null, artFirst = false): string | null => (artFirst ? skimOr(walker ?? skim, usual) : (walker ?? skimOr(skim, usual)));
 
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
+
+/** About one tank in this many that the AI trains is a Hornet (HRN-5); Raider, whose army is fast and cheap, one in RAIDER_HORNET_EVERY. */
+export const HORNET_EVERY = 3;
+export const RAIDER_HORNET_EVERY = 2;
+export const hornetEvery = (plan: Personality): number => (plan === 'raider' ? RAIDER_HORNET_EVERY : HORNET_EVERY);
+
+/** Of the kinds a building can train, its fast rocket tank that never crushes (the Aegis Hornet, HRN-1), or null. */
+export const hornetOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).role === 'tank' && !unitDef(u).hero && !unitDef(u).crusher) ?? null;
+
+/**
+ * Whether the next tank should be a Hornet (HRN-5), given the tanks (heroes aside, Hornets included) and the Hornets it has
+ * trained so far: one tank in `every`, the Hornet last of each run (two Bulwark Tanks, then a Hornet; Raider one then one).
+ */
+export const wantsHornet = (tanks: number, hornets: number, every: number): boolean => tanks + 1 >= every * (hornets + 1);
+
+/** The Hornet `hornet` (when due, else null) in place of the mix's choice `usual` when that is a tank, not a hero (HRN-5). */
+export const hornetOr = (hornet: string | null, usual: string | null): string | null =>
+  hornet !== null && usual !== null && roleOf(unitDef(usual)) === 'tank' && !unitDef(usual).hero ? hornet : usual;
 
 /** Of the kinds a building can train, its heavy infantry (the Bastion, Carapace or Facetguard, HVY-1), or null. */
 export const heavyOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).role === 'heavyinf') ?? null;
@@ -545,8 +563,8 @@ export const RAID_GUARD_SHARE = 0.5;
  */
 export const BEATEN_MEMORY = 2400;
 export const CONCAVE_STANDOFF = 4;
-/** Menders within this many tiles of a retreating group go back with it (AI-29). */
-export const MENDER_WITH_GROUP = 12;
+/** Support units (the Choir) within this many tiles of a retreating group go back with it (SHB-28). */
+export const SUPPORT_WITH_GROUP = 12;
 /**
  * Cover from proven harassers (AI-45): a defence's cover spot lies behind it, away from the harassers, by their extra reach over
  * the defence plus HARASS_BEHIND tiles (at least DEFENCE_BEHIND); a group within COVER_R tiles of it is under cover and
@@ -731,7 +749,9 @@ export interface AiStats {
   /** Doomsday's strikes and what its wave did after them (AI-15), for measuring. */
   strikeNotes: string[];
   /** Production passes with its lab standing, and of those the ones that saw an armour-heavy enemy and so raised the walker share (WLK-7), for measuring. */
-  walkerPasses: { lab: number; armoured: number; wanted: number; short: number; menders: number; instead: Record<string, number> };
+  walkerPasses: { lab: number; armoured: number; wanted: number; short: number; instead: Record<string, number> };
+  /** Hornets it ordered (HRN-5), counted from the orders it sent out, for measuring. */
+  hornets: number;
   /** Groups of its standing units that answered an attack (AI-34): by counter-attacking together, and by retreating. */
   counters: number;
   withdrawals: number;
@@ -797,14 +817,6 @@ export interface AiRules {
   walkerArt: number;
   /** (HVY-4) Trains heavy infantry once its lab stands, about an eighth of its army's value; off: never trains it. */
   heavies: boolean;
-  /** (AI-29) Aegis trains Field Menders, one for every three tanks; off: none (so neither of the two below applies). */
-  menders: boolean;
-  /** (AI-29) Badly damaged tanks fall back to a Field Mender until mended. */
-  menderFallback: boolean;
-  /** (AI-29) Field Menders take an anti-armour squad aboard. */
-  menderLoad: boolean;
-  /** (AI-29) The share of its health below which a tank falls back to a Field Mender. */
-  menderFallbackAt: number;
   /** (AI-36, AI-37) An overwhelmed group retreats to friendly strength, fighting when it cannot outrun; off: the old retreat tests (AI-8, AI-34). */
   overwhelm: boolean;
   /** (AI-47) In a retreat its melee units never fight: they run to the fallback point with a plain move; off: they make AI-37's fighting retreat with the rest. */
@@ -866,10 +878,6 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   walkers: true,
   walkerArt: 0.2,
   heavies: true,
-  menders: true,
-  menderFallback: true,
-  menderLoad: true,
-  menderFallbackAt: MENDER_FALLBACK,
   overwhelm: true,
   meleeRun: true,
   runClear: true,
@@ -949,13 +957,8 @@ type Ctx = {
   counts: Map<string, number>;
   army: UnitSnap[];
   haulers: UnitSnap[];
-  /**
-   * Its whole army for counting (AI-29): `army` as it was before squads boarding a Field Mender and tanks falling back
-   * to one were taken out of it for orders, plus the squads riding in its Menders.
-   */
+  /** Its whole army for counting: `army` as it was before tanks falling back to its support unit were taken out of it for orders. */
   strength: UnitSnap[];
-  /** The squads riding in its Field Menders, placed at their carriers (AI-29): they fight with the army the Menders follow. */
-  riders: UnitSnap[];
 };
 
 /**
@@ -965,9 +968,11 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, menders: 0, instead: {} }, detachments: 0, detached: 0 };
-  /** Its Field Menders (AI-29): loading, following, fallback and unloading. */
-  protected readonly menders: MenderPlan;
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0 };
+  /** Its support units (the Shardborn Choir, SHB-15, SHB-28): following, escorting and the tanks' fallback. */
+  protected readonly support: SupportPlan;
+  /** Tanks (heroes aside, Hornets included) it has ordered, for its Hornet share (HRN-5); its Hornets are stats.hornets. */
+  private tanksOrdered = 0;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
   private adapted = false;
   private raidsLost = 0;
@@ -1104,7 +1109,7 @@ export class AI {
     this.kit = kitOf(faction);
     this.rooted = !!buildingDef(this.kit.refinery).mines;
     this.resonant = Object.values(UNIT_DEFS).some((d) => d.faction === faction && d.resonant === true && d.weapon !== undefined);
-    this.menders = new MenderPlan(player, menderOf(faction));
+    this.support = new SupportPlan(player, supportOf(faction));
     const r = new Rng(seed * 7919 + player * 104729 + 13);
     const f = (): number => r.int(1000) / 1000;
     this.jitter = { wave: 0.9 + 0.35 * f(), ratio: 1.15 + 0.3 * f(), stage: 11 + Math.floor(4 * f()) };
@@ -1132,25 +1137,17 @@ export class AI {
     const c: Ctx = {
       snap, tick: snap.tick, own, foes, buildings,
       enemyBuildings: [...snap.buildings.filter((b) => b.owner !== me), ...snap.ghosts],
-      hq, credits: pl.credits, powerOut: pl.powerOut, powerIn: pl.powerIn, counts, army, haulers, strength: [...army], riders: [],
+      hq, credits: pl.credits, powerOut: pl.powerOut, powerIn: pl.powerIn, counts, army, haulers, strength: [...army],
     };
     this.updateIntel(c);
     this.scoutBook(c);
     this.setupPoints(c);
     this.updatePlan(c);
 
-    // The Field Menders (AI-29): squads on their way to board and tanks falling back leave the army for this turn; their
-    // orders go first, a share of the budget at most.
-    const mend = this.menders.turn(c.tick, own, foes, c.army, snap.mapWidth, this.doctrine.retreats && this.rules.menderFallback, this.rules.menderLoad, this.rules.menderFallbackAt);
+    // Its support units (the Choir, SHB-15): tanks falling back to one leave the army for this turn, though they still
+    // count as its strength; their orders go first, a share of the budget at most.
+    const mend = this.support.turn(c.tick, own, foes, c.army, this.doctrine.retreats);
     if (mend.busy.size > 0) c.army = c.army.filter((u) => !mend.busy.has(u.id));
-    // Those still count as its strength, and so do the squads riding in its Menders (gone from its snapshot's units):
-    // what it trains and when it feels strong must not change because some of its army is aboard or being mended.
-    for (const u of own) {
-      if (!u.cargo) continue;
-      const rider = { ...u, id: u.cargo.id, kind: u.cargo.kind, hp: u.cargo.hp, rank: u.cargo.rank, cargo: undefined, mend: undefined };
-      c.strength.push(rider);
-      c.riders.push(rider);
-    }
     const out: Command[] = [...mend.orders.slice(0, Math.max(1, Math.floor(this.diff.maxCommands / 4)))];
     this.form = [];
     // Which enemy units kited lately (AI-39), from where they are now and were at its last decision.
@@ -1193,7 +1190,14 @@ export class AI {
       .sort((a, b) => b.off - a.off)
       .slice(0, this.formShare())
       .map((f) => f.cmd);
-    return this.holdLenses(c, [...first, ...form, ...out.slice(0, Math.max(0, this.diff.maxCommands - crush.length - first.length - form.length)), ...crush]);
+    const cmds = this.holdLenses(c, [...first, ...form, ...out.slice(0, Math.max(0, this.diff.maxCommands - crush.length - first.length - form.length)), ...crush]);
+    // The tanks it ordered (HRN-5), counted from the orders that go out (not those past its budget).
+    for (const o of cmds) {
+      if (o.type !== 'produce' || UNIT_DEFS[o.kind]?.role !== 'tank' || unitDef(o.kind).hero) continue;
+      this.tanksOrdered++;
+      if (hornetOf([o.kind]) !== null) this.stats.hornets++;
+    }
+    return cmds;
   }
 
   /**
@@ -1323,16 +1327,16 @@ export class AI {
 
   /**
    * Where a group retreats to (AI-37): the nearest friendly strength, by chooseFallback. The staging point counts while
-   * reinforcements (army units not out, retreating or in the group) or Field Menders stand within GATHER_R of it; each of
+   * reinforcements (army units not out, retreating or in the group) or support units stand within GATHER_R of it; each of
    * its defences offers a spot beside it on its side toward the headquarters; the base is its hold point (AI-23).
    */
   private fallbackFor(c: Ctx, group: readonly UnitSnap[], enemy: { x: number; y: number } | null, lastResort: boolean): { at: { x: number; y: number }; kind: FallbackKind } | null {
     const ids = new Set(group.map((u) => u.id));
     const out = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
     const stage = this.staging as { tx: number; ty: number };
-    const mender = menderOf(this.faction);
+    const helper = this.support.kind;
     const near = (u: UnitSnap): boolean => dist(u.x / FP, u.y / FP, stage.tx + 0.5, stage.ty + 0.5) <= GATHER_R;
-    const gathering = c.army.some((u) => !ids.has(u.id) && !out.has(u.id) && near(u)) || c.own.some((u) => u.kind === mender && near(u));
+    const gathering = c.army.some((u) => !ids.has(u.id) && !out.has(u.id) && near(u)) || c.own.some((u) => u.kind === helper && near(u));
     const defences = c.buildings
       .filter((b) => buildingDef(b.kind).weapon)
       .sort((a, b) => a.id - b.id)
@@ -1381,9 +1385,9 @@ export class AI {
       out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
       this.retreats.push(r);
     }
-    // Its Menders with the group go back with it, to where it falls back to (AI-29).
-    const kind = this.menders.kind;
-    const mend = kind ? c.own.filter((u) => u.kind === kind && dist(u.x / FP, u.y / FP, m.x, m.y) <= MENDER_WITH_GROUP).map((u) => u.id) : [];
+    // Its support units with the group (the Choir) go back with it, to where it falls back to.
+    const kind = this.support.kind;
+    const mend = kind ? c.own.filter((u) => u.kind === kind && dist(u.x / FP, u.y / FP, m.x, m.y) <= SUPPORT_WITH_GROUP).map((u) => u.id) : [];
     if (mend.length > 0) out.push({ type: 'move', player: this.player, units: mend, ...at });
   }
 
@@ -1444,7 +1448,7 @@ export class AI {
 
   /**
    * Its standing units answer an attack as a group (AI-34). A unit of its army not out on a wave, raid or strike group (nor
-   * retreating, nor busy with a Field Mender, AI-29) that has less health than at its last decision has been hit. With the
+   * retreating, nor falling back to its support unit) that has less health than at its last decision has been hit. With the
    * armed enemy units it sees within RESPONSE_R tiles of the hit units (the attackers) and its other such units within
    * RESPONSE_R tiles of them (the group), it judges the fight (judge):
    * - overwhelmed (AI-36): the group retreats to friendly strength (AI-37);
@@ -2233,7 +2237,7 @@ export class AI {
     if (this.picket >= 0) counts.scout++;
     const queued = new Map<string, number>();
     for (const b of c.buildings) for (const q of b.queue) if (!BUILDING_DEFS[q.kind]) queued.set(q.kind, (queued.get(q.kind) ?? 0) + 1);
-    // Field Menders are not part of the fighting mix (AI-29).
+    // Support units (the Choir) are not part of the fighting mix (SHB-28).
     for (const [kind, n] of queued) if (!unitDef(kind).repair) counts[roleOf(unitDef(kind))] += n;
     return { counts, queued };
   }
@@ -2246,7 +2250,7 @@ export class AI {
     return this.plan === 'doomsday' && !urgent && counts.tank + counts.art >= 4 && counts.inf + counts.at >= rifles + 3 * (counts.tank + counts.art);
   }
 
-  /** Its whole army for counting (AI-29): `strength` less a scout taken from the army this turn. */
+  /** Its whole army for counting: `strength` less a scout taken from the army this turn. */
   private strengthOf(c: Ctx): UnitSnap[] {
     return c.strength.filter((u) => u.id !== this.scoutId && u.id !== this.standing && u.id !== this.picket);
   }
@@ -2333,8 +2337,13 @@ export class AI {
     // Heavy infantry once the lab stands (HVY-4): about `hvyShare` of the army's value, more against crushers.
     const hvyShare = heavyInfantryShare(intel);
 
-    // One Field Mender for every three tanks, alive and queued (AI-29).
-    let menderWant = this.menderWant(c, queued);
+    // Its support unit (the Choir): one per CHOIR_PER armed heavy-armour units, alive and queued, at most CHOIR_MAX (SHB-28).
+    let supportWant = this.supportWant(c, queued);
+    // Hornets in its tank share (HRN-5): about one tank in HORNET_EVERY it trains (Raider RAIDER_HORNET_EVERY), counting
+    // the tanks ordered so far and those picked in this pass.
+    const every = hornetEvery(this.plan);
+    let tanksSoFar = this.tanksOrdered;
+    let hornetsSoFar = this.stats.hornets;
 
     for (const b of c.buildings) {
       // Shallow queues (AI-22): credits are not locked in orders that will not start soon. The steamroll opponent keeps
@@ -2361,10 +2370,11 @@ export class AI {
       // Artillery floor against enemy infantry (AI-19), when it is available here.
       const gun = counts.art < floor ? allowed.find((k) => roleOf(unitDef(k)) === 'art' && !unitDef(k).hero) : undefined;
       const scout = scoutWanted && scoutKind !== null && allowed.includes(scoutKind) ? scoutKind : undefined;
-      // A Field Mender only when it is wanted, affordable now and not out of savings for the lab or a superweapon (AI-22,
-      // AI-29); otherwise the building trains what it would have.
-      const menderCost = this.menders.kind ? unitDef(this.menders.kind).cost + (urgent || (b.queue.length === 0 && !steamroll) ? 0 : hold) : Infinity;
-      const mender = menderWant > 0 && this.menders.kind !== null && allowed.includes(this.menders.kind) && !(saving && !urgent) && c.credits >= menderCost ? this.menders.kind : undefined;
+      // A support unit (the Choir) only when it is wanted, affordable now and not out of savings for the lab or a
+      // superweapon (AI-22, SHB-28); otherwise the building trains what it would have.
+      const helperKind = this.support.kind;
+      const helperCost = helperKind ? unitDef(helperKind).cost + (urgent || (b.queue.length === 0 && !steamroll) ? 0 : hold) : Infinity;
+      const helper = supportWant > 0 && helperKind !== null && allowed.includes(helperKind) && !(saving && !urgent) && c.credits >= helperCost ? helperKind : undefined;
       // The Skimmer only against armour (SKM-6): then it is in this building's mix as its anti-armour choice, and it comes
       // ahead of the rest of the mix (not of artillery) unless the enemy is infantry-heavy by count, which crushers answer (BAL-6).
       const skimmer = skimmerOf(allowed);
@@ -2376,26 +2386,31 @@ export class AI {
       // Heavy infantry is trained only for its share (HVY-4), as walkers are, once the cheap squads have their floor.
       const heavy = heavyOf(allowed);
       const heavyNow = heavy !== null && wantsHeavy(heavyValue, armyValue, hvyShare, heavy, counts.inf + counts.at) ? heavy : null;
-      const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker && k !== heavy);
+      // The Hornet is not in the mix itself: it takes the place of a tank the mix picks, when one is due (HRN-5).
+      const hornet = hornetOf(allowed);
+      const mix = (armoured ? allowed : allowed.filter((k) => k !== skimmer)).filter((k) => k !== walker && k !== heavy && k !== hornet);
       const skimFirst = armoured && skimmer !== null && (intel.squads ?? 0) <= INFANTRY_HEAVY;
       // A few Brutes beside the Skimmers to screen them (AI-33): one for every SCREEN_PER Skimmers, alive and queued.
       const brute = skimFirst && this.rules.screen ? allowed.find((k) => unitDef(k).crusher && !unitDef(k).hero && !unitDef(k).walker) : undefined;
       const have = (k: string): number => c.own.filter((u) => u.kind === k).length + (queued.get(k) ?? 0);
       const screen = brute !== undefined && skimmer !== null && have(brute) < Math.floor(have(skimmer) / SCREEN_PER) ? brute : undefined;
-      // Field Menders are not part of the fighting mix (AI-29).
+      // Support units are not part of the fighting mix (SHB-28).
       const usual = (): string | null =>
-        extraScouts > 0
-          ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair), counts, intel, tilt, slots + RAIDER_SCOUTS)
-          : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair && k !== scoutKind), counts, intel, tilt);
+        hornetOr(
+          wantsHornet(tanksSoFar, hornetsSoFar, every) ? hornet : null,
+          extraScouts > 0
+            ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair), counts, intel, tilt, slots + RAIDER_SCOUTS)
+            : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair && k !== scoutKind), counts, intel, tilt),
+        );
       const pick: string | null = this.doctrine.pick
-        ? this.doctrine.pick(b.kind, allowed.filter((k) => !unitDef(k).repair || k === mender), haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
+        ? this.doctrine.pick(b.kind, allowed.filter((k) => !unitDef(k).repair || k === helper), haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
         : b.kind === this.kit.factory && haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore) > 0 && allowed.includes(this.kit.hauler)
           ? this.kit.hauler
           : (scout ??
             hero ??
             rifle ??
             gun ??
-            mender ??
+            helper ??
             walkerOr(walkerNow ?? heavyNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
       if (walkerNow !== null) {
         this.stats.walkerPasses.wanted++;
@@ -2403,12 +2418,11 @@ export class AI {
       }
       if (!pick) continue;
       if (unitDef(pick).repair) {
-        // A Field Mender: bought like any unit, but outside the fighting mix (AI-29).
-        if (c.credits < menderCost) continue;
+        // A support unit: bought like any unit, but outside the fighting mix (SHB-28).
+        if (c.credits < helperCost) continue;
         c.credits -= unitDef(pick).cost;
         out.push({ type: 'produce', player: this.player, source: b.id, kind: pick });
-        menderWant--;
-        this.stats.walkerPasses.menders++;
+        supportWant--;
         continue;
       }
       // Doomsday does not flood the field with cheap infantry beyond its rifle floor: tanks and artillery set the pace (AI-15).
@@ -2424,6 +2438,8 @@ export class AI {
       counts[roleOf(unitDef(pick))]++;
       tally(pick, 1);
       if (pick !== this.kit.hauler) this.stats.produced[unitDef(pick).hero ? 'hero' : roleOf(unitDef(pick))]++;
+      if (roleOf(unitDef(pick)) === 'tank' && !unitDef(pick).hero) tanksSoFar++;
+      if (pick === hornet) hornetsSoFar++;
       if (pick === this.kit.hauler || unitDef(pick).hero) queued.set(pick, (queued.get(pick) ?? 0) + 1);
       if (pick === scout) scoutWanted = false;
       if (raiderScouts && pick === scoutKind) {
@@ -2448,19 +2464,18 @@ export class AI {
   }
 
   /**
-   * How many more Field Menders it wants (AI-29): one per three of its tanks, alive and queued, less those it has or has
-   * queued. The Shardborn's Choir: one per seven armed heavy-armour units, at most two (SHB-28).
+   * How many more support units it wants: the Shardborn's Choir, one per CHOIR_PER armed heavy-armour units (walkers
+   * included, heroes aside), alive and queued, at most CHOIR_MAX, less those it has or has queued (SHB-28). The Aegis and
+   * Vrax have none.
    */
-  private menderWant(c: Ctx, queued: ReadonlyMap<string, number>): number {
-    const kind = this.menders.kind;
-    // The steamroll opponent keeps its own build and ignores the rules (HAR-5).
-    if (!kind || (!this.rules.menders && this.doctrine.pick === undefined)) return 0;
-    // Raider's fast, cheap raiding army has no place for a slow Mender: none while it plays Raider (AI-14, AI-29).
+  private supportWant(c: Ctx, queued: ReadonlyMap<string, number>): number {
+    const kind = this.support.kind;
+    if (!kind) return 0;
+    // Raider's fast, cheap raiding army has no place for a slow support unit: none while it plays Raider (AI-14, SHB-28).
     if (this.plan === 'raider' && this.doctrine.pick === undefined) return 0;
-    const rule = supportRule(kind);
-    let tanks = c.own.filter((u) => rule.counts(u.kind)).length;
-    for (const [k, n] of queued) if (rule.counts(k)) tanks += n;
-    return mendersWanted(tanks, c.own.filter((u) => u.kind === kind).length + (queued.get(kind) ?? 0), rule.per, rule.max);
+    let counted = c.own.filter((u) => countsForChoir(u.kind)).length;
+    for (const [k, n] of queued) if (countsForChoir(k)) counted += n;
+    return choirsWanted(counted, c.own.filter((u) => u.kind === kind).length + (queued.get(kind) ?? 0));
   }
 
   private haulerTarget(c: Ctx): number {
@@ -3028,9 +3043,7 @@ export class AI {
     const army = c.army;
     // The steamroll opponent keeps its own attack rule and never retreats (HAR-5).
     const ordinary = this.doctrine.retreats;
-    // The squads riding in its Menders go with the army and fire from inside: they count in its strength (AI-29).
-    const riding = c.riders.length > 0 ? this.armyPower(c.riders) : 0;
-    const own = this.armyPower(army) + riding;
+    const own = this.armyPower(army);
     if (army.length === 0 && this.retreats.length === 0) {
       if (this.wave) this.wave = null;
       this.squads = [];
@@ -3107,7 +3120,7 @@ export class AI {
     if (this.resonant && ordinary && this.plan !== 'raider' && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
     // Doomsday builds up its army at home to defend until its superweapon stands, unless that army grows very big (AI-15).
     if (this.plan === 'doomsday' && ordinary && !c.buildings.some((b) => buildingDef(b.kind).superweapon) && this.armyPower(free) < DOOM_HOLD_MAX) return;
-    const p = inSquad.size > 0 ? this.armyPower(free) + riding : own;
+    const p = inSquad.size > 0 ? this.armyPower(free) : own;
     const raiding = this.plan === 'raider';
     const sw = c.buildings.find((b) => buildingDef(b.kind).superweapon && b.charge >= 100);
     // Doomsday with a charged superweapon sends its wave at what it will strike (AI-15).

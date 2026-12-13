@@ -743,7 +743,7 @@ describe('High flyers (SHB-40)', () => {
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
     // The anti-air weapons this leaves out, and those it allows.
     expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
-    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy']));
+    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy', 'hum_hornet']));
   });
 
   it('SHB-40: every other anti-air weapon (the Rifleman, Pulse Turret, Refractor and Flicker) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
@@ -863,10 +863,9 @@ describe('High flyers (SHB-40)', () => {
 });
 
 describe('The Choir (SHB-15)', () => {
-  it('SHB-15, SHB-44: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 4 hit points (SHB-44; 2 in rounds 5 and 6); it carries nothing', () => {
+  it('SHB-15, SHB-44: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 4 hit points (SHB-44; 2 in rounds 5 and 6)', () => {
     const d = unitDef('shb_choir');
     expect(d.repair).toMatchObject({ rate: 4, range: 3, area: true });
-    expect(d.carries).toBeUndefined();
     expect(d.air).toBe(true);
     const g = game([
       { owner: 0, kind: 'shb_choir', tx: 10, ty: 10 },
@@ -897,14 +896,6 @@ describe('The Choir (SHB-15)', () => {
     expect(mends.every((e) => e.area)).toBe(true);
     // No longer one at a time: each second mends every damaged unit in reach at once.
     expect(mends.filter((e) => e.to === near[1]!.id)).toHaveLength(10);
-    // The Field Mender still mends only vehicles.
-    const h = game([
-      { owner: 0, kind: 'hum_mender', tx: 10, ty: 10 },
-      { owner: 0, kind: 'hum_rifleman', tx: 11, ty: 10 },
-    ]);
-    one(h, 'hum_rifleman').hp = 20;
-    run(h, 100);
-    expect(one(h, 'hum_rifleman').hp).toBe(20);
   });
 
   it('SHB-15: units of its owner within 3 tiles of a Choir deal 5% more damage, added to a hero aura and Resonance; several Choirs give one 5% at most', () => {
