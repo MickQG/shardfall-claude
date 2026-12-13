@@ -198,7 +198,6 @@ describe('menu faction scene (MENU-10, MENU-11)', () => {
   it('MENU-11: from 1600 px up, at 12 angles around the orbit, the unit nearest the camera stands in the free strip right of the panel, with its footprint clear of the panel edge by 16 px from 1920 px, and about 220 to 320 px tall at 1920', () => {
     expect(PANEL_MARGIN).toBeGreaterThanOrEqual(16);
     for (const f of ['human', 'alien'] as const) {
-      let settled = 0;
       for (const [w, h] of [[1600, 900], [1920, 1080], [2560, 1080]] as const) {
         const { dist, shift } = sceneFraming(w, h);
         expect(dist).toBeLessThanOrEqual(CAMERA_MAX_DIST);
@@ -209,7 +208,6 @@ describe('menu faction scene (MENU-10, MENU-11)', () => {
           const centre = (lo + hi) / 2 + shift + w / 2;
           // Between two units the camera pans across and the unit passes toward the strip's edge (it may pass behind the glass).
           if (!settledOnUnit(f, a)) continue;
-          if (w === 1920) settled++;
           expect(centre, `${f} ${kind} at ${w}, angle ${i}`).toBeGreaterThan(panelRight(w) + 16);
           expect(centre, `${f} ${kind} at ${w}, angle ${i}`).toBeLessThan(w - 16);
           // At 1600 px the free strip is narrower than the hero, so only the centre is held there; from 1920 px the whole footprint is clear.
@@ -224,8 +222,12 @@ describe('menu faction scene (MENU-10, MENU-11)', () => {
           }
         }
       }
-      // Most of the orbit is spent settled on a unit; the pans between them are short.
-      expect(settled / ORBIT_SAMPLES).toBeGreaterThanOrEqual(0.3);
+      // Most of the orbit is spent settled on a unit; the pans between them are short. Sampled finely: with ten units a
+      // step apart near the 12 sample angles' own spacing, those would all fall at one point of each pan (HVY-5 grew the ring).
+      const FINE = 720;
+      let settled = 0;
+      for (let i = 0; i < FINE; i++) if (settledOnUnit(f, (i / FINE) * Math.PI * 2)) settled++;
+      expect(settled / FINE).toBeGreaterThanOrEqual(0.3);
       expect(PAN_HOLD).toBeGreaterThanOrEqual(0.15);
       expect(PAN_HOLD).toBeLessThanOrEqual(0.3);
     }

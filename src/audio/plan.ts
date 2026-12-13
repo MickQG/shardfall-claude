@@ -109,7 +109,7 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
 /**
  * The voices of the score. Calm: pad, arp, bass. Battle (AUD-13): ost (low ostinato), kick, perc (a noise hit whose freq is its
  * band centre), strings (a soft sustained pad swell). Themes (AUD-14): march (Aegis, a muted square pulse), hollow (Vrax).
- * Shardborn (SHB-33): aura (a slow, resonant pad with the glass in its timbre) over pulse (a soft, low sine pulse).
+ * Shardborn (SHB-33, SHB-43): aura (a slow, low, warm sine pad in the main pad's register) over pulse (a soft, low sine pulse).
  * Stingers (AUD-15): swell (a filtered pad), riser, hit, and tone (a low-passed falling tone). No voice is brass-like (AUD-14).
  */
 export type MusicVoice = 'pad' | 'arp' | 'bass' | 'ost' | 'kick' | 'perc' | 'strings' | 'march' | 'hollow' | 'aura' | 'pulse' | 'swell' | 'riser' | 'hit' | 'tone';
@@ -129,7 +129,7 @@ export interface Note {
  * a chime. The engine builds each voice from oscillators at these ratios (detune only for width), through low-pass filters.
  */
 export const MUSIC_PARTIALS: Readonly<Record<MusicVoice, readonly number[]>> = {
-  pad: [1], arp: [1], bass: [1], ost: [1], kick: [1], perc: [], strings: [1], march: [1], hollow: [1], aura: [1, 2], pulse: [1, 2], swell: [1], riser: [1], hit: [1], tone: [1],
+  pad: [1], arp: [1], bass: [1], ost: [1], kick: [1], perc: [], strings: [1], march: [1], hollow: [1], aura: [1], pulse: [1, 2], swell: [1], riser: [1], hit: [1], tone: [1],
 };
 
 /**
@@ -153,8 +153,8 @@ export const MUSIC_PATCHES: Readonly<Record<MusicVoice, VoicePatch>> = {
   strings: { wave: 'triangle', lp: [450, 800] },
   march: { wave: 'square', lp: [600, 300] },
   hollow: { wave: 'square', lp: [700, 450] },
-  // Warm, not glassy (SHB-42): a gentle low-pass with no resonant peak.
-  aura: { wave: 'sine', lp: [500, 1100], q: 1 },
+  // Warm, not glassy (SHB-42): a gentle low-pass with no resonant peak, darker since SHB-43 (round 7: "horns annoying").
+  aura: { wave: 'sine', lp: [400, 800], q: 1 },
   pulse: { wave: 'sine' },
   swell: { wave: 'triangle', lp: [300, 1100] },
   riser: { wave: 'sine' },
@@ -234,14 +234,15 @@ export function battlePlan(seed: number, bars: number): Note[] {
  * (a low, muted square pulse, never brass): dotted rhythms and rising fourths and fifths. Vrax is eerie and pulsing: a dark, hollow, amplitude-pulsed voice with a
  * falling contour, wide leaps and sparse timing. The Shardborn are slow, warm and spacious (SHB-33), a variation of the main
  * score (SHB-42): one long, legato pad note per bar on that bar's chord root or fifth, so the line moves with the score's
- * harmony, with no struck note among them.
+ * harmony, with no struck note among them. Since SHB-43 (owner, round 7: the "horns" were annoying) it sits in the main
+ * pad's own register, an octave lower than before, with no octave partial, below the pad's level.
  */
 export function motifFor(faction: Faction): Note[] {
   if (faction === 'crystal') {
-    // Over the loop's four chords (A, F, G, E): A, C (the F chord's fifth), G, E, a gentle falling line an octave over the
-    // score's pad, each held into the next bar so the pads flow into each other.
+    // Over the loop's four chords (A, F, G, E): A, C (the F chord's fifth), G, E, a gentle falling line in the score's pad
+    // register (SHB-43; it was an octave higher), each held into the next bar so the pads flow into each other.
     const tones = [0, 7, 0, 0];
-    return CHORD_ROOTS.map((root, bar) => ({ beat: bar * 4, freq: hz(root + (tones[bar] as number) + 24), dur: bar === CHORD_ROOTS.length - 1 ? 5 : 4.5, voice: 'aura' as const }));
+    return CHORD_ROOTS.map((root, bar) => ({ beat: bar * 4, freq: hz(root + (tones[bar] as number) + 12), dur: bar === CHORD_ROOTS.length - 1 ? 5 : 4.5, voice: 'aura' as const }));
   }
   if (faction === 'human') {
     // A D (fourth) A' (fifth), then G E G A'; semitones above A2.

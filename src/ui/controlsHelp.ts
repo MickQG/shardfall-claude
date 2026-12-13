@@ -88,9 +88,15 @@ export const tipOf = (n: number): string => BASICS[((Math.floor(n) % BASICS.leng
 
 const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** The Controls table as HTML. */
-export function controlsHtml(): string {
-  return `<table class="controls"><tbody>${CONTROLS.map((g) => `<tr class="grp"><th colspan="2">${esc(g.title)}</th></tr>${g.rows.map((r) => `<tr><td class="keys">${esc(r.input)}</td><td>${esc(r.action)}</td></tr>`).join('')}`).join('')}</tbody></table>`;
+const groupRows = (g: ControlGroup): string => `<tr class="grp"><th colspan="2">${esc(g.title)}</th></tr>${g.rows.map((r) => `<tr><td class="keys">${esc(r.input)}</td><td>${esc(r.action)}</td></tr>`).join('')}`;
+
+/**
+ * The Controls table as HTML. Split, each group is its own table inside a `.controls-cols` box, so How to play can set
+ * them in columns (MENU-16); the rows and their order are the same either way.
+ */
+export function controlsHtml(split = false): string {
+  if (split) return `<div class="controls-cols">${CONTROLS.map((g) => `<table class="controls"><tbody>${groupRows(g)}</tbody></table>`).join('')}</div>`;
+  return `<table class="controls"><tbody>${CONTROLS.map(groupRows).join('')}</tbody></table>`;
 }
 
 /** The Basics as an ordered list. */

@@ -2,7 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { SimEvent } from '../sim';
 import { buildingDef, UNIT_DEFS } from '../data/defs';
 import { OWNER_COLORS } from './colors';
-import { muzzleFor, shadeCube } from './gfx';
+import { muzzleFor, shadeCube, type Muzzle } from './gfx';
 import { tileToScreen } from './iso';
 
 interface Fx {
@@ -44,11 +44,49 @@ export const COLOSSUS_SCALE_2D = { monolith: 1.7, heartstone: 3 } as const;
 export const COLOSSUS_FRAGMENT_MS = 2200;
 /** Shots fired by top-rank (elite) units, in both renderers (BAL-7). */
 export const ELITE_SHOT_2D = 0xd36bff;
+/** The Paladin's red (HERO-12; owner, round 7): its blast shells and pod missiles, and their muzzle flashes. */
+export const PALADIN_SHOT_2D = 0xff3a2a;
+export const PALADIN_MUZZLE_2D = 0xff5a3c;
+/** The Carapace's large green acid blob (HVY-5; owner, round 7), its flash, and how big it is drawn, px (a shell is 3). */
+export const CARAPACE_ACID_2D = 0x9dff3c;
+export const CARAPACE_FLASH_2D = 0xc8ff4a;
+export const CARAPACE_BLOB_2D = 7;
+/**
+ * The Shardborn beams' charge in the classic view (SHB-45; owner, round 7): a glow that swells at the muzzle for this
+ * long, ms, to this radius, px, before the beam is drawn, as in the 3D view; small for small units. A held laser (the
+ * Lens Array's) charges only as its beam starts: a shot from the same unit within CHARGE_HELD_2D ms of its last one
+ * continues the beam.
+ */
+export const SHB_CHARGE_2D: Readonly<Record<string, { ms: number; r: number }>> = {
+  shb_flicker: { ms: 150, r: 3 },
+  shb_facetguard: { ms: 260, r: 4 },
+  shb_geode: { ms: 280, r: 5 },
+  shb_lens: { ms: 320, r: 5 },
+  shb_monolith: { ms: 380, r: 7 },
+};
+export const CHARGE_HELD_2D = 800;
+
+/**
+ * The colour of a shot of `weapon` fired by a unit of `kind` in the classic view: the elite colour (BAL-7), the Paladin's
+ * red (HERO-12), the Shardborn's crystal colours (SHB-20), else the weapon's own.
+ */
+export function shotColor2D(weapon: string, kind: string | undefined, elite = false): number {
+  if (elite) return ELITE_SHOT_2D;
+  if (kind === 'hum_paladin') return PALADIN_SHOT_2D;
+  if (kind === 'ali_carapace') return CARAPACE_ACID_2D;
+  return (isCrystal(kind) ? CRYSTAL_SHOT[weapon] : undefined) ?? WEAPON_COLOR[weapon] ?? 0xffffff;
+}
+
+/** The muzzle flash of `weapon` fired by a unit of `kind`: the weapon's own, red for the Paladin (HERO-12), green for the Carapace (HVY-5). */
+export const muzzleOf = (weapon: string, kind: string | undefined): Muzzle =>
+  kind === 'hum_paladin' ? { ...muzzleFor(weapon), color: PALADIN_MUZZLE_2D } : kind === 'ali_carapace' ? { ...muzzleFor(weapon), color: CARAPACE_FLASH_2D } : muzzleFor(weapon);
 
 /** Short-lived procedural effects driven by simulation events. Positions are iso screen pixels. */
 export class Effects {
   readonly layer = new Container();
   private list: Fx[] = [];
+  /** When each unit last fired a held laser, ms (SHB-45: only a new beam charges). */
+  private laserAt = new Map<number, number>();
   /** Screen shake amplitude in pixels, decays each frame. */
   shake = 0;
   /** Decorative extras (scorch decals, lingering smoke) allowed by the quality settings. */
@@ -70,7 +108,7 @@ export class Effects {
         const kind = kindOf?.(e.src);
         // The Monolith's and Geode's beams deal rail damage but keep their pink beam look (SHB-19): the look goes by kind.
         if (e.weapon === 'rail' && !isCrystal(kind)) return this.rail(e, now, (kind ?? '').startsWith('ali_'));
-        return this.shot(e, now, isCrystal(kind));
+        return this.shot(e, now, kind);
       }
       case 'shatter':
         return this.shatter(e, now);
@@ -85,15 +123,27 @@ export class Effects {
     }
   }
 
-  private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number, crystal = false): void {
+  private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number, kind?: string): void {
     // Later missiles of a salvo leave a few ticks after the first (HERO-7).
-    const now = launched + (e.delay ?? 0) * TICK_MS;
+    let now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
-    const color = e.elite ? ELITE_SHOT_2D : (crystal ? CRYSTAL_SHOT[e.weapon] : undefined) ?? WEAPON_COLOR[e.weapon] ?? 0xffffff;
+    const color = shotColor2D(e.weapon, kind, e.elite === true);
     const aY = a.y - (e.air ? 0 : 10);
+    // A Shardborn beam gathers a glow at its muzzle first (SHB-45); the flash and beam follow when it is full.
+    const charge = kind ? SHB_CHARGE_2D[kind] : undefined;
+    const held = e.weapon === 'laser' && now - (this.laserAt.get(e.src) ?? -Infinity) < CHARGE_HELD_2D;
+    if (e.weapon === 'laser') this.laserAt.set(e.src, now);
+    if (charge && !held) {
+      const { ms, r } = charge;
+      this.add(ms, now, (k, g) => {
+        g.clear().circle(a.x, aY, 1 + r * k).fill({ color, alpha: 0.3 + 0.6 * k });
+        g.circle(a.x, aY, 0.5 + r * 0.45 * k).fill({ color: 0xffffff, alpha: 0.4 + 0.6 * k });
+      }, a.y);
+      now += ms;
+    }
     // Muzzle flash: a directional burst whose length, width and colour depend on the weapon.
-    const mz = muzzleFor(e.weapon);
+    const mz = muzzleOf(e.weapon, kind);
     const ang = Math.atan2(b.y - aY, b.x - a.x);
     this.add(110, now, (k, g) => {
       const len = mz.len * (1 - k * 0.5);
@@ -106,23 +156,43 @@ export class Effects {
     }, a.y);
     if (e.flight > 0) {
       const life = e.flight * TICK_MS;
-      const arc = e.weapon === 'blast';
+      // Artillery lobs its blast shells; a hero's blast cannon (HERO-11, flight 5) fires flat.
+      const arc = e.weapon === 'blast' && e.flight > 10;
+      // The Carapace hurls a large green acid blob on a gentle arc, dripping as it flies, splattering where it lands (HVY-5).
+      const blob = kind === 'ali_carapace';
+      const lift = arc ? 60 : blob ? 18 : 0;
       this.add(life, now, (k, g) => {
         const x = a.x + (b.x - a.x) * k;
-        const y = aY + (b.y - aY) * k - (arc ? Math.sin(k * Math.PI) * 60 : 0);
-        g.clear().circle(x, y, arc ? 4 : 3).fill(color);
-        // Smoke trail.
+        const y = aY + (b.y - aY) * k - Math.sin(k * Math.PI) * lift;
+        g.clear();
+        if (blob) g.circle(x, y, CARAPACE_BLOB_2D + 3).fill({ color, alpha: 0.3 });
+        g.circle(x, y, blob ? CARAPACE_BLOB_2D : arc ? 4 : 3).fill(color);
+        if (blob) g.circle(x - 2, y - 2, 2.5).fill({ color: 0xf0ffd0, alpha: 0.85 });
+        // Smoke trail; a blob drips green instead.
         for (let i = 1; i <= 4; i++) {
           const kk = Math.max(0, k - i * 0.04);
           const tx = a.x + (b.x - a.x) * kk;
-          const ty = aY + (b.y - aY) * kk - (arc ? Math.sin(kk * Math.PI) * 60 : 0);
-          g.circle(tx, ty, 3 - i * 0.5).fill({ color: 0xcccccc, alpha: 0.35 - i * 0.07 });
+          const ty = aY + (b.y - aY) * kk - Math.sin(kk * Math.PI) * lift;
+          if (blob) g.circle(tx, ty + i * 2, 3.5 - i * 0.6).fill({ color, alpha: 0.6 - i * 0.12 });
+          else g.circle(tx, ty, 3 - i * 0.5).fill({ color: 0xcccccc, alpha: 0.35 - i * 0.07 });
         }
       }, b.y);
-      this.add(life + 160, now, (k, g) => {
-        const t = Math.max(0, (k * (life + 160) - life) / 160);
+      const splat = blob ? 300 : 160;
+      this.add(life + splat, now, (k, g) => {
+        const t = Math.max(0, (k * (life + splat) - life) / splat);
         g.clear();
-        if (t > 0) g.circle(b.x, b.y - 6, 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+        if (t <= 0) return;
+        if (!blob) {
+          g.circle(b.x, b.y - 6, 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+          return;
+        }
+        // A green splat: a spreading pool and droplets thrown out round it.
+        g.ellipse(b.x, b.y, 10 + t * 14, 5 + t * 7).fill({ color, alpha: (1 - t) * 0.6 });
+        g.circle(b.x, b.y - 6, 8 + t * 8).fill({ color, alpha: (1 - t) * 0.7 });
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + 0.4;
+          g.circle(b.x + Math.cos(ang) * (8 + t * 18), b.y - 6 + Math.sin(ang) * (4 + t * 9) - Math.sin(t * Math.PI) * 8, 2.4 * (1 - t) + 0.6).fill({ color, alpha: 1 - t });
+        }
       }, b.y);
     } else if (e.weapon === 'claw' || e.weapon === 'bite') {
       this.add(160, now, (k, g) => {

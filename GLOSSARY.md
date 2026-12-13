@@ -36,7 +36,8 @@
 - **Rally point** – where a production building sends newly built units.
 - **Combat unit** – any unit that can attack; haulers are not combat units.
 - **Infantry squad** – a unit made of several foot soldiers that move, fight and die as one (Rifleman, Rocketeer, Skitterer, Spitter). _Avoid_: infantry blob, troop.
-- **Crusher** – a heavy unit that kills enemy infantry squads by driving over them (Bulwark Tank, Brute, both walkers and both heroes); a walker also crushes every smaller ground unit, and a hero crushes every ground unit but another hero.
+- **Crusher** – a heavy unit that kills enemy infantry squads by driving over them (Bulwark Tank, Brute, both walkers and both heroes); a walker also crushes every smaller ground unit, and a hero crushes every ground unit but another hero. No tank or walker crushes heavy infantry; a hero does.
+- **Heavy infantry** – a tier 3 squad of two in heavy armour, trained at the barracks once the lab stands, that tanks and walkers cannot crush and whose long-range weapon stops armour: the Aegis Bastion, the Vrax Carapace and the Shardborn Facetguard (spec 036). _Avoid_: elite infantry, power armour (as a name).
 - **Steamroll** – the strategy of out-producing the enemy and driving one large mixed army, built around crushers, forward as one body, the crushers flattening infantry squads on the way. _Avoid_: tank spam, tank rush.
 - **Hero** – a faction's one giant unit (the Paladin or the Dreadstrider): a durable meat-shield tank, at most one per player at a time. _Avoid_: epic unit.
 - **Walker** – a tier 3 legged battle unit that is not a hero and can be built in any number: the Aegis Sentinel (two legs) and the Vrax Thresher (three legs). Strong against armour, middling against infantry. _Avoid_: mech, titan, tripod (as a name).

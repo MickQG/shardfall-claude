@@ -863,9 +863,9 @@ describe('High flyers (SHB-40)', () => {
 });
 
 describe('The Choir (SHB-15)', () => {
-  it('SHB-15: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 2 hit points (4 before round 5); it carries nothing', () => {
+  it('SHB-15, SHB-44: every second, each damaged unit of its owner within 3 tiles of the Choir, every kind and itself included, regrows 4 hit points (SHB-44; 2 in rounds 5 and 6); it carries nothing', () => {
     const d = unitDef('shb_choir');
-    expect(d.repair).toMatchObject({ rate: 2, range: 3, area: true });
+    expect(d.repair).toMatchObject({ rate: 4, range: 3, area: true });
     expect(d.carries).toBeUndefined();
     expect(d.air).toBe(true);
     const g = game([

@@ -13,14 +13,14 @@ import { createGame, FP, snapshot, submit, tick, type UnitSnap } from '../../src
  * tests/matches/shardborn.test.ts).
  */
 
-/** The Shardborn kinds a Geode Forge and a Facet Garden train for the mix (not the hauler, hero or Choir). */
+/** The Shardborn kinds a Geode Forge and a Facet Garden train for the mix (not the hauler, hero, Choir, walker or heavy infantry, HVY-4). */
 const MIX = Object.entries(UNIT_DEFS)
-  .filter(([, d]) => d.faction === 'crystal' && d.capacity === undefined && !d.hero && !d.repair && !d.walker)
+  .filter(([, d]) => d.faction === 'crystal' && d.capacity === undefined && !d.hero && !d.repair && !d.walker && d.role !== 'heavyinf')
   .map(([k]) => k);
 
 /** Twenty picks in a row from the Shardborn mix against what was seen: how many of each kind. */
 function picks(intel: Intel, n = 20): Record<string, number> {
-  const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 1, walker: 0 };
+  const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 1, walker: 0, hvy: 0 };
   const out: Record<string, number> = {};
   for (let i = 0; i < n; i++) {
     const k = chooseUnitKind(MIX, counts, intel, undefined, 2) as string;
@@ -46,7 +46,7 @@ describe('SHB-29: the Shardborn mix answers what the AI has seen', () => {
     expect(warded['shb_lancer'] ?? 0).toBeGreaterThan(base['shb_lancer'] ?? 0);
     expect(warded['shb_flicker'] ?? 0).toBeLessThanOrEqual(base['shb_flicker'] ?? 0);
     // The Aegis barracks: against aircraft anyone may hit both earn the anti-air premium; against the Flicker only the Rocketeer.
-    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0 };
+    const counts: Record<Role, number> = { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0 };
     const intel: Intel = { ...none, air: 1, total: 10 };
     expect(chooseUnitKind(['hum_rifleman', 'hum_rocketeer'], counts, intel)).toBe('hum_rifleman');
     expect(chooseUnitKind(['hum_rifleman', 'hum_rocketeer'], counts, { ...intel, warded: { share: 1, limit: HIGH_FLYER } })).toBe('hum_rocketeer');

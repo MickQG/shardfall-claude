@@ -41,6 +41,12 @@ import { AEGIS_ARMY, AEGIS_HOLD, INFANTRY_HOLD, kiteBench, MELEE_WAVE, meleeOver
  * squad (11 Riflemen, 4200; see AEGIS_ARMY): with 4100 it lost everything on seeds 1 to 3, disciplined or not. Now: aiLost
  * 800 on each seed, all four Skimmers killed, maxStray 8.2 / 9.3 / 9.3; without the discipline it loses all 4200 and kills
  * none. Kiting Bulwarks (range 5): aiLost 460 on each seed, all four killed, maxStray 6.3.
+ *
+ * Owner's round 7 left the Bulwark at range 5.5 and the Glare Skimmer at range 8 (BAL-18, SKM-1). Before AI-50 and AI-51
+ * the Skimmer variant measured aiLost 3300 / 3050 / 3050 with two Skimmers killed, maxStray 10.8 / 16.8 / 16.8 and 3 / 5 / 5
+ * units straggled, and flipped to losing all 4200 with Skimmer range 8.5 or 9. With them (seeds 1 / 2 / 3, and 4 to 6 as
+ * seed 2): aiLost 1150 / 1250 / 1250, 4 / 3 / 3 Skimmers killed, maxStray 8.7, none straggled; without the discipline it
+ * still loses all 4200 and kills none. Kiting Bulwarks: aiLost 1230 on each seed, all four killed, maxStray 8.2.
  */
 
 /** The benches take a few seconds each, and several seconds more when the whole suite runs in parallel. */
@@ -49,8 +55,8 @@ const TIMEOUT = 120_000;
 const STRAY_LIMIT = HARASS_LEASH + 4;
 const BASELINE = { skimmerAiLost: 4200, bulwarkAiLost: 3850 };
 const SEEDS = [1, 2, 3];
-/** The AI without the harassment discipline (AI-45, AI-46). */
-const UNDISCIPLINED: Partial<AiRules> = { harassCover: false, sightRatio: 0 };
+/** The AI without the harassment discipline (AI-45, AI-46, AI-50, AI-51). */
+const UNDISCIPLINED: Partial<AiRules> = { harassCover: false, sightRatio: 0, harassDefences: false, harassRecall: false };
 
 const memo = new Map<string, BenchResult>();
 const once = (key: string, f: () => BenchResult): BenchResult => {
@@ -125,7 +131,7 @@ describe('the kite scenario (HAR-9)', () => {
   }, TIMEOUT);
 
   // The pass marks of spec 033 (HAR-9), on seeds 1 to 3.
-  it('HAR-9 pass mark, AI-45: against Glare Skimmers the AI loses less value than the baseline (4200) and strays at most HARASS_LEASH + 4 tiles from its army centre', () => {
+  it('HAR-9 pass mark, AI-45, AI-50, AI-51: against Glare Skimmers the AI loses less value than the baseline (4200) and strays at most HARASS_LEASH + 4 tiles from its army centre', () => {
     for (const seed of SEEDS) {
       const r = skimmer(seed);
       expect(r.aiLost, `seed ${seed}`).toBeLessThan(BASELINE.skimmerAiLost);

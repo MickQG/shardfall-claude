@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFS, buildingDef, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import type { SimEvent } from '../../src/sim';
 import { worldSoundFor, type SoundWho } from '../../src/audio/plan';
+import { CHARGE_HELD_2D, SHB_CHARGE_2D } from '../../src/render/effects';
 import { BUILDING_RIGS, DOCK_RIGS, dockFrame, dockIntake, dockYaw } from '../../src/render3d/buildings3d';
 import { CRYSTAL_DEBRIS, Debris } from '../../src/render3d/debris3d';
 import { FACTION_STYLE, kindFaction, kindStyle } from '../../src/render3d/factionStyle';
@@ -20,7 +21,7 @@ const MS = 50;
 
 describe('SHB-19: the Shardborn in the 3D match view', () => {
   it('SHB-19: every Shardborn unit and building, and the Root Spire dock, has a match model in the crystal style', () => {
-    expect(SHB_UNITS).toHaveLength(9);
+    expect(SHB_UNITS).toHaveLength(10);
     expect(SHB_BUILDINGS).toHaveLength(8);
     for (const k of SHB_UNITS) {
       const def = UNIT_RIGS[k]!();
@@ -278,5 +279,62 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(heal.particleCounts.glow).toBeLessThanOrEqual(8 * 4);
     expect(heal.particleCounts.smoke).toBe(0);
     expect(readFileSync('src/render3d/view3d.ts', 'utf8')).toContain('if (e.area) {');
+  });
+});
+
+describe('SHB-45: the Shardborn beams charge before they fire', () => {
+  /** Each Shardborn unit's rig, and whether its shot is drawn as a beam. */
+  const rigs = SHB_UNITS.map((k) => {
+    const def = UNIT_RIGS[k]!();
+    return { k, def, beam: !!def.weapon && LOOKS[def.weapon].beam !== undefined };
+  });
+
+  it('SHB-45: every Shardborn unit whose shot is a beam charges a small glow at its muzzle before each shot, sized to the unit and shorter than its reload', () => {
+    const beams = rigs.filter((r) => r.beam).map((r) => r.k).sort();
+    expect(beams).toEqual(['shb_facetguard', 'shb_flicker', 'shb_geode', 'shb_lens', 'shb_monolith']);
+    for (const { k, def, beam } of rigs) {
+      if (!beam) {
+        // The Heartstone hurls crystals, the Shardling and Splinter throw shards: no charge.
+        expect(def.charge, k).toBeUndefined();
+        continue;
+      }
+      expect(def.charge, k).toBeGreaterThan(0);
+      expect(def.charge!, k).toBeLessThanOrEqual(400);
+      // It charges within its reload, so the glow never runs into the next shot.
+      expect(def.charge!, k).toBeLessThan(unitDef(k).weapon!.cooldown * MS);
+    }
+    // Sized to the unit: the quick little Flicker's is the smallest, the Facetguard's and Geode's below the Monolith's.
+    const size = (k: string): number => UNIT_RIGS[k]!().chargeSize ?? 1;
+    expect(size('shb_monolith')).toBe(1);
+    expect(size('shb_flicker')).toBeLessThan(size('shb_facetguard'));
+    for (const k of ['shb_flicker', 'shb_facetguard', 'shb_geode']) expect(size(k), k).toBeLessThan(1);
+    // The Lens Array's gathers on its lens, not behind it.
+    expect(Math.abs(UNIT_RIGS.shb_lens!().chargeLength ?? 0.5)).toBeLessThan(0.1);
+  });
+
+  it('SHB-45: the glow is drawn in the beam colour at the muzzle, smaller for a smaller size, and in both views', () => {
+    const glowAt = (size: number): number => {
+      const fx = new CombatFx();
+      fx.shardCharge('prism', new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(1, 0, 0), 0.2, 0.8, 1000, size);
+      return fx.particleCounts.glow;
+    };
+    expect(glowAt(0.5)).toBeGreaterThan(0);
+    expect(glowAt(0.5)).toBe(glowAt(1));
+    const fx = readFileSync('src/render3d/fx3d.ts', 'utf8');
+    expect(fx).toContain('size0: (0.05 + 0.22 * c) * size');
+    // The match view charges any rig with a charge, at its muzzle (the Monolith's volley muzzle in turn), but a held
+    // laser only as its beam starts.
+    const view = readFileSync('src/render3d/view3d.ts', 'utf8');
+    expect(view).toContain('const shard = src.def.charge && !this.fx.holding(');
+    expect(view).toContain('this.shardCharge(p.src, p.figure, p.muzzle ?? 0,');
+    const preview = readFileSync('src/render3d/preview3d.ts', 'utf8');
+    expect(preview).toContain('const charge = def.charge && !this.fx.holding(');
+    // The classic view: the same units charge for the same time before their flash and beam.
+    for (const { k, def, beam } of rigs) {
+      if (beam) expect(SHB_CHARGE_2D[k]?.ms, k).toBe(def.charge);
+      else expect(SHB_CHARGE_2D[k], k).toBeUndefined();
+    }
+    expect(SHB_CHARGE_2D.shb_flicker!.r).toBeLessThan(SHB_CHARGE_2D.shb_monolith!.r);
+    expect(CHARGE_HELD_2D).toBeGreaterThan(unitDef('shb_lens').weapon!.cooldown * MS);
   });
 });

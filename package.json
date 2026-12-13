@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "trace": "tsx scripts/trace.ts",
+    "statsheet": "tsx scripts/statsheet.ts",
     "bench": "tsx scripts/bench.ts",
     "bench:haulers": "tsx scripts/hauler-bench.ts",
     "perf3d": "tsx scripts/perf3d.ts",

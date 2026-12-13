@@ -7,7 +7,7 @@ import type { UnitModel } from './models';
  */
 const mat = (color: number, o: Partial<Material> = {}): Material => ({ color, ...o });
 
-// Palette indices: 1 pale, 2 violet, 3 dusk, 4 teal glow, 5 team, 6 deep, 7 pink glow.
+// Palette indices: 1 pale, 2 violet, 3 dusk, 4 teal glow, 5 team, 6 deep, 7 pink glow, 8 dark violet, 9 dark teal, 10 mid teal.
 const C: readonly Material[] = [
   mat(0xdff6ff, { metal: true }),
   mat(0xb98cff),
@@ -16,8 +16,11 @@ const C: readonly Material[] = [
   mat(0xffffff, { team: true }),
   mat(0x363a74),
   mat(0xff7ad9, { glow: true }),
+  mat(0x2a2460),
+  mat(0x2f8486),
+  mat(0x52c4c4),
 ];
-const [PALE, VIO, DUSK, TEAL, TEAM, DEEP, PINK] = [1, 2, 3, 4, 5, 6, 7];
+const [PALE, VIO, DUSK, TEAL, TEAM, DEEP, PINK, DARK, DARK_TEAL, MID_TEAL] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 const unit = (sx: number, sy: number, sz: number): VoxelModel => createModel(sx, sy, sz, C, 0.5);
 const bld = (tw: number, th: number, sz: number): VoxelModel => createModel(tw * 16, th * 16, sz, C, 0.5);
@@ -81,6 +84,38 @@ function splinter(): UnitModel {
   box(m, 1, 1, 9, 1, 1, 4, DEEP);
   box(m, 1, 8, 8, 1, 1, 3, DEEP);
   spike(m, 6, 5, 2, 1.5, 3, DEEP);
+  return { hull: m };
+}
+
+/**
+ * Facetguard (HVY-5): not a figure but a heavy crystal formation floating low (owner, round 7): a squat dark violet
+ * obelisk with dark crystals grown up against its flanks and a team-coloured crown point, three tall dusky plates with
+ * team facets guarding its front (two angled at its flanks, a low one under the lance), and a short teal crystal lance
+ * with a pink heart at its root and a pink point jutting forward. Owner, round 7: nothing trails out behind it (no
+ * tail), its crystal is darker and its lance shorter.
+ */
+function facetguard(): UnitModel {
+  const m = unit(20, 16, 20);
+  const c = 8;
+  diamond(m, 7, c, 3, 3.8, 13, DARK); // the obelisk, floating
+  diamond(m, 7, c, 5, 2.4, 9, DEEP);
+  line(m, [6, c - 2, 5], [5, c - 5, 12], DARK_TEAL, 2); // crystals grown up against its flanks
+  line(m, [6, c + 2, 5], [5, c + 5, 11], DARK_TEAL, 2);
+  spike(m, 7, c, 14, 1.8, 6, TEAM); // crown point
+  box(m, 9, c - 1, 7, 2, 2, 2, PINK); // the heart
+  box(m, 9, c - 3, 4, 1, 1, 6, TEAL); // teal light in its seams
+  box(m, 9, c + 2, 4, 1, 1, 6, TEAL);
+  box(m, 10, c - 1, 8, 5, 1, 1, MID_TEAL); // the lance
+  box(m, 11, c - 1, 9, 3, 1, 1, MID_TEAL);
+  box(m, 11, c - 2, 8, 2, 3, 2, TEAM); // its collar
+  box(m, 15, c - 1, 8, 1, 1, 2, PINK); // its pink point
+  for (const side of [-1, 1]) {
+    // A guarding plate at each front flank, angled out, a team facet in its face.
+    for (let i = 0; i < 3; i++) box(m, 9 + i, c + side * (6 - i), 3, 1, 1, 9, DUSK);
+    box(m, 10, c + side * 5, 5, 1, 1, 4, TEAM);
+  }
+  box(m, 13, c - 2, 2, 1, 4, 5, DUSK); // the low plate under the lance
+  box(m, 14, c - 1, 3, 1, 2, 2, TEAM);
   return { hull: m };
 }
 
@@ -214,6 +249,7 @@ function heartstone(): UnitModel {
 export const CRYSTAL_UNIT_MODELS: Readonly<Record<string, () => UnitModel>> = {
   shb_shardling: shardling,
   shb_lancer: splinter,
+  shb_facetguard: facetguard,
   shb_flicker: flicker,
   shb_geode: geode,
   shb_tumbler: tumbler,

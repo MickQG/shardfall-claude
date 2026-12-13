@@ -39,5 +39,6 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `033-ai-retreat-and-cohesion.md` | The AI judges strength fairly, retreats to friendly strength (fighting retreat when it cannot outrun), regroups, refuses harassers' bait, holds an army ball and a concave, keeps the ideal haulers per field and crawls to new fields; Crossroads redrawn around one massive centre field and three lanes; value-traded, kite and overwhelm harness scenarios | 33 |
 | `034-walkers.md` | Walkers: the Aegis Sentinel and the Vrax Thresher, tier 3 legged anti-armour crushers built in any number after the lab; the `rail` damage type, walker crushing, balance targets against a pre-tech army, AI use, models, rail shot, death and sounds | 34 |
 | `035-shardborn.md` | The Shardborn, a third faction: identity, the four mechanics (Resonance, Rooted economy, Refraction, Shatter), the draft roster, milestones and pass marks; milestone 0: roster data, 3D models, crystal material, mockup page | 35 |
+| `036-heavy-infantry.md` | Heavy infantry: the Aegis Bastion, Vrax Carapace and Shardborn Facetguard, tier 3 squads of two that tanks and walkers cannot crush, tank-stoppers with range 7; AI use, models, sounds, unit sheet and balance | 36 |
 
 Umbrella spec: GitHub issue #1.

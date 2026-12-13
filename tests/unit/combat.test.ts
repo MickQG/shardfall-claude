@@ -33,7 +33,9 @@ describe('damage model', () => {
     expect(damageAgainst({ damage: 1, type: 'pierce' }, 'structure')).toBe(1); // floor(0.3) -> clamped to 1
     expect(damageAgainst({ damage: 40, type: 'rocket' }, 'heavy')).toBe(60);
     expect(damageAgainst({ damage: 70, type: 'blast' }, 'structure')).toBe(105);
-    expect(damageAgainst({ damage: 70, type: 'blast' }, 'air')).toBe(0); // immune
+    // Blast reaches aircraft since HERO-11 (the heroes' cannons); claws never do.
+    expect(damageAgainst({ damage: 70, type: 'blast' }, 'air')).toBe(70);
+    expect(damageAgainst({ damage: 70, type: 'claw' }, 'air')).toBe(0); // immune
     for (const t of Object.keys(DAMAGE_PCT) as (keyof typeof DAMAGE_PCT)[]) {
       for (const a of ['light', 'heavy', 'structure', 'air'] as const) {
         expect(damageAgainst({ damage: 10, type: t }, a)).toBe(DAMAGE_PCT[t][a] === 0 ? 0 : Math.max(1, Math.floor((10 * DAMAGE_PCT[t][a]) / 100)));
@@ -436,5 +438,21 @@ describe('line of fire', () => {
     expect(shots(g, 80)).toBeGreaterThan(0);
     expect(art.x).toBe(start.x);
     expect(art.y).toBe(start.y);
+  });
+});
+
+describe('the heroes fire blast (HERO-11)', () => {
+  it("HERO-11: the Paladin's and Dreadstrider's main guns are blast, still hit aircraft, and the Paladin's pods stay rockets", () => {
+    for (const k of ['hum_paladin', 'ali_strider']) {
+      const w = unitDef(k).weapon!;
+      expect(w.type, k).toBe('blast');
+      expect(w.antiAir, k).toBe(true);
+      expect(damageAgainst(w, 'air'), k).toBe(w.damage);
+      expect(damageAgainst(w, 'light'), k).toBeGreaterThan(w.damage);
+      expect(damageAgainst(w, 'heavy'), k).toBeLessThan(w.damage);
+    }
+    expect(unitDef('hum_paladin').weapon2!.type).toBe('rocket');
+    // Artillery, the other blast weapon, still cannot aim at aircraft.
+    for (const k of ['hum_artillery', 'ali_lobber']) expect(unitDef(k).weapon!.antiAir, k).toBe(false);
   });
 });

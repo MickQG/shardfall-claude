@@ -27,7 +27,8 @@ export const CHOIR_LINK = 5;
 // 2 hit points a second (was 4) since the owner's round 5 (2026-12-06): escorting the front line (SHB-15), and with the AI's
 // money going to fighting units (SHB-28), the Choir at 4 lifted the Shardborn to 71% of their decided games (SHB-34: 60%).
 /** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
-export const CHOIR_HEAL = { rate: 2, range: 3 } as const;
+// 4 hit points a second again since SHB-44 (owner, round 7: "Choir has slightly faster repair speed like 4/s").
+export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
 /** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
 export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
 /**
@@ -109,6 +110,13 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_choir: {
     faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'support', ...r, choir: CHOIR_LINK,
     repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
+  },
+  // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
+  // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
+  // Too small to shatter (SHB-11).
+  shb_facetguard: {
+    faction: f, name: 'Facetguard', speed: 33, hp: 340, radius: 88, vision: 8, cost: 460, buildTime: 300, builtAt: 'shb_garden', requires: ['shb_vault'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf', ...r,
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,

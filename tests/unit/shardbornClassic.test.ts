@@ -11,7 +11,7 @@ const shb = (o: Record<string, unknown>): string[] => Object.keys(o).filter((k) 
 
 describe('Shardborn in the classic view', () => {
   it('SHB-20: every Shardborn unit and building kind has a voxel model in crystal colours that bakes with team colour showing', () => {
-    expect(shb(UNIT_DEFS).length).toBe(9);
+    expect(shb(UNIT_DEFS).length).toBe(10);
     expect(shb(BUILDING_DEFS).length).toBe(8);
     const models = [...shb(UNIT_DEFS).map((k) => UNIT_MODELS[k]!().hull), ...shb(BUILDING_DEFS).map((k) => BUILDING_MODELS[k]!())];
     for (const m of models) {
@@ -53,9 +53,10 @@ describe('Shardborn in the classic view', () => {
       fx.spawn(rail, 0, () => kind);
       return fx.layer.children.length;
     };
-    // A rail streak charges, streaks and throws a burst of sparks; a crystal beam is a flash and a beam.
+    // A rail streak charges, streaks and throws a burst of sparks; a crystal beam is a flash and a beam, and a unit's
+    // beam a small charge glow before them (SHB-45; the Refractor, a building, does not charge).
     expect(drawn('hum_sentinel')).toBeGreaterThan(5);
-    expect(drawn('shb_monolith')).toBe(drawn('shb_refractor'));
+    expect(drawn('shb_monolith')).toBe(drawn('shb_refractor') + 1);
     expect(drawn('shb_monolith')).toBeLessThan(drawn('hum_sentinel'));
   });
 });

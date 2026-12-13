@@ -186,7 +186,7 @@ export const HARASS_FROM: [number, number] = [41, 41];
 const reachOf = (kind: string): number => unitDef(kind).weapon?.range ?? 0;
 
 /**
- * The Glare Skimmer harasser (HAR-9 a): each skimmer closes to range 9 of the nearest AI unit and fires (it fires on the
+ * The Glare Skimmer harasser (HAR-9 a): each skimmer closes to its range of the nearest AI unit and fires (it fires on the
  * move, SKM-3), and backs 4 tiles straight away from every AI unit that comes within that unit's reach plus 2.
  */
 export const skimmerPolicy: Policy = (g, me, them) => {
@@ -263,6 +263,9 @@ export const kiteBase = (f: Faction): { kind: string; tx: number; ty: number }[]
  * Riflemen (4100) until the Bulwark's range went from 6 to 5 (owner, 2026-12-06): that army stood so close to the Skimmers'
  * worth that, once the opening volleys had cost it about a quarter, all four Skimmers in sight at once were no longer weaker
  * than it (AI-39), so it fought them in the open and lost everything on seeds 1 to 3. One more squad keeps the bench off that edge.
+ * That edge is no longer the army's size alone since AI-50 (owner's round 7, Skimmer range 8): the AI counts its turrets by
+ * the army when it judges harassers, as AI-36 does, so a few opening volleys no longer turn the Skimmers into a real fight;
+ * and AI-51 holds its units to the leash while it answers them (an attack-moving or idle unit chases what it fights).
  */
 export const AEGIS_ARMY: string[] = [...rep('hum_rifleman', 11), ...rep('hum_rocketeer', 6), ...rep('hum_tank', 2)];
 /** The Vrax army the Bulwarks harass: 3 Brutes, 4 Spitters and 6 Skitterers, 3850 credits against their 3200. */

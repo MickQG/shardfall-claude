@@ -103,7 +103,7 @@ function totalOf(games: readonly Game[], results: readonly MatchResult[], f: Fac
 const LONG = 1_800_000;
 
 describe('faction balance in full matches', () => {
-  it('ROS-4, HAR-11: equal hard AIs on every map, from both sides, and neither faction wins more than three quarters', async () => {
+  it('ROS-4, HAR-11, HVY-7: equal hard AIs on every map, from both sides, and neither faction wins more than three quarters', async () => {
     const { games, results } = await series();
     await report();
     if (env('MATCH_SHARD')) return;
@@ -116,7 +116,7 @@ describe('faction balance in full matches', () => {
     expect(unitDef('ali_spitter').buildTime).toBe(unitDef('hum_rocketeer').buildTime);
   }, LONG);
 
-  it('SHB-34: in every pairing of different factions no faction wins more than three quarters of the decided games, and none more than 60% of all its decided games', async () => {
+  it('SHB-34, HVY-7: in every pairing of different factions no faction wins more than three quarters of the decided games, and none more than 60% of all its decided games', async () => {
     const { games, results } = await series();
     await report();
     if (env('MATCH_SHARD')) return;

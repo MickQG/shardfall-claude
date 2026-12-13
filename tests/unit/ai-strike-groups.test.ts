@@ -162,7 +162,7 @@ describe('strike groups (AI-27)', () => {
     it('AI-27 (a): Raider may train up to three scout units beyond its standing scout, and they belong to the army', () => {
       expect(RAIDER_SCOUTS).toBe(3);
       // Production: a scout unit is worth training while there are fewer than the cap (its standing scout and three).
-      const counts = { inf: 0, at: 0, tank: 9, art: 0, air: 0, scout: 2, walker: 0 };
+      const counts = { inf: 0, at: 0, tank: 9, art: 0, air: 0, scout: 2, walker: 0, hvy: 0 };
       const none = { air: 0, heavy: 0, light: 0, total: 0 };
       const tilt = { inf: 0.12, scout: 0.06, tank: -0.04, art: -0.04 };
       expect(chooseUnitKind(['hum_tank', 'hum_buggy'], counts, none, tilt, 1 + RAIDER_SCOUTS)).toBe('hum_buggy');

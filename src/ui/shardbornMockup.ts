@@ -38,6 +38,7 @@ export const COUNTERPARTS: Readonly<Record<string, readonly [string, string]>> =
   shb_geode: ['hum_tank', 'ali_brute'],
   shb_lens: ['hum_artillery', 'ali_lobber'],
   shb_choir: ['hum_mender', 'ali_skimmer'],
+  shb_facetguard: ['hum_bastion', 'ali_carapace'],
   shb_monolith: ['hum_sentinel', 'ali_thresher'],
   shb_heartstone: ['hum_paladin', 'ali_strider'],
 };

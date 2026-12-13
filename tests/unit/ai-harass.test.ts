@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES } from '../../src/ai/ai';
+import { DEFAULT_RULES, type AiRules } from '../../src/ai/ai';
+import { DEFENCE_WEIGHT } from '../../src/ai/strength';
+import { buildingDef } from '../../src/data/defs';
 import { catchers, CHASE_RATIO, HARASS_LEASH, HARASS_PATIENCE, HARASS_R, harassAnswer, isHarasser, KITE_SUSTAIN, KITE_WINDOW, KiteWatch, leashed, mainUnits, provenHarasser, type Seen } from '../../src/ai/harass';
 import { unitDef } from '../../src/data/defs';
 import { FP, type Command } from '../../src/sim';
-import { ai, base, LONG, many, run, tile, type Foe } from './aiWaveBench';
+import { ai, base, LONG, many, run, teleport, tile, type Foe } from './aiWaveBench';
 
 /**
  * Harassment (AI-39, AI-40): the pure rules in harass.ts, and the AI's standing army on the wave bench (aiWaveBench.ts:
@@ -40,7 +42,7 @@ describe('harassers (AI-39)', () => {
     expect(watch.kited(3, 124)).toBe(false);
     // It ages out after KITE_WINDOW ticks.
     expect(watch.kited(1, 108 + KITE_WINDOW + 1)).toBe(false);
-    // A Vrax army whose power is mostly Skimmers (range 9, speed 38): the Bulwarks (range 6, speed 42) do not out-range
+    // A Vrax army whose power is mostly Skimmers (range 8, speed 38): the Bulwarks (range 5.5, speed 42) do not out-range
     // it, so they are harassers only while kiting.
     const vrax = [...own('ali_brute', 3), ...own('ali_skimmer', 3)];
     const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];
@@ -98,7 +100,7 @@ describe('harassment discipline (AI-40)', () => {
     if (a.mode === 'chase') expect(a.chasers.every((u) => u.kind === 'hum_tank')).toBe(true);
     // One Bulwark (800) is not 1.5 times as strong: push as one body.
     expect(harassAnswer([...own('hum_tank', 1), ...own('hum_rifleman', 9)], skim).mode).toBe('push');
-    // Against kiting Bulwarks, Vrax's Skimmers reach them (range 9 against 6); Brutes neither catch nor reach.
+    // Against kiting Bulwarks, Vrax's Skimmers reach them (range 8 against 5.5); Brutes neither catch nor reach.
     expect(catchers([...own('ali_brute', 3), ...own('ali_skimmer', 2)], [seen(1, 'hum_tank', 0, 0)]).map((u) => u.kind)).toEqual(['ali_skimmer', 'ali_skimmer']);
     expect(catchers(own('hum_rifleman', 3), [seen(1, 'ali_skimmer', 0, 0)])).toEqual([]);
     // The leash.
@@ -108,9 +110,9 @@ describe('harassment discipline (AI-40)', () => {
   });
 
   /** Standing units at the staging point, one hit, with these enemy units seen; the orders over `ticks`. */
-  const standing = (army: string[], foes: Foe[], ticks = 16) => {
+  const standing = (army: string[], foes: Foe[], ticks = 16, rules?: Partial<AiRules>) => {
     const g = base({ army });
-    const who = ai();
+    const who = ai('balanced', rules);
     const fog: Foe[] = [...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: 70 + (i % 4), ty: 40 + Math.floor(i / 4) }));
     run(g, who, 8, fog);
     const ids = g.state.units.filter((u) => u.owner === 0 && unitDef(u.kind).weapon).map((u) => u.id);
@@ -157,4 +159,37 @@ describe('harassment discipline (AI-40)', () => {
     expect(who.stats.harassResponses.fallBack).toBe(1);
     expect(who.retreatState.length).toBe(1);
   }, LONG);
+
+  it('AI-51: while it answers harassers, a standing unit that an attack-move or its own fire carried beyond HARASS_LEASH tiles of where the army belongs is called back with a plain move; with rules.harassRecall off it is not', () => {
+    expect(DEFAULT_RULES.harassRecall).toBe(true);
+    const skim: Foe[] = [{ kind: 'ali_skimmer', tx: 26, ty: 24 }];
+    for (const harassRecall of [true, false]) {
+      // Twelve rifle squads push toward a Skimmer that out-ranges them (AI-40); one of them has run off after it, 13 tiles out.
+      const { g, who, ids, home, fog } = standing(many('hum_rifleman', 12), skim, 16, { harassRecall });
+      expect(who.stats.harassResponses.push).toBe(1);
+      const stray = ids[ids.length - 1]!;
+      teleport(g, [stray], Math.floor(home.x), Math.floor(home.y) + 13);
+      const log = run(g, who, 16, [...skim, ...fog]);
+      const back = moves(log).filter((c) => c.type === 'move' && c.units.includes(stray));
+      if (harassRecall) {
+        expect(back.length).toBeGreaterThan(0);
+        // Back to where its army belongs: its staging point, by the army's middle.
+        for (const c of back) expect(Math.hypot(tile(c.x) - home.x, tile(c.y) - home.y)).toBeLessThanOrEqual(3);
+      } else expect(back).toEqual([]);
+    }
+  }, LONG);
+});
+
+describe('harassers by the base (AI-50)', () => {
+  it('AI-50: judging whether harassers are weaker than its army counts its defences near the army as AI-36 does: four Glare Skimmers against four Bulwarks by two Pulse Turrets are harassers', () => {
+    expect(DEFAULT_RULES.harassDefences).toBe(true);
+    const skimmers = [1, 2, 3, 4].map((i) => seen(i, 'ali_skimmer', 10 + i, 10));
+    // Four Skimmers (3800) are as strong as four Bulwarks (3200) and more: a real fight in the open.
+    expect(isHarasser(skimmers, own('hum_tank', 4), () => false)).toBe(false);
+    // By two Pulse Turrets (each its cost times DEFENCE_WEIGHT), the army is the stronger: they harass it.
+    const turrets = 2 * buildingDef('hum_turret').cost * DEFENCE_WEIGHT;
+    expect(isHarasser(skimmers, own('hum_tank', 4), () => false, turrets)).toBe(true);
+    // Defences do not make out-matched units harassers by themselves: the group must still out-range or kite.
+    expect(isHarasser([1, 2, 3, 4].map((i) => seen(i, 'ali_brute', 10 + i, 10)), own('hum_tank', 2), () => false, turrets)).toBe(false);
+  });
 });

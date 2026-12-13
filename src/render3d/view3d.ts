@@ -902,8 +902,9 @@ export class View3D {
       if (src && isUnit(src)) {
         // Every standing squad member fires from its own weapon, a beat apart, at its own point.
         // A rail gathers its charge before the streak is drawn (WLK-10): drawing only, the damage is already done. So
-        // does each of the Monolith's crown shards before its beam (SHB-19), each volley shot from its own shard.
-        const shard = plan.muzzle !== undefined ? (src.def.charge ?? 0) : 0;
+        // does each of the Monolith's crown shards before its beam (SHB-19), each volley shot from its own shard, and every
+        // other Shardborn beam at its muzzle (SHB-45); a held laser only as its beam starts, not on each tick it holds.
+        const shard = src.def.charge && !this.fx.holding(src.figures[0]?.muzzles[0], look) ? src.def.charge : 0;
         const charge = chargeDelay(look) + shard;
         const extra = { ...(plan.muzzle !== undefined ? { muzzle: plan.muzzle } : {}), ...(plan.holdMs !== undefined ? { holdMs: plan.holdMs } : {}), ...(shard > 0 ? { charge: shard } : {}) };
         for (let i = 0; i < src.alive; i++) this.pending.push({ at: now + plan.delayMs + i * 55 + charge, src, figure: i, e, look, to: this.shotEnd(e.src, shot, i, kind, tx, base, tz, dx, dz), ...extra });
@@ -1118,8 +1119,8 @@ export class View3D {
         later.push(p);
         // The coils light up and a glow gathers at the muzzle while a rail charges (WLK-10).
         if (p.src && isUnit(p.src) && p.at - now <= RAIL_CHARGE_MS && chargeDelay(p.look) > 0) this.railCharge(p.src, p.figure, p.look!, 1 - (p.at - now) / RAIL_CHARGE_MS, now);
-        // A crown shard glows brighter and brighter before its beam leaves it (SHB-19).
-        if (p.src && isUnit(p.src) && p.charge && p.muzzle !== undefined && p.at - now <= p.charge) this.shardCharge(p.src, p.figure, p.muzzle, p.look!, 1 - (p.at - now) / p.charge, now);
+        // A crown shard glows brighter and brighter before its beam leaves it (SHB-19), as does every Shardborn beam's muzzle (SHB-45).
+        if (p.src && isUnit(p.src) && p.charge && p.at - now <= p.charge) this.shardCharge(p.src, p.figure, p.muzzle ?? 0, p.look!, 1 - (p.at - now) / p.charge, now);
         continue;
       }
       // A turret fires once it is on target (R3D-9); the shell then flies that much faster, so it lands with the damage.
@@ -1179,14 +1180,15 @@ export class View3D {
     this.fireMissiles(now);
   }
 
-  /** Muzzle `index` of `src`'s figure charging before its shot (SHB-19), `k` 0..1 of the way: its shard glows brighter. */
+  /** Muzzle `index` of `src`'s figure charging before its shot (SHB-19, SHB-45), `k` 0..1 of the way: a glow gathers there. */
   private shardCharge(src: UnitObj, figure: number, index: number, look: NonNullable<RigDef['weapon']>, k: number, now: number): void {
     const rig = src.figures[figure] ?? src.figures[0];
     const muzzle = rig?.muzzles.length ? rig.muzzles[index % rig.muzzles.length] : undefined;
     if (!muzzle || src.drawn !== this.frame) return;
     muzzle.getWorldPosition(this.v);
     this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
-    this.fx.shardCharge(look, this.v, this.v2, 0.5 * (src.def.scale ?? 1), k, now);
+    const size = src.def.chargeSize ?? 1;
+    this.fx.shardCharge(look, this.v, this.v2, (src.def.chargeLength ?? 0.5) * (src.def.scale ?? 1), k, now, size);
   }
 
   /** The drawn, living unit nearest (x, z) within a tile, other than `not` (SHB-14: the lead lens a feeder beams into). */
