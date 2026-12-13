@@ -40,7 +40,7 @@ describe('harassers (AI-39)', () => {
     expect(watch.kited(3, 124)).toBe(false);
     // It ages out after KITE_WINDOW ticks.
     expect(watch.kited(1, 108 + KITE_WINDOW + 1)).toBe(false);
-    // A Vrax army whose power is mostly Skimmers (range 9, speed 38): the Bulwarks (range 6, speed 42) do not out-range
+    // A Vrax army whose power is mostly Skimmers (range 8, speed 38): the Bulwarks (range 5.5, speed 42) do not out-range
     // it, so they are harassers only while kiting.
     const vrax = [...own('ali_brute', 3), ...own('ali_skimmer', 3)];
     const tanks = [seen(1, 'hum_tank', 15, 10), seen(2, 'hum_tank', 15, 12)];
@@ -98,7 +98,7 @@ describe('harassment discipline (AI-40)', () => {
     if (a.mode === 'chase') expect(a.chasers.every((u) => u.kind === 'hum_tank')).toBe(true);
     // One Bulwark (800) is not 1.5 times as strong: push as one body.
     expect(harassAnswer([...own('hum_tank', 1), ...own('hum_rifleman', 9)], skim).mode).toBe('push');
-    // Against kiting Bulwarks, Vrax's Skimmers reach them (range 9 against 6); Brutes neither catch nor reach.
+    // Against kiting Bulwarks, Vrax's Skimmers reach them (range 8 against 5.5); Brutes neither catch nor reach.
     expect(catchers([...own('ali_brute', 3), ...own('ali_skimmer', 2)], [seen(1, 'hum_tank', 0, 0)]).map((u) => u.kind)).toEqual(['ali_skimmer', 'ali_skimmer']);
     expect(catchers(own('hum_rifleman', 3), [seen(1, 'ali_skimmer', 0, 0)])).toEqual([]);
     // The leash.

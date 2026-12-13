@@ -248,8 +248,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   hum_tank: {
     faction: 'human', name: 'Bulwark Tank', speed: 42, hp: 550, radius: 104, vision: 7, cost: 800, buildTime: 450, builtAt: 'hum_factory', requires: [], armor: 'heavy', crusher: true, role: 'tank',
-    // Range 6 again since the owner's round 7 (BAL-18; it was 5 from 2026-12-06).
-    weapon: { damage: 38, range: 6, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
+    // Range 5.5 since the owner's round 7 (BAL-18; 6 before 2026-12-06, then 5, then briefly 6 again in round 7).
+    weapon: { damage: 38, range: 5.5, cooldown: 25, type: 'rocket', antiAir: false, antiGround: true, flight: 3 },
   },
   hum_artillery: {
     faction: 'human', name: 'Hammer Artillery', speed: 26, hp: 250, radius: 100, vision: 8, cost: 900, buildTime: 520, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', role: 'artillery',
@@ -310,7 +310,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
   ali_skimmer: {
     faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
-    weapon: { damage: 60, range: 9, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
+    weapon: { damage: 60, range: 8, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
   // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an
   // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.

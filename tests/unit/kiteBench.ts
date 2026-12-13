@@ -186,7 +186,7 @@ export const HARASS_FROM: [number, number] = [41, 41];
 const reachOf = (kind: string): number => unitDef(kind).weapon?.range ?? 0;
 
 /**
- * The Glare Skimmer harasser (HAR-9 a): each skimmer closes to range 9 of the nearest AI unit and fires (it fires on the
+ * The Glare Skimmer harasser (HAR-9 a): each skimmer closes to its range of the nearest AI unit and fires (it fires on the
  * move, SKM-3), and backs 4 tiles straight away from every AI unit that comes within that unit's reach plus 2.
  */
 export const skimmerPolicy: Policy = (g, me, them) => {
