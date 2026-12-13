@@ -39,7 +39,8 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  * - Weapons: armed units need at least one `{ muzzle: true }` node where the shot leaves, its +X along the shot; `weapon`
  *   picks the shot's look (`WeaponLook` in rig.ts, drawn by fx3d.ts): every Shardborn beam is 'prism' (pink), the Lens
  *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
- *   gap apart, cycling through the muzzles (the Monolith's three spikes).
+ *   gap apart, cycling through the muzzles (the Monolith's three spikes). Every beam (prism, lensBeam) also has a `charge`,
+ *   `chargeSize` and `chargeLength`: a small glow gathers at its muzzle before each shot (SHB-45; `BEAM_CHARGE`).
  *   The Choir has no weapon (it regrows units), and the Tumbler none (it gathers shards).
  * - Check your work: `npx tsx scripts/mockup-shot.ts --out <dir> shb_geode lineup scale` saves pictures of the mockup;
  *   `npx vitest run tests/unit/shardborn.test.ts` checks every model builds at a sensible size.
@@ -475,6 +476,7 @@ function geode(): RigDef {
     radius: 0.8,
     height: 1.0,
     weapon: 'prism',
+    ...beamCharge(BEAM_CHARGE.geode),
     shapes: {
       shell: () => {
         const s = shape();
@@ -543,6 +545,7 @@ function lens(): RigDef {
     radius: 0.8,
     height: 1.3,
     weapon: 'lensBeam',
+    ...beamCharge(BEAM_CHARGE.lens),
     shapes: {
       thigh: crystalThigh(LENS.thigh, 0.05),
       shin: crystalShin(LENS.shin, 0.045),
@@ -620,6 +623,7 @@ function flicker(): RigDef {
     radius: 0.55,
     height: 0.3,
     weapon: 'prism',
+    ...beamCharge(BEAM_CHARGE.flicker),
     shapes: {
       body: () => {
         const s = shape();
@@ -725,6 +729,21 @@ const MONO_SHARDS: readonly (readonly [V3, V3])[] = [
 ];
 /** How long each of the Monolith's shards charges before it fires, ms. */
 const MONO_CHARGE = 380;
+/**
+ * Every other Shardborn beam charges too, a small glow gathering at its muzzle in the moments before each shot (SHB-45,
+ * owner, round 7: "a small charging glow animation like in the monolith"): [ms, size against the Monolith's, how far
+ * back along the crystal behind the muzzle it gathers (tiles before scale)]. Short for the quick-firing Flicker, so its
+ * glow never runs into its next shot; the Lens Array's is wide and sits just in front of its lens (its bright lens
+ * would hide a small one), so the whole lens fills with light.
+ */
+const BEAM_CHARGE = {
+  flicker: [150, 0.7, 0.3],
+  facetguard: [260, 0.9, 0.25],
+  geode: [280, 0.9, 0.3],
+  lens: [320, 2.6, -0.06],
+} as const;
+/** A beam's `charge`, `chargeSize` and `chargeLength` (SHB-45). */
+const beamCharge = ([charge, chargeSize, chargeLength]: readonly [number, number, number]): Pick<RigDef, 'charge' | 'chargeSize' | 'chargeLength'> => ({ charge, chargeSize, chargeLength });
 
 /** The Monolith's thigh: a dark armoured crystal beam with a sharp spur rising off the knee. */
 function monoThigh(len: number, r: number): () => Shape {
@@ -912,7 +931,7 @@ function heartstone(): RigDef {
 const FACET_FLOAT = 0.25;
 /** Where its lance's root sits on the core, and the lance's tip from there (the pink beam leaves here). */
 const FACET_LANCE: V3 = [0.07, 0.04, 0];
-const FACET_TIP = 0.4;
+const FACET_TIP = 0.22;
 /** Its guarding plates: [angle about the core from ahead (radians, toward +Z), height, size], round the front. */
 const FACET_PLATES: readonly (readonly [number, number, number])[] = [
   [1.05, 0.0, 1],
@@ -931,18 +950,20 @@ function guardPlate(s: Shape, angle: number, y: number, k: number): void {
   const rot: V3 = [0, -angle, 0.18];
   const h = 0.13 * k;
   const w = 0.062 * k;
-  s.lathe([[0, -h], [w, -h * 0.25], [w * 0.85, h * 0.45], [0, h]], SHARD_LIGHT, { at, rot, scale: [0.32, 1, 1], seg: 4 });
+  s.lathe([[0, -h], [w, -h * 0.25], [w * 0.85, h * 0.45], [0, h]], SHARD_DEEP, { at, rot, scale: [0.32, 1, 1], seg: 4 });
   s.lathe([[0, -h * 0.55], [w * 0.55, -h * 0.1], [w * 0.45, h * 0.35], [0, h * 0.6]], 'team', { at: out, rot, scale: [0.3, 1, 1], seg: 4, shadow: false });
 }
 
 /**
  * Facetguard (`shb_facetguard`, HVY-1, HVY-5): Shardborn heavy infantry, not a figure but a heavy crystal formation
- * (owner, round 7: "more crystal like and not like humanoids"). A squat cluster of deep violet and teal prisms, an
- * obelisk with shorter crystals grown against its back and a team-coloured crown point, floats low over a soft teal
- * glow, clearly bulkier than the Shardling and the Splinter. Three tall, thin crystal plates with team-coloured facets
- * stand guard round its front and slowly sway about it, and three small shards turn round its crown. From a pink-lit
- * heart in its front a long pale crystal lance juts forward, a pink seam glowing down it, and from its point it fires
- * the pink prism beam (SHB-19: its rail is drawn as the Monolith's are), jolting back with each shot. It hovers and
+ * (owner, round 7: "more crystal like and not like humanoids"). A squat cluster of dark violet and dark teal prisms
+ * (owner, round 7: "make the crystal colour darker"), an obelisk with shorter crystals grown up against its flanks and a
+ * team-coloured crown point, floats low over a soft teal glow, clearly bulkier than the Shardling and the Splinter;
+ * nothing trails out behind it (owner, round 7: "remove the tail"). Three tall, thin violet crystal plates with
+ * team-coloured facets stand guard round its front and slowly sway about it, and three small shards turn round its
+ * crown. From a pink-lit heart in its front a short teal crystal lance juts forward (owner, round 7: "the cannon length
+ * shorter"), a pink seam glowing down it, and from its point, after a small pink charging glow (SHB-45), it fires the
+ * pink prism beam (SHB-19: its rail is drawn as the Monolith's are), jolting back with each shot. It hovers and
  * banks like the Shardling, bobbing gently; it does not walk. A squad of two.
  */
 function facetguard(): RigDef {
@@ -953,17 +974,18 @@ function facetguard(): RigDef {
     radius: 0.55,
     height: 0.62,
     weapon: 'prism',
+    ...beamCharge(BEAM_CHARGE.facetguard),
     shapes: {
       // The core (named body, the mount its lance recoils into, AIM-2).
       body: () => {
         const s = shape();
-        // The obelisk, pointed below and above, and the crystals grown against its back and flanks.
-        gem(s, [0, -0.13, 0], [0, 0.25, 0], 0.09, SHARD_DEEP, { base: 0.2, tip: 0.28, seg: 6 });
-        gem(s, [-0.03, -0.09, 0.04], [-0.1, 0.18, 0.1], 0.058, SHARD, { base: 0.2, tip: 0.35, seg: 5 });
-        gem(s, [-0.03, -0.09, -0.04], [-0.09, 0.15, -0.1], 0.054, SHARD, { base: 0.2, tip: 0.35, seg: 5 });
-        gem(s, [-0.04, -0.06, 0], [-0.21, 0.06, 0], 0.055, SHARD_DARK, { base: 0.2, tip: 0.4, seg: 4 });
-        gem(s, [-0.03, 0.0, 0.06], [-0.08, 0.03, 0.13], 0.033, LILAC, { base: 0.2, tip: 0.45, seg: 4 });
-        gem(s, [-0.03, 0.0, -0.06], [-0.08, 0.03, -0.13], 0.033, LILAC, { base: 0.2, tip: 0.45, seg: 4 });
+        // The obelisk, pointed below and above, in dark crystal (owner, round 7: "make the crystal colour darker"), and
+        // shorter crystals grown up against its flanks. Nothing trails out behind it (owner, round 7: "remove the tail").
+        gem(s, [0, -0.13, 0], [0, 0.25, 0], 0.09, SHARD_DARK, { base: 0.2, tip: 0.28, seg: 6 });
+        gem(s, [-0.02, -0.09, 0.045], [-0.045, 0.18, 0.1], 0.056, SHELL_DARK, { base: 0.2, tip: 0.35, seg: 5 });
+        gem(s, [-0.02, -0.09, -0.045], [-0.04, 0.15, -0.1], 0.052, SHELL_DARK, { base: 0.2, tip: 0.35, seg: 5 });
+        gem(s, [-0.02, 0.0, 0.06], [-0.05, 0.03, 0.13], 0.033, SHARD_DEEP, { base: 0.2, tip: 0.45, seg: 4 });
+        gem(s, [-0.02, 0.0, -0.06], [-0.05, 0.03, -0.13], 0.033, SHARD_DEEP, { base: 0.2, tip: 0.45, seg: 4 });
         // The crown point, team-coloured, and teal light in the seams.
         gem(s, [0, 0.16, 0], [0.015, 0.34, 0], 0.05, 'team', { base: 0.25, tip: 0.4, seg: 5 });
         for (const z of [1, -1]) gem(s, [0.07, -0.06, z * 0.04], [0.04, 0.16, z * 0.065], 0.012, TEAL, { base: 0.2, tip: 0.2, seg: 3, glow: true });
@@ -974,10 +996,10 @@ function facetguard(): RigDef {
       // The lance (named barrel: it recoils into the core as it fires).
       barrel: () => {
         const s = shape();
-        gem(s, [-0.08, 0, 0], [FACET_TIP, 0, 0], 0.034, SHARD_LIGHT, { base: 0.2, tip: 0.3, seg: 4 });
-        gem(s, [0.0, 0.026, 0], [FACET_TIP - 0.08, 0.026, 0], 0.009, PINK, { base: 0.15, tip: 0.3, seg: 3, glow: true });
-        gem(s, [0.02, 0, 0], [0.11, 0, 0], 0.046, 'team', { base: 0.3, tip: 0.3, seg: 4 });
-        for (const z of [1, -1]) gem(s, [0.2, 0, z * 0.02], [0.12, 0.005, z * 0.06], 0.012, SHARD_DEEP, { tip: 0.5, seg: 4 });
+        gem(s, [-0.08, 0, 0], [FACET_TIP, 0, 0], 0.034, SHARD, { base: 0.2, tip: 0.3, seg: 4 });
+        gem(s, [0.0, 0.026, 0], [FACET_TIP - 0.05, 0.026, 0], 0.009, PINK, { base: 0.15, tip: 0.3, seg: 3, glow: true });
+        gem(s, [0.02, 0, 0], [0.1, 0, 0], 0.046, 'team', { base: 0.3, tip: 0.3, seg: 4 });
+        for (const z of [1, -1]) gem(s, [0.15, 0, z * 0.02], [0.09, 0.005, z * 0.055], 0.012, SHARD_DARK, { tip: 0.5, seg: 4 });
         return s;
       },
       plates: () => {
@@ -991,7 +1013,7 @@ function facetguard(): RigDef {
           const a = (i / 3) * Math.PI * 2;
           const c = Math.cos(a);
           const sn = Math.sin(a);
-          gem(s, [c * 0.1, -0.02, sn * 0.1], [c * 0.11 - sn * 0.04, 0.08, sn * 0.11 + c * 0.04], 0.022, i === 0 ? SHARD : LILAC, { base: 0.3, tip: 0.35, seg: 4, shadow: false });
+          gem(s, [c * 0.1, -0.02, sn * 0.1], [c * 0.11 - sn * 0.04, 0.08, sn * 0.11 + c * 0.04], 0.022, i === 0 ? SHELL : SHARD_DEEP, { base: 0.3, tip: 0.35, seg: 4, shadow: false });
         }
         return s;
       },

@@ -145,10 +145,15 @@ export interface RigDef {
   /** Parts a dying walker throws out as it bursts (WLK-11): the first drawn node of each of these shapes. */
   thrown?: readonly string[];
   /**
-   * How long each shot charges before it leaves, ms (the Monolith's shards, spec 035): its muzzle's shard glows brighter
-   * and brighter, then fires; a salvo charges and fires its muzzles one after another.
+   * How long each shot charges before it leaves, ms (the Monolith's shards, spec 035; every Shardborn beam, SHB-45): a glow
+   * gathers at its muzzle, brighter and brighter, then the shot fires; a salvo charges and fires its muzzles one after
+   * another. A held beam charges only as it starts, not while it is held.
    */
   charge?: number;
+  /** How big that charge glow is drawn, against the Monolith's (1): small for small units (SHB-45). */
+  chargeSize?: number;
+  /** How far back along the crystal behind its muzzle the charge glow gathers, tiles before `scale` (default 0.5, the Monolith's blades). */
+  chargeLength?: number;
   /** Where a rail's coils sit along its barrel, model units behind the muzzle: they light up as it charges (WLK-10). */
   coils?: readonly number[];
 }

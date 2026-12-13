@@ -53,9 +53,10 @@ describe('Shardborn in the classic view', () => {
       fx.spawn(rail, 0, () => kind);
       return fx.layer.children.length;
     };
-    // A rail streak charges, streaks and throws a burst of sparks; a crystal beam is a flash and a beam.
+    // A rail streak charges, streaks and throws a burst of sparks; a crystal beam is a flash and a beam, and a unit's
+    // beam a small charge glow before them (SHB-45; the Refractor, a building, does not charge).
     expect(drawn('hum_sentinel')).toBeGreaterThan(5);
-    expect(drawn('shb_monolith')).toBe(drawn('shb_refractor'));
+    expect(drawn('shb_monolith')).toBe(drawn('shb_refractor') + 1);
     expect(drawn('shb_monolith')).toBeLessThan(drawn('hum_sentinel'));
   });
 });

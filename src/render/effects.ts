@@ -51,6 +51,20 @@ export const PALADIN_MUZZLE_2D = 0xff5a3c;
 export const CARAPACE_ACID_2D = 0x9dff3c;
 export const CARAPACE_FLASH_2D = 0xc8ff4a;
 export const CARAPACE_BLOB_2D = 7;
+/**
+ * The Shardborn beams' charge in the classic view (SHB-45; owner, round 7): a glow that swells at the muzzle for this
+ * long, ms, to this radius, px, before the beam is drawn, as in the 3D view; small for small units. A held laser (the
+ * Lens Array's) charges only as its beam starts: a shot from the same unit within CHARGE_HELD_2D ms of its last one
+ * continues the beam.
+ */
+export const SHB_CHARGE_2D: Readonly<Record<string, { ms: number; r: number }>> = {
+  shb_flicker: { ms: 150, r: 3 },
+  shb_facetguard: { ms: 260, r: 4 },
+  shb_geode: { ms: 280, r: 5 },
+  shb_lens: { ms: 320, r: 5 },
+  shb_monolith: { ms: 380, r: 7 },
+};
+export const CHARGE_HELD_2D = 800;
 
 /**
  * The colour of a shot of `weapon` fired by a unit of `kind` in the classic view: the elite colour (BAL-7), the Paladin's
@@ -71,6 +85,8 @@ export const muzzleOf = (weapon: string, kind: string | undefined): Muzzle =>
 export class Effects {
   readonly layer = new Container();
   private list: Fx[] = [];
+  /** When each unit last fired a held laser, ms (SHB-45: only a new beam charges). */
+  private laserAt = new Map<number, number>();
   /** Screen shake amplitude in pixels, decays each frame. */
   shake = 0;
   /** Decorative extras (scorch decals, lingering smoke) allowed by the quality settings. */
@@ -109,11 +125,23 @@ export class Effects {
 
   private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number, kind?: string): void {
     // Later missiles of a salvo leave a few ticks after the first (HERO-7).
-    const now = launched + (e.delay ?? 0) * TICK_MS;
+    let now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
     const color = shotColor2D(e.weapon, kind, e.elite === true);
     const aY = a.y - (e.air ? 0 : 10);
+    // A Shardborn beam gathers a glow at its muzzle first (SHB-45); the flash and beam follow when it is full.
+    const charge = kind ? SHB_CHARGE_2D[kind] : undefined;
+    const held = e.weapon === 'laser' && now - (this.laserAt.get(e.src) ?? -Infinity) < CHARGE_HELD_2D;
+    if (e.weapon === 'laser') this.laserAt.set(e.src, now);
+    if (charge && !held) {
+      const { ms, r } = charge;
+      this.add(ms, now, (k, g) => {
+        g.clear().circle(a.x, aY, 1 + r * k).fill({ color, alpha: 0.3 + 0.6 * k });
+        g.circle(a.x, aY, 0.5 + r * 0.45 * k).fill({ color: 0xffffff, alpha: 0.4 + 0.6 * k });
+      }, a.y);
+      now += ms;
+    }
     // Muzzle flash: a directional burst whose length, width and colour depend on the weapon.
     const mz = muzzleOf(e.weapon, kind);
     const ang = Math.atan2(b.y - aY, b.x - a.x);

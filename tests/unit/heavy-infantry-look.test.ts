@@ -4,7 +4,7 @@ import { UNIT_DEFS } from '../../src/data/defs';
 import { ackRecipe, moveClass } from '../../src/audio/recipes';
 import { bakeModel } from '../../src/render/voxel/bake';
 import { UNIT_MODELS } from '../../src/render/voxel/models';
-import { voxelCount } from '../../src/render/voxel/model';
+import { getVoxel, voxelCount } from '../../src/render/voxel/model';
 import { CARAPACE_ACID_2D, CARAPACE_BLOB_2D, muzzleOf, shotColor2D } from '../../src/render/effects';
 import { LOOKS, PRISM_PINK } from '../../src/render3d/fx3d';
 import { muzzleCount, rigStyle, rigTree, type RigDef } from '../../src/render3d/rig';
@@ -82,6 +82,55 @@ describe('heavy infantry look and sound (HVY-5)', () => {
     const f = bounds(def);
     for (const k of ['shb_shardling', 'shb_lancer']) expect(f.y, k).toBeGreaterThan(bounds(UNIT_RIGS[k]!()).y * 1.15);
     expect(f.z).toBeGreaterThan(bounds(UNIT_RIGS.shb_shardling!()).z * 1.2);
+  });
+
+  it('HVY-5: the Facetguard has no tail, dark crystal and a short lance firing from its tip (owner, round 7: "Remove faceguard tail, make the crystal colour darker also the cannon length shorter")', () => {
+    const def = UNIT_RIGS.shb_facetguard!();
+    const tree = rigTree(def);
+    tree.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    /** The extent along X (forward) of a drawn shape, in the rig's frame, and its lit pieces' paints. */
+    const extent = (geo: string): { min: number; max: number; lit: number[] } => {
+      const d = tree.drawn.find((n) => n.geo === geo)!;
+      let min = Infinity;
+      let max = -Infinity;
+      const lit: number[] = [];
+      for (const p of def.shapes[geo]!().pieces) {
+        if (!p.glow && typeof p.paint === 'number') lit.push(p.paint);
+        const pos = p.geo.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+          const x = v.fromBufferAttribute(pos, i).applyMatrix4(d.obj.matrixWorld).x;
+          min = Math.min(min, x);
+          max = Math.max(max, x);
+        }
+      }
+      return { min, max, lit };
+    };
+    const light = (c: number): number => new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).l;
+    const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
+    // No tail: nothing on its core juts out behind it, past the obelisk's own girth (the dark crystal that did reached 0.21).
+    const body = extent('body');
+    expect(body.min).toBeGreaterThan(-0.12);
+    // Dark crystal: its core is dark violet and dark teal, and no pale crystal is left on it, its plates or its lance.
+    expect(mean(body.lit.map(light))).toBeLessThan(0.35);
+    for (const g of ['body', 'plates', 'barrel']) for (const c of extent(g).lit) expect(light(c), `${g} ${c.toString(16)}`).toBeLessThan(0.6);
+    // A short lance, about 60% of its first (it reached 0.4 past the heart), and the muzzle still at its point.
+    const lance = extent('barrel');
+    const root = tree.drawn.find((n) => n.geo === 'barrel')!.obj.getWorldPosition(new THREE.Vector3()).x;
+    expect(lance.max - root).toBeLessThan(0.26);
+    expect(lance.max - root).toBeGreaterThan(0.15);
+    expect(tree.muzzles).toHaveLength(1);
+    expect(Math.abs(tree.muzzles[0]!.getWorldPosition(new THREE.Vector3()).x - lance.max)).toBeLessThan(0.02);
+    // The classic voxel model as well: nothing behind the obelisk (x 3 to 11), and its lance ends by x 15.
+    const m = UNIT_MODELS.shb_facetguard!().hull;
+    let back = Infinity;
+    let front = 0;
+    for (let x = 0; x < m.sx; x++) for (let y = 0; y < m.sy; y++) for (let z = 0; z < m.sz; z++) if (getVoxel(m, x, y, z)) {
+      back = Math.min(back, x);
+      if (z >= 8 && z <= 9 && y === 7) front = Math.max(front, x);
+    }
+    expect(back).toBeGreaterThanOrEqual(3);
+    expect(front).toBeLessThanOrEqual(15);
   });
 
   it('HVY-5: the Bastion fires a charged gauss rail, the Carapace a large green acid blob (owner, round 7), the Facetguard the Shardborn pink prism beam (SHB-19)', () => {

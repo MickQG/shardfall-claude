@@ -719,14 +719,15 @@ export class CombatFx {
   /**
    * A shard charging to fire (the Monolith's, spec 035), `k` 0..1 of the way to its shot: a glow in the look's colour
    * gathers along the shard behind its point at `at` (pointing along `dir`) and swells at the point, brighter as it nears
-   * the shot. Drawing only.
+   * the shot. `size` scales the glow against the Monolith's (1): every Shardborn beam charges so, small for small units
+   * (SHB-45). Drawing only.
    */
-  shardCharge(look: WeaponLook, at: Vec, dir: Vec, length: number, k: number, now: number): void {
+  shardCharge(look: WeaponLook, at: Vec, dir: Vec, length: number, k: number, now: number, size = 1): void {
     const L = LOOKS[look];
     const c = Math.max(0, Math.min(1, k));
-    for (const f of [0.25, 0.55, 0.85]) this.glow.emit({ x: at.x - dir.x * length * f, y: at.y - dir.y * length * f, z: at.z - dir.z * length * f, life: 60, size0: 0.08 + 0.14 * c, size1: 0.06, color0: L.flashColor, color1: L.color, alpha: 0.35 + 0.9 * c }, now);
-    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 60, size0: 0.05 + 0.22 * c, size1: 0.06 + 0.12 * c, color0: 0xffffff, color1: L.color, alpha: 0.5 + 1.0 * c }, now);
-    if (c > 0.6) this.light(at.x, at.y, at.z, L.color, 3 * c, 60, now);
+    for (const f of [0.25, 0.55, 0.85]) this.glow.emit({ x: at.x - dir.x * length * f, y: at.y - dir.y * length * f, z: at.z - dir.z * length * f, life: 60, size0: (0.08 + 0.14 * c) * size, size1: 0.06 * size, color0: L.flashColor, color1: L.color, alpha: 0.35 + 0.9 * c }, now);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 60, size0: (0.05 + 0.22 * c) * size, size1: (0.06 + 0.12 * c) * size, color0: 0xffffff, color1: L.color, alpha: 0.5 + 1.0 * c }, now);
+    if (c > 0.6) this.light(at.x, at.y, at.z, L.color, 3 * c * Math.max(0.4, size), 60, now);
   }
 
   /**

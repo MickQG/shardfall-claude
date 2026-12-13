@@ -131,8 +131,8 @@ interface Live {
   strikes: number;
   nextShot: number;
   muzzleTurn: number;
-  /** Shots due, by figure; `muzzle` picks a salvo shot's own muzzle (the Monolith's shards, spec 035). */
-  pending: { at: number; figure: number; muzzle?: number }[];
+  /** Shots due, by figure; `muzzle` picks a salvo shot's own muzzle (the Monolith's shards, spec 035), `charge` how long it glows first (SHB-45). */
+  pending: { at: number; figure: number; muzzle?: number; charge?: number }[];
   /** The Paladin's pods in the preview (HERO-8): when the salvo started and the missiles still to leave, ms. */
   podSince: number;
   missiles: number[];
@@ -402,10 +402,11 @@ export class UnitPreview {
         // A salvo weapon (spec 035: the Splinter's shards, the Monolith's and Heartstone's beams) fires its shots a gap apart.
         const salvo = d?.weapon?.salvo;
         const gapMs = ((salvo?.gap ?? 0) * 1000) / TICKS_PER_SECOND;
-        // A charging weapon (the Monolith's shards) charges each shot in turn, then fires it from its own muzzle.
-        const charge = def.charge ?? 0;
+        // A charging weapon (the Monolith's shards, every Shardborn beam: SHB-45) charges each shot in turn, then fires it
+        // from its own muzzle; a held laser only as its beam starts.
+        const charge = def.charge && !this.fx.holding(m.trees[0]?.muzzles[0], def.weapon) ? def.charge : 0;
         for (let i = 0; i < m.trees.length; i++)
-          for (let k = 0; k < (salvo?.count ?? 1); k++) s.pending.push({ at: now + i * 55 + k * (gapMs + charge) + charge + chargeDelay(def.weapon), figure: i, muzzle: charge > 0 ? k : undefined });
+          for (let k = 0; k < (salvo?.count ?? 1); k++) s.pending.push({ at: now + i * 55 + k * (gapMs + charge) + charge + chargeDelay(def.weapon), figure: i, ...(charge > 0 ? { muzzle: k, charge } : {}) });
         if (def.weapon === 'claw') {
           s.lunge = now;
           s.strikeAt = now;
@@ -511,13 +512,14 @@ export class UnitPreview {
           this.v2.setFromMatrixColumn(muzzle.matrixWorld, 0).normalize();
           this.fx.railCharge(look, this.v, this.v2, (m.def.coils ?? []).map((c) => c * (m.def.scale ?? 1)), 1 - (p.at - now) / RAIL_CHARGE_MS, now);
         }
-        // A shard gathers its charge before its shot (spec 035).
+        // A shard gathers its charge before its shot (spec 035), as does every Shardborn beam's muzzle (SHB-45).
         const own = p.muzzle !== undefined ? m.trees[p.figure]?.muzzles[p.muzzle % Math.max(1, m.trees[p.figure]!.muzzles.length)] : undefined;
-        const charge = m.def.charge ?? 0;
+        const charge = p.charge ?? 0;
         if (own && charge > 0 && p.at - now <= charge) {
           own.getWorldPosition(this.v);
           this.v2.setFromMatrixColumn(own.matrixWorld, 0).normalize();
-          this.fx.shardCharge(look, this.v, this.v2, 0.5 * (m.def.scale ?? 1), 1 - (p.at - now) / charge, now);
+          const size = m.def.chargeSize ?? 1;
+          this.fx.shardCharge(look, this.v, this.v2, (m.def.chargeLength ?? 0.5) * (m.def.scale ?? 1), 1 - (p.at - now) / charge, now, size);
         }
         return true;
       }
