@@ -3,9 +3,9 @@ import { UNIT_DEFS, type UnitDef } from '../data/defs';
 import { OWNER_COLORS } from '../render/colors';
 import { FP, TICKS_PER_SECOND } from '../sim';
 import { chargeDelay, CombatFx, focusJunction, LOOKS, RAIL_CHARGE_MS } from './fx3d';
-import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
-import { bodyTurnsToAim, flyExtra, poseRig, recoil, rigFootprint, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
-import { FIGURE_GAP, newMember, stepSquad, type Footprint, type Member } from './squad3d';
+import { bodyPose, elevationReady, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HEAD_MS, rideMotion, slew, missileLaunchAt, podOpen, salvoOf, POD_OPEN_MS, follow, heroHeave, SQUAD_SMOOTH_TIME, gaitPhase, gunYaw, readyToFire, restingMotion, stepMotion, turnToward, turretOnBody, TURRET_RATE, walkerFacing, type Follow, type MotionState } from './motion';
+import { bodyTurnsToAim, flyExtra, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigStyle, type RigTree } from './rig';
+import { newMember, slot, squadFigure, squadFootprint, stepSquad, type Footprint, type Member } from './squad3d';
 import { BUILDING_RIGS } from './buildings3d';
 import { UNIT_RIGS } from './units3d';
 import { crystalMaterial, modelMaterials } from './surface3d';
@@ -96,30 +96,22 @@ export function focusLayout(): { lead: readonly [number, number]; feeders: reado
   return { lead: [0, 0], feeders: [[-1.5, -1.4], [-1.5, 1.4]], target: [4.2, 0] };
 }
 
-/** Formation of squad figures on the plinth (tiles), first figure in front. */
-const SQUAD_SLOTS: readonly (readonly [number, number])[] = [
-  [0.22, 0],
-  [-0.18, -0.3],
-  [-0.18, 0.3],
-  [-0.5, 0],
-];
-
 /**
- * Where figure `i` of a squad of `n` stands on the plinth, tiles. Heavy infantry (`fp`, its footprint) stands wide
- * enough apart that no two figures overlap (HVY-8): the formation widens until neighbours stand a footprint apart.
+ * Where figure `i` of a squad of `n` stands on the plinth, tiles: the squad's own idle formation as in a match (SQD-12),
+ * spaced by its figures' footprint (`fp`) so no two touch (HVY-8, SQD-9).
  */
 export function previewSlot(i: number, n: number, fp: Footprint | null): [number, number] {
-  if (n <= 1) return [0, 0];
-  const [x, z] = SQUAD_SLOTS[i] ?? [0, 0];
-  const wide = fp ? Math.max(1, (fp.z1 - fp.z0 + FIGURE_GAP * 2) / 0.3) : 1;
-  return [x, z * wide];
+  return slot('idle', i, n, fp);
 }
 
-/** The footprint a squad kind's figures keep apart by (HVY-8): heavy infantry's, none for the others. */
+/** The footprint a squad kind's figures keep apart by (HVY-8, SQD-9): every squad's, none for a lone unit. */
 export function spacedFootprint(kind: string, def: RigDef): Footprint | null {
   const d = UNIT_DEFS[kind];
-  return d && (d.squad ?? 1) > 1 && d.role === 'heavyinf' ? rigFootprint(def) : null;
+  return d && (d.squad ?? 1) > 1 ? squadFootprint(kind, def) : null;
 }
+
+/** How far to the side of its heading a preview aims while it fires, radians: a steady aim, held for the burst (SQD-12). */
+export const PREVIEW_AIM = 0.35;
 
 interface Model {
   kind: string;
@@ -128,7 +120,7 @@ interface Model {
   def: RigDef;
   radius: number;
   centreY: number;
-  /** Heavy infantry's figure footprint, by which its figures stand apart (HVY-8); null for other units. */
+  /** A squad's figure footprint, by which its figures stand apart (HVY-8, SQD-9); null for a lone unit. */
   fp: Footprint | null;
 }
 
@@ -310,7 +302,7 @@ export class UnitPreview {
     group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
-    // Squad members wander up to SQUAD_SPREAD (0.45 tiles) from the squad's spot, so leave room for that.
+    // Squad members stand in their formation (measured above) and wander a little round their slots: leave room for that.
     const radius = Math.max(0.35, Math.hypot(size.x, size.z) / 2, size.y * 0.6, n > 1 ? 0.75 : 0);
     return { kind, group, trees, def, radius, centreY: Math.max(0.15, size.y * 0.45), fp };
   }
@@ -382,7 +374,11 @@ export class UnitPreview {
     const harvester = (d?.capacity ?? 0) > 0;
     const beat = previewBeat(t, harvester);
     if (beat.act !== s.act) {
-      if (beat.act === 'fire') s.nextShot = now + 250;
+      if (beat.act === 'fire') {
+        s.nextShot = now + 250;
+        // A steady aim for the whole burst (SQD-12), a little to one side so the turn to it shows.
+        s.aim = s.motion.heading + PREVIEW_AIM;
+      }
       s.act = beat.act;
     }
     // Travel: the virtual position runs at the unit's match speed; the drawn one follows it as on the map (R3D-10).
@@ -394,12 +390,13 @@ export class UnitPreview {
     }
     const px = s.follow.x;
     const pz = s.follow.z;
-    follow(s.follow, s.tx, s.tz, dt);
+    // A squad's centre follows a little more softly, as on the map (R3D-10, SQD-12).
+    follow(s.follow, s.tx, s.tz, dt, s.members.length > 0 ? SQUAD_SMOOTH_TIME : undefined);
     s.motion = stepMotion(s.motion, s.follow.x - px, s.follow.z - pz, dt, def.turn ?? 4, def.walk?.blend);
     const mo = s.motion;
-    // Working: the aim sweeps a little either side of the hull, as if picking targets.
+    // Working: the aim holds steady on a bearing a little to the side (SQD-12); otherwise it rests along the hull.
     const firing = beat.act === 'fire';
-    s.aim = mo.heading + 0.45 * Math.sin(now / 900);
+    if (!firing) s.aim = mo.heading;
     // A Shardborn lens tilts down toward its target on the ground while it fires, and back to level after (spec 035).
     if (rigStyle(def) === 'crystal') {
       const want = firing ? Math.atan2(0.3 - def.height * (def.scale ?? 1), Math.max(m.radius * 2, d?.weapon?.range ?? 5)) : 0;
@@ -471,8 +468,10 @@ export class UnitPreview {
         tree.root.position.set(0, airLift(def), 0);
         tree.root.rotation.set(0, -(turns ? s.figureYaw : mo.heading), 0);
       }
-      const phase = gaitPhase(fm.dist, def.stride ?? 1) + i * 1.7 + SEED;
-      const pose = bodyPose(def.move, fm, phase, now, SEED + i, mm ? undefined : def.walk);
+      // A squad figure's gait comes from the shared squad step, as in a match (SQD-12).
+      const gait = mm ? squadFigure(def, mm, i, SEED, now) : null;
+      const phase = gait ? gait.phase : gaitPhase(fm.dist, def.stride ?? 1) + i * 1.7 + SEED;
+      const pose = gait ?? bodyPose(def.move, fm, phase, now, SEED + i, def.walk);
       if (def.ride) {
         const ride = rideMotion(def.ride, fm.stride, now, SEED + i);
         pose.pitch += ride.pitch;
@@ -481,7 +480,7 @@ export class UnitPreview {
       }
       const heave = heroHeave(def.weapon, now - (s.lastFire[i] ?? -1e9));
       poseRig(tree, {
-        turret: turretOnBody(s.turretYaw, !mm && turns ? s.figureYaw : mo.heading),
+        turret: turretOnBody(s.turretYaw, mm ? mm.yaw : turns ? s.figureYaw : mo.heading),
         kick: recoil(now - (s.lastFire[i] ?? -1e9)),
         lunge: now - s.lunge < 260 ? Math.sin(((now - s.lunge) / 260) * Math.PI) : 0,
         strike: strikeAfter(now - s.strikeAt),

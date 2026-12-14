@@ -10,7 +10,7 @@ import { castFromStandIns, Instancer } from './instancer';
 import { GpuTimer } from './gpuTimer';
 import { PR_MAX, ResolutionGovernor } from './resolution';
 import { poseRig, rigStyle, rigTree, type RigDef, type RigPose, type RigTree } from './rig';
-import { newMember, stepSquad, type Member } from './squad3d';
+import { newMember, squadFigure, squadFootprint, stepSquad, type Crowd, type Footprint, type Member } from './squad3d';
 import { UNIT_RIGS } from './units3d';
 import { crystalMaterial, modelMaterials, setSurface } from './surface3d';
 import { airY } from './air3d';
@@ -107,6 +107,10 @@ interface Figure {
   def: RigDef;
   trees: RigTree[];
   members: Member[];
+  /** A squad's figure footprint (SQD-9), and the squads near it whose figures its own ease clear of. */
+  fp: Footprint | null;
+  crowd: Crowd | null;
+  near: Crowd[];
   group: THREE.Group;
   heading: number;
   x: number;
@@ -333,8 +337,11 @@ class Scene3d implements MenuScene {
       group.position.set(s.x, 0, s.z);
       this.stage.add(group);
       const seed = SEED + i * 17;
-      const members = n > 1 ? trees.map((_, k) => newMember({ x: s.x, z: s.z, heading: s.heading, seed }, k, n)) : [];
-      const fig: Figure = { def, trees, members, group, heading: s.heading, x: s.x, z: s.z, seed, building };
+      // Squads stand and wander in their match formation, spaced by their footprint (SQD-9, SQD-12).
+      const fp = n > 1 ? squadFootprint(kind, def) : null;
+      const members = n > 1 ? trees.map((_, k) => newMember({ x: s.x, z: s.z, heading: s.heading, seed }, k, n, fp)) : [];
+      const crowd = n > 1 ? { members, alive: n, fp } : null;
+      const fig: Figure = { def, trees, members, fp, crowd, near: [], group, heading: s.heading, x: s.x, z: s.z, seed, building };
       this.figures.push(fig);
       return fig;
     };
@@ -343,6 +350,11 @@ class Scene3d implements MenuScene {
     cast.others.forEach((k, i) => add(k, slots[k]!, i + 1));
     const hauler = add(cast.hauler, slots[cast.hauler]!, 8);
     if (hauler) hauler.working = true;
+    // Each squad eases clear of the figures of squads standing near it, as in a match (SQD-9).
+    for (const f of this.figures) {
+      if (!f.crowd) continue;
+      for (const o of this.figures) if (o !== f && o.crowd && Math.hypot(o.x - f.x, o.z - f.z) < 3) f.near.push(o.crowd);
+    }
     // The shard field beside the HQ and loose crystals in front: the match's crystal models and material, instanced.
     const inst = new Instancer(this.stage);
     inst.begin();
@@ -407,7 +419,8 @@ class Scene3d implements MenuScene {
       const def = f.def;
       const walker = def.move === 'walker';
       const squad = f.members.length > 0;
-      if (squad) stepSquad(f.members, { x: f.x, z: f.z, vx: 0, vz: 0, heading: f.heading, aiming: false, aim: f.heading, alive: f.members.length, t: now, dt, seed: f.seed, free: () => true });
+      // The shared squad step (SQD-12): the same formation, spacing, facing and walk as in a match.
+      if (squad) stepSquad(f.members, { x: f.x, z: f.z, vx: 0, vz: 0, heading: f.heading, aiming: false, aim: f.heading, alive: f.members.length, t: now, dt, seed: f.seed, free: () => true, fp: f.fp, others: f.near });
       f.trees.forEach((tree, i) => {
         const mm = squad ? f.members[i]! : null;
         const m = mm ? mm.motion : restingMotion(f.heading);
@@ -423,7 +436,9 @@ class Scene3d implements MenuScene {
           poseRig(tree, { ...STILL, time: now });
           return;
         }
-        const pose = bodyPose(def.move, m, 0, now, f.seed + i, mm ? undefined : def.walk);
+        // A strolling figure walks (its stride follows the ground it covers), as in a match (SQD-12).
+        const gait = mm ? squadFigure(def, mm, i, f.seed, now) : null;
+        const pose = gait ?? bodyPose(def.move, m, 0, now, f.seed + i, def.walk);
         const work = f.working ? { load: ((now + f.seed * 97) % MINE_MS) / MINE_MS, drum: (now / 1000) * 14, head: 1, feed: 1 } : null;
         if (def.ride) {
           const ride = rideMotion(def.ride, m.stride, now, f.seed + i);
@@ -431,7 +446,8 @@ class Scene3d implements MenuScene {
           pose.roll += ride.roll;
           pose.bob += ride.bob;
         }
-        poseRig(tree, { ...STILL, turret: 0.3 * Math.sin(now / 2600 + f.seed), pitch: pose.pitch, roll: pose.roll, bob: pose.bob, time: now, reach: def.radius * 0.25, walker, crouch: mm?.crouch ?? 0, phase: i * 1.7, ...work });
+        const walk = gait ? { phase: gait.phase, stride: gait.stride, dist: gait.dist, turnRate: gait.turnRate, crouch: gait.crouch } : { phase: i * 1.7 };
+        poseRig(tree, { ...STILL, turret: 0.3 * Math.sin(now / 2600 + f.seed), pitch: pose.pitch, roll: pose.roll, bob: pose.bob, time: now, reach: def.radius * 0.25, walker, ...walk, ...work });
       });
     }
     this.drawParts();

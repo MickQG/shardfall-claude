@@ -3,10 +3,14 @@
  * simulation knows one unit; here every member walks on its own: a loose formation that shifts while marching, short
  * strolls and glances while idle, a firing line with sidesteps and kneeling in combat. Pure apart from mutating the
  * members passed in; randomness is a hash of the unit's seed, so the same squad behaves the same way every run.
+ *
+ * One squad step serves the match view, the unit sheet's preview and the menu scene (SQD-12): `stepSquad` moves the
+ * members, `squadFigure` gives each figure its gait, `squadFootprint` the footprint the formation is spaced by.
  */
-import { angleDiff, approach, restingMotion, stepMotion, turnToward, type MotionState } from './motion';
+import { angleDiff, approach, bodyPose, gaitPhase, restingMotion, stepMotion, turnToward, type MotionState } from './motion';
+import { rigFootprint, type RigDef } from './rig';
 
-/** The furthest a member strays from the squad's position, tiles. */
+/** The furthest a member of a squad without a footprint strays from the squad's position, tiles. */
 export const SQUAD_SPREAD = 0.45;
 
 /**
@@ -20,10 +24,31 @@ export interface Footprint {
   z1: number;
 }
 
-/** The clear gap kept between two figures' footprints, tiles (HVY-8). */
+/** The clear gap kept between two figures' footprints, tiles (HVY-8, SQD-9). */
 export const FIGURE_GAP = 0.03;
 
-/** A squad as the crowding rule sees it: its members, how many still stand, and each one's footprint (HVY-8). */
+/** How far a figure may wander from its formation slot, tiles: the room it has inside its own cell (SQD-9). */
+export const CELL = 0.05;
+
+/** Side-by-side spacing of a squad whose figures have no footprint (tests, riflemen of old), tiles. */
+const BASE_SPACING = 0.3;
+
+/** The soft push (SQD-9): tiles per second per tile two figures' circles come inside each other, and its top speed. */
+const SEP_GAIN = 30;
+const SEP_TOP = 2;
+
+/** The squad starts marching above this speed and stops below the lower one, tiles per second (SQD-10). */
+export const MARCH_START = 0.2;
+export const MARCH_STOP = 0.1;
+
+/** A figure counts as walking (faces its way of travel when idle) above this speed and stops below the lower one. */
+const WALK_START = 0.25;
+const WALK_STOP = 0.12;
+
+/** The largest fixed offset of a figure's facing from the squad's heading while not firing, radians (SQD-11: 20°). */
+export const MAX_FACING_OFFSET = (20 * Math.PI) / 180;
+
+/** A squad as the crowding rule sees it: its members, how many still stand, and each one's footprint (HVY-8, SQD-9). */
 export interface Crowd {
   members: readonly Member[];
   alive: number;
@@ -34,20 +59,36 @@ export interface Member {
   /** World position, tiles. */
   x: number;
   z: number;
+  /** Steering velocity, tiles per second (the soft push of SQD-9 comes on top). */
   vx: number;
   vz: number;
-  /** Where the member is heading, relative to the squad's position (world axes), tiles. */
+  /** Where the member is heading, relative to the squad's position (world axes, this frame), tiles. */
   gx: number;
   gz: number;
+  /** The same spot in the formation's own frame (x forward, z right): it turns with the formation. */
+  lx: number;
+  lz: number;
+  /** This frame's soft push away from other figures (SQD-9), tiles per second. */
+  px: number;
+  pz: number;
   /** When (ms) the member picks a new spot, and how many it has picked. */
   next: number;
   picks: number;
-  /** What the squad was doing when the spot was picked: a change picks a new one at once. */
+  /** What the squad was doing when the spot was picked: a change of formation picks a new one at once (SQD-10). */
   mode: Mode | '';
+  /**
+   * The formation slot the member holds, and the squad size and formation direction when slots were last handed out:
+   * slots go by where the members stand, so a re-forming squad's figures do not cross through one another (SQD-9).
+   */
+  slot: number;
+  count: number;
+  frame: number;
   motion: MotionState;
   /** Facing (world yaw) and where an idle member looks. */
   yaw: number;
   look: number;
+  /** Walking on its own (with hysteresis, so its facing does not flicker). */
+  walking: boolean;
   /** 0 standing, 1 kneeling. */
   crouch: number;
   /** The squad's velocity last frame, to feel it speed up or slow down. */
@@ -73,9 +114,9 @@ export interface SquadFrame {
   seed: number;
   /** Whether a member may stand at a world point (same ground as the squad, not water). */
   free: (x: number, z: number) => boolean;
-  /** Each member's footprint (HVY-8): the formation spaces them by it, and no two overlap. None: spaced as riflemen. */
+  /** Each member's footprint (HVY-8, SQD-9): the formation spaces them by it, and no two touch. None: rifle spacing. */
   fp?: Footprint | null;
-  /** Nearby squads whose members this squad's members step clear of (HVY-8); they are not moved. */
+  /** Nearby squads: this squad's members and theirs push each other apart, each taking half (SQD-9). */
   others?: readonly Crowd[];
 }
 
@@ -88,75 +129,194 @@ export function rand(seed: number, a: number, b: number): number {
 
 export type Mode = 'march' | 'idle' | 'fire';
 
-/** How far apart side by side two figures with this footprint stand, at least `base` tiles (HVY-8). */
-const across = (base: number, fp: Footprint | null | undefined): number => (fp ? Math.max(base, fp.z1 - fp.z0 + FIGURE_GAP * 2) : base);
+/**
+ * The radius of the circle round a figure's footprint, centred where the figure stands (SQD-9): the figure turns about
+ * that point, so whichever way it faces its drawn parts stay inside it. 0 without a footprint.
+ */
+export function figureRadius(fp: Footprint | null | undefined): number {
+  if (!fp) return 0;
+  const x = Math.max(Math.abs(fp.x0), Math.abs(fp.x1));
+  const z = Math.max(Math.abs(fp.z0), Math.abs(fp.z1));
+  return Math.hypot(x, z);
+}
 
-/** The wedge's lateral offset of member `i`, before centring. */
-const wedgeZ = (i: number, w: number): number => (i === 0 ? 0 : (i % 2 ? 1 : -1) * w * Math.ceil(i / 2));
+/** How far apart neighbouring slots of the formation stand (SQD-9): two circles, the gap and both cells' wander room. */
+export function spacing(fp: Footprint | null | undefined): number {
+  return Math.max(BASE_SPACING, 2 * figureRadius(fp) + FIGURE_GAP + 2 * CELL);
+}
+
+/** How far a figure may wander from its slot and stay inside its own cell (SQD-9). */
+const cellRoom = (fp: Footprint | null | undefined): number => (spacing(fp) - 2 * figureRadius(fp) - FIGURE_GAP) / 2;
+
+/** The wedge's offset of member `i` in units of the spacing, before centring: rows back, alternating sides. */
+const wedgeX = (i: number): number => -0.6 * Math.ceil(i / 2);
+const wedgeZ = (i: number): number => (i === 0 ? 0 : (i % 2 ? 1 : -1) * 0.8 * Math.ceil(i / 2));
 
 /**
- * Formation slot of member `i` of `n`, in the squad's own frame (x forward, z right), tiles. Members side by side stand
- * at least a footprint's width apart (HVY-8), so bulky figures never stand in one another.
+ * Formation slot of member `i` of `n`, in the squad's own frame (x forward, z right), tiles. Neighbouring slots stand at
+ * least `spacing(fp)` apart (SQD-9), so figures wandering inside their own cells never touch, whichever way they face.
  */
 export function slot(mode: Mode, i: number, n: number, fp?: Footprint | null): [number, number] {
   if (n <= 1) return [0, 0];
+  const s = spacing(fp);
   if (mode === 'fire') {
     // A ragged firing line across the line of fire.
-    const lateral = (i - (n - 1) / 2) * across(0.3, fp);
-    return [i % 2 ? -0.08 : 0.04, lateral];
+    return [i % 2 ? -0.08 : 0.04, (i - (n - 1) / 2) * s];
   }
-  // A loose wedge: the first member leads, the others trail to either side, the whole wedge centred across the squad's
-  // spot (a pair stands either side of it rather than one on it).
-  const w = across(0.2, fp);
-  let mean = 0;
-  for (let k = 0; k < n; k++) mean += wedgeZ(k, w) / n;
-  return [i === 0 ? 0.14 : 0.14 - Math.ceil(i / 2) * 0.24, wedgeZ(i, w) - mean];
+  // A loose wedge: the first member leads, the others trail to either side (each a spacing from the one ahead), the
+  // whole wedge centred on the squad's spot.
+  let mx = 0;
+  let mz = 0;
+  for (let k = 0; k < n; k++) {
+    mx += wedgeX(k) / n;
+    mz += wedgeZ(k) / n;
+  }
+  return [(wedgeX(i) - mx) * s, (wedgeZ(i) - mz) * s];
 }
 
 const rotate = (x: number, z: number, yaw: number): [number, number] => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)];
 
 /** A new member standing at its marching slot. */
 export function newMember(f: Pick<SquadFrame, 'x' | 'z' | 'heading' | 'seed'>, i: number, n: number, fp?: Footprint | null): Member {
-  const [sx, sz] = rotate(...slot('march', i, n, fp), f.heading);
-  return { x: f.x + sx, z: f.z + sz, vx: 0, vz: 0, gx: sx, gz: sz, next: 0, picks: 0, mode: '', motion: restingMotion(f.heading), yaw: f.heading, look: f.heading, crouch: 0, svx: 0, svz: 0 };
+  const [lx, lz] = slot('march', i, n, fp);
+  const [sx, sz] = rotate(lx, lz, f.heading);
+  const yaw = f.heading + facingOffset(f.seed, i);
+  return { x: f.x + sx, z: f.z + sz, vx: 0, vz: 0, gx: sx, gz: sz, lx, lz, px: 0, pz: 0, next: 0, picks: 0, mode: '', motion: restingMotion(f.heading), yaw, look: yaw, walking: false, crouch: 0, svx: 0, svz: 0, slot: i, count: n, frame: f.heading };
 }
 
 /** Whether member `i` of a squad kneels to fire (about half of them do). */
 export const kneels = (seed: number, i: number): boolean => rand(seed, i, 977) < 0.5;
 
+/** Member `i`'s own fixed offset from the squad's heading while not firing, radians, within ±20°, sides alternating (SQD-11). */
+export const facingOffset = (seed: number, i: number): number => (i % 2 ? 1 : -1) * (0.3 + 0.7 * rand(seed, i, 4242)) * MAX_FACING_OFFSET;
+
+/** The formation a squad keeps this frame (SQD-10): it starts marching only above MARCH_START, stops below MARCH_STOP. */
+export function squadMode(prev: Mode | '', speed: number, aiming: boolean): Mode {
+  const marching = prev === 'march' ? speed > MARCH_STOP : speed > MARCH_START;
+  return marching ? 'march' : aiming ? 'fire' : 'idle';
+}
+
+/**
+ * Add to `m.px, m.pz` the soft push away from a figure at (bx, bz) whose circle comes within `dmin` of `m` (SQD-9),
+ * `share` of it (1 for a squadmate, who is pushed the other way too; half against another squad, which does the same).
+ */
+function pushFrom(m: Member, bx: number, bz: number, dmin: number, share: number, k: number): void {
+  let dx = m.x - bx;
+  let dz = m.z - bz;
+  const d = Math.hypot(dx, dz);
+  if (d >= dmin) return;
+  if (d < 1e-6) {
+    // Standing on the same point: part along a direction of its own.
+    dx = Math.cos(k * 2.39996);
+    dz = Math.sin(k * 2.39996);
+  } else {
+    dx /= d;
+    dz /= d;
+  }
+  const mag = Math.min(SEP_TOP, SEP_GAIN * (dmin - d)) * share;
+  m.px += dx * mag;
+  m.pz += dz * mag;
+}
+
+/** Scratch for handing out slots (squads have at most a handful of members), so a frame allocates nothing. */
+const BY_SIDE: number[] = [];
+const SLOT_SIDE: number[] = [];
+const SIDE_OF: number[] = [];
+
+/**
+ * Hand out the formation's slots by where the members stand (SQD-9): from left to right across the formation's
+ * direction, the members take the slots from left to right, so nobody walks through a squadmate to reach its spot.
+ * Returns whether any member's slot changed.
+ */
+function assignSlots(members: Member[], n: number, f: SquadFrame, mode: Mode, cs: number, sn: number, fp: Footprint | null): boolean {
+  BY_SIDE.length = 0;
+  SLOT_SIDE.length = 0;
+  for (let i = 0; i < n; i++) {
+    const m = members[i]!;
+    SIDE_OF[i] = -(m.x - f.x) * sn + (m.z - f.z) * cs;
+    BY_SIDE.push(i);
+    SLOT_SIDE.push(i);
+  }
+  const lateral = (k: number): number => slot(mode, k, n, fp)[1] - slot(mode, k, n, fp)[0] * 1e-3;
+  BY_SIDE.sort((a, b) => SIDE_OF[a]! - SIDE_OF[b]! || a - b);
+  SLOT_SIDE.sort((a, b) => lateral(a) - lateral(b) || a - b);
+  let changed = false;
+  for (let k = 0; k < n; k++) {
+    const m = members[BY_SIDE[k]!]!;
+    if (m.slot !== SLOT_SIDE[k]) changed = true;
+    m.slot = SLOT_SIDE[k]!;
+  }
+  return changed;
+}
+
+const NO_CROWDS: readonly Crowd[] = [];
+
 /** Advance the standing members one frame. */
 export function stepSquad(members: Member[], f: SquadFrame): void {
   const speed = Math.hypot(f.vx, f.vz);
-  const mode: Mode = speed > 0.15 ? 'march' : f.aiming ? 'fire' : 'idle';
   const n = Math.min(f.alive, members.length);
+  if (n <= 0) return;
+  const mode = squadMode(members[0]!.mode, speed, f.aiming);
   // Firing lines face the target; formations face the way the squad goes.
   const frame = mode === 'fire' ? f.aim : f.heading;
+  const cs = Math.cos(frame);
+  const sn = Math.sin(frame);
+  const fp = f.fp ?? null;
+  const ra = figureRadius(fp);
+  const room = cellRoom(fp);
+  // A real change of formation (SQD-10): what the squad does, how many stand, or a sharp swing of its direction. Slots
+  // are handed out anew by where the members stand; a member whose slot changed picks its new spot at once.
+  const lead = members[0]!;
+  if (lead.mode !== mode || lead.count !== n || Math.abs(angleDiff(lead.frame, frame)) > 1) {
+    const before = lead.mode;
+    const changed = assignSlots(members, n, f, mode, cs, sn, fp);
+    for (let i = 0; i < n; i++) {
+      const m = members[i]!;
+      if (changed && before === mode) m.next = 0;
+      m.count = n;
+      m.frame = frame;
+    }
+  }
+  // The soft push (SQD-9), from where every figure stands at the start of the frame.
+  for (let i = 0; i < n; i++) {
+    const m = members[i]!;
+    m.px = 0;
+    m.pz = 0;
+    for (let j = 0; j < n; j++) if (j !== i) pushFrom(m, members[j]!.x, members[j]!.z, 2 * ra + FIGURE_GAP, 1, i - j);
+    for (const o of f.others ?? NO_CROWDS) {
+      const dmin = ra + figureRadius(o.fp) + FIGURE_GAP;
+      const k = Math.min(o.alive, o.members.length);
+      for (let j = 0; j < k; j++) pushFrom(m, o.members[j]!.x, o.members[j]!.z, dmin, 0.5, i + j + 7);
+    }
+  }
   for (let i = 0; i < n; i++) {
     const m = members[i]!;
     const r = (k: number): number => rand(f.seed, i * 31 + k, m.picks);
     if (f.t >= m.next || m.mode !== mode) {
-      // A new spot: the member's slot, nudged by an amount that suits what the squad is doing.
+      // A new spot: the member's slot, nudged by an amount that suits what the squad is doing, inside its own cell.
       m.mode = mode;
-      const [sx, sz] = slot(mode, i, n, f.fp);
+      const [sx, sz] = slot(mode, m.slot, n, fp);
       // Kneeling riflemen hold their spot; the others sidestep between bursts.
       const holds = mode === 'fire' && kneels(f.seed, i);
-      const wander = mode === 'idle' ? 0.1 : mode === 'fire' ? (holds ? 0.02 : 0.06) : 0.04;
+      const wander = Math.min(room, mode === 'idle' ? 0.1 : mode === 'fire' ? (holds ? 0.02 : 0.06) : 0.04);
       const a = r(1) * Math.PI * 2;
       const d = Math.sqrt(r(2)) * wander;
-      let [gx, gz] = rotate(sx + Math.cos(a) * d, sz + Math.sin(a) * d, frame);
-      const len = Math.hypot(gx, gz);
-      // A bulky squad's formation may need more room than a rifle squad's: never squeeze it in below its own slots.
-      const reach = Math.max(SQUAD_SPREAD, Math.hypot(sx, sz));
-      if (len > reach) [gx, gz] = [(gx / len) * reach, (gz / len) * reach];
+      let lx = sx + Math.cos(a) * d;
+      let lz = sz + Math.sin(a) * d;
       // Never onto a cliff edge or into water: fall back toward the squad's own spot.
-      if (!f.free(f.x + gx, f.z + gz)) [gx, gz] = f.free(f.x + gx * 0.4, f.z + gz * 0.4) ? [gx * 0.4, gz * 0.4] : [0, 0];
-      m.gx = gx;
-      m.gz = gz;
-      m.look = f.heading + (r(3) - 0.5) * 2.4;
+      const wx = lx * cs - lz * sn;
+      const wz = lx * sn + lz * cs;
+      if (!f.free(f.x + wx, f.z + wz)) [lx, lz] = f.free(f.x + wx * 0.4, f.z + wz * 0.4) ? [lx * 0.4, lz * 0.4] : [0, 0];
+      m.lx = lx;
+      m.lz = lz;
+      m.look = f.heading + facingOffset(f.seed, i) + (r(3) - 0.5) * 2.4;
       const [lo, hi] = mode === 'idle' ? [4500, 9000] : mode === 'fire' ? (holds ? [5000, 9000] : [1800, 3600]) : [1200, 2400];
       m.next = f.t + lo + r(4) * (hi - lo);
       m.picks++;
     }
+    // The spot turns with the formation (the squad's heading, or its aim in a firing line).
+    m.gx = m.lx * cs - m.lz * sn;
+    m.gz = m.lx * sn + m.lz * cs;
     // Steer to the spot, keeping up with the squad and running to catch up when left behind.
     const ex = f.x + m.gx - m.x;
     const ez = f.z + m.gz - m.z;
@@ -166,6 +326,7 @@ export function stepSquad(members: Member[], f: SquadFrame): void {
       m.x += ex;
       m.z += ez;
       m.vx = m.vz = 0;
+      m.px = m.pz = 0;
     } else {
       const gain = mode === 'idle' ? 1.4 : 3;
       const rate = 4 * gain;
@@ -189,18 +350,54 @@ export function stepSquad(members: Member[], f: SquadFrame): void {
     }
     m.svx = f.vx;
     m.svz = f.vz;
-    const dx = m.vx * f.dt;
-    const dz = m.vz * f.dt;
+    // The soft push rides on the steering: figures ease apart, never jump (SQD-9).
+    const dx = (m.vx + m.px) * f.dt;
+    const dz = (m.vz + m.pz) * f.dt;
     m.x += dx;
     m.z += dz;
     m.motion = stepMotion(m.motion, dx, dz, f.dt, 9);
-    // Face the target when firing and nearly still, the way of travel when walking, else glance around.
-    const still = m.motion.speed < 0.2;
-    const want = f.aiming && still ? f.aim : !still ? m.motion.heading : m.look;
-    m.yaw = turnToward(m.yaw, want, (f.aiming ? 9 : still ? 2.5 : 8) * f.dt);
-    m.crouch = approach(m.crouch, f.aiming && still && kneels(f.seed, i) && Math.abs(angleDiff(m.yaw, f.aim)) < 0.5 ? 1 : 0, 7, f.dt);
+    m.walking = m.walking ? m.motion.speed > WALK_STOP : m.motion.speed > WALK_START;
+    // Firing, every figure faces the squad's aim, so the squad fires one way (SQD-11). Otherwise each faces a little its
+    // own way: marching, the squad's heading plus its own offset; idle, its way of travel when strolling, else its glance.
+    const want = f.aiming ? f.aim : mode === 'march' ? f.heading + facingOffset(f.seed, i) : m.walking ? m.motion.heading : m.look;
+    m.yaw = turnToward(m.yaw, want, (f.aiming ? 9 : mode === 'march' || m.walking ? 6 : 2.5) * f.dt);
+    m.crouch = approach(m.crouch, f.aiming && !m.walking && kneels(f.seed, i) && Math.abs(angleDiff(m.yaw, f.aim)) < 0.5 ? 1 : 0, 7, f.dt);
   }
-  if (f.fp) spaceOut(members, n, f.fp, f.others ?? []);
+}
+
+/** A figure's gait for the frame (SQD-12): the walk cycle its own travel drives, its body sway, and whether it kneels. */
+export interface FigureGait {
+  phase: number;
+  stride: number;
+  dist: number;
+  turnRate: number;
+  pitch: number;
+  roll: number;
+  bob: number;
+  crouch: number;
+}
+
+/**
+ * Figure `i`'s gait, posed from its own movement exactly as a match poses it (SQD-12): the walk cycle follows the
+ * distance it walked (no sliding), and it stands still when it stops (R3D-10).
+ */
+export function squadFigure(def: Pick<RigDef, 'move' | 'stride'>, m: Member, i: number, seed: number, t: number): FigureGait {
+  const phase = gaitPhase(m.motion.dist, def.stride ?? 1) + i * 1.7 + seed;
+  const pose = bodyPose(def.move, m.motion, phase, t, seed + i);
+  return { phase, stride: m.motion.stride, dist: m.motion.dist, turnRate: m.motion.turnRate, pitch: pose.pitch, roll: pose.roll, bob: pose.bob, crouch: m.crouch };
+}
+
+/** Each squad kind's figure footprint, measured from its model once. */
+const FOOTPRINTS = new Map<string, Footprint>();
+
+/** The footprint a squad kind's figures are spaced by (HVY-8, SQD-9: every squad, light or heavy), measured once. */
+export function squadFootprint(kind: string, def: RigDef): Footprint {
+  let fp = FOOTPRINTS.get(kind);
+  if (!fp) {
+    fp = rigFootprint(def);
+    FOOTPRINTS.set(kind, fp);
+  }
+  return fp;
 }
 
 /** The push found by `overlap`, tiles (reused, so a frame allocates nothing). */
@@ -252,53 +449,4 @@ export function overlap(ax: number, az: number, ayaw: number, fa: Footprint, bx:
     }
   }
   return true;
-}
-
-/** Move a member by (px, pz) and stop it walking on into what it was pushed off. */
-function shove(m: Member, px: number, pz: number): void {
-  m.x += px;
-  m.z += pz;
-  const len = Math.hypot(px, pz);
-  if (len < 1e-9) return;
-  const nx = px / len;
-  const nz = pz / len;
-  const v = m.vx * nx + m.vz * nz;
-  if (v < 0) {
-    m.vx -= v * nx;
-    m.vz -= v * nz;
-  }
-}
-
-/**
- * Keep figures from standing in one another (HVY-8): members of the squad that overlap (with a small gap) are pushed
- * apart, half each, and a member standing in a nearby squad's figure steps clear of it on its own. A few passes, so a
- * push that crowds a third figure is settled too.
- */
-function spaceOut(members: Member[], n: number, fp: Footprint, others: readonly Crowd[]): void {
-  for (let pass = 0; pass < 12; pass++) {
-    let moved = false;
-    for (let i = 0; i < n; i++) {
-      const a = members[i]!;
-      for (let j = i + 1; j < n; j++) {
-        const b = members[j]!;
-        if (!overlap(a.x, a.z, a.yaw, fp, b.x, b.z, b.yaw, fp, FIGURE_GAP)) continue;
-        const px = PUSH.x / 2;
-        const pz = PUSH.z / 2;
-        shove(b, px, pz);
-        shove(a, -px, -pz);
-        moved = true;
-      }
-      for (const o of others) {
-        if (!o.fp) continue;
-        const k = Math.min(o.alive, o.members.length);
-        for (let j = 0; j < k; j++) {
-          const b = o.members[j]!;
-          if (!overlap(b.x, b.z, b.yaw, o.fp, a.x, a.z, a.yaw, fp, FIGURE_GAP)) continue;
-          shove(a, PUSH.x, PUSH.z);
-          moved = true;
-        }
-      }
-    }
-    if (!moved) break;
-  }
 }

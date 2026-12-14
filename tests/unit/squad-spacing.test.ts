@@ -1,14 +1,18 @@
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { UNIT_DEFS } from '../../src/data/defs';
 import { FP } from '../../src/sim';
-import { bodyPose, gaitPhase } from '../../src/render3d/motion';
+import { angleDiff, bodyPose, follow, gaitPhase, SQUAD_SMOOTH_TIME, turretOnBody, type Follow } from '../../src/render3d/motion';
 import { previewSlot, spacedFootprint } from '../../src/render3d/preview3d';
 import { poseRig, rigFootprint, rigTree, type RigDef, type RigTree } from '../../src/render3d/rig';
-import { newMember, overlap, stepSquad, type Crowd, type Footprint, type Member, type SquadFrame } from '../../src/render3d/squad3d';
+import { CELL, FIGURE_GAP, figureRadius, MARCH_START, MARCH_STOP, MAX_FACING_OFFSET, newMember, overlap, slot, spacing, squadFigure, squadFootprint, squadMode, stepSquad, type Crowd, type Footprint, type Member, type Mode, type SquadFrame } from '../../src/render3d/squad3d';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
 
 const HEAVY = ['hum_bastion', 'ali_carapace', 'shb_facetguard'] as const;
+/** Every squad kind that has a 3D model: light infantry, anti-armour, raiders and heavy infantry. */
+const SQUADS = Object.keys(UNIT_DEFS).filter((k) => (UNIT_DEFS[k]!.squad ?? 1) > 1 && UNIT_RIGS[k]);
+const LIGHT = SQUADS.filter((k) => UNIT_DEFS[k]!.role !== 'heavyinf');
 
 /** A figure ready to be posed and measured: its rig and every drawn point, in each part's own frame. */
 interface Figure {
@@ -69,7 +73,7 @@ function squad(kind: string, seed: number, script: Script): Squad {
 }
 
 /**
- * Run squads side by side as the match view does (each steps its members clear of the others', HVY-8) for `secs`
+ * Run squads side by side as the match view does (their members ease clear of each other's, HVY-8, SQD-9) for `secs`
  * seconds at 60 frames a second, measuring every figure's box every few frames; returns each overlap found.
  */
 function run(squads: Squad[], secs: number): string[] {
@@ -83,7 +87,8 @@ function run(squads: Squad[], secs: number): string[] {
       const f: SquadFrame = { ...at, alive: q.alive, t, dt, seed: q.seed, free: () => true, fp: q.fp, others };
       stepSquad(q.members, f);
     }
-    if (k % 4 !== 0) continue;
+    // Squads placed in one another to begin with ease apart within half a second (SQD-9: a soft push, never a jump).
+    if (k % 4 !== 0 || k < 30) continue;
     const boxes = squads.flatMap((q) => q.members.slice(0, q.alive).map((m, i) => ({ q, i, m, box: measuredBox(q.fig, m, i, q.seed, t, k % 16 === 0 ? 1 : 0) })));
     for (let a = 0; a < boxes.length; a++) {
       for (let b = a + 1; b < boxes.length; b++) {
@@ -125,7 +130,9 @@ describe('heavy infantry figures keep apart (HVY-8)', () => {
       expect(fp.z1 - fp.z0, kind).toBeGreaterThan(0.3);
       expect(spacedFootprint(kind, UNIT_RIGS[kind]!())).toEqual(fp);
     }
-    expect(spacedFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!())).toBeNull();
+    // Every squad is spaced by its footprint now (SQD-9); a lone unit has none.
+    expect(spacedFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!())).toEqual(rigFootprint(UNIT_RIGS.hum_rifleman!()));
+    expect(spacedFootprint('hum_tank', UNIT_RIGS.hum_tank!())).toBeNull();
   });
 
   it('HVY-8: the figures of one heavy infantry squad never overlap, marching, turning, standing, firing and marching on', () => {
@@ -144,8 +151,8 @@ describe('heavy infantry figures keep apart (HVY-8)', () => {
     expect(run([squad('shb_facetguard', 9, stand(12, 10.7, 0)), squad('hum_bastion', 10, (s) => ({ x: 10 + 0.4 * s, z: 10, vx: 0.4, vz: 0, heading: 0, aiming: false, aim: 0 }))], 10)).toEqual([]);
   });
 
-  it('HVY-8: in the unit sheet preview the heavy infantry pair stands apart, standing and kneeling', () => {
-    for (const kind of HEAVY) {
+  it('HVY-8 SQD-9: in the unit sheet preview every squad stands apart, standing and kneeling', () => {
+    for (const kind of SQUADS) {
       const def = UNIT_RIGS[kind]!();
       const fp = spacedFootprint(kind, def);
       const n = UNIT_DEFS[kind]!.squad!;
@@ -157,5 +164,234 @@ describe('heavy infantry figures keep apart (HVY-8)', () => {
       });
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) expect(overlap(boxes[a]!.m.x, boxes[a]!.m.z, 0, boxes[a]!.box, boxes[b]!.m.x, boxes[b]!.m.z, 0, boxes[b]!.box), `${kind} ${a} and ${b}`).toBe(false);
     }
+  });
+});
+
+/** Step squads as the match view does for `secs` seconds, calling `each` after every frame with the frame's number. */
+function steps(squads: Squad[], secs: number, each: (k: number) => void): void {
+  const dt = 1 / 60;
+  for (let k = 0; k < secs * 60; k++) {
+    for (const q of squads) {
+      const others: Crowd[] = squads.filter((o) => o !== q).map((o) => ({ members: o.members, alive: o.alive, fp: o.fp }));
+      stepSquad(q.members, { ...q.script(k * dt), alive: q.alive, t: k * dt * 1000, dt, seed: q.seed, free: () => true, fp: q.fp, others });
+    }
+    each(k);
+  }
+}
+
+/** A script whose squad position is drawn as the match view draws it: through the squad's spring (R3D-10). Call once a frame. */
+const followed = (script: Script): Script => {
+  let st: Follow | null = null;
+  return (s) => {
+    const at = script(s);
+    if (!st) st = { x: at.x, z: at.z, vx: 0, vz: 0 };
+    follow(st, at.x, at.z, 1 / 60, SQUAD_SMOOTH_TIME);
+    return { ...at, x: st.x, z: st.z, vx: st.vx, vz: st.vz };
+  };
+};
+
+describe('infantry squads keep apart without twitching (SQD-9, SQD-10, SQD-11)', () => {
+  it('SQD-9: every squad formation spaces its figures by the circle round their footprint plus a gap, in every formation', () => {
+    for (const kind of SQUADS) {
+      const fp = squadFootprint(kind, UNIT_RIGS[kind]!());
+      const r = figureRadius(fp);
+      // The circle holds the footprint whichever way the figure turns.
+      for (const [x, z] of [[fp.x0, fp.z0], [fp.x0, fp.z1], [fp.x1, fp.z0], [fp.x1, fp.z1]] as const) expect(Math.hypot(x, z), kind).toBeLessThanOrEqual(r + 1e-9);
+      expect(spacing(fp), kind).toBeGreaterThanOrEqual(2 * r + FIGURE_GAP + 2 * CELL - 1e-9);
+      const n = UNIT_DEFS[kind]!.squad!;
+      for (const mode of ['march', 'idle', 'fire'] as Mode[]) {
+        for (let a = 0; a < n; a++) {
+          for (let b = a + 1; b < n; b++) {
+            const [ax, az] = slot(mode, a, n, fp);
+            const [bx, bz] = slot(mode, b, n, fp);
+            // Two figures each anywhere in their own cell still stand a circle's width plus the gap apart.
+            expect(Math.hypot(ax - bx, az - bz) - 2 * CELL, `${kind} ${mode} ${a}-${b}`).toBeGreaterThanOrEqual(2 * r + FIGURE_GAP - 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it('SQD-9: light and heavy squads never overlap over 600+ frames walking, turning, idling and firing, and each wander spot stays in its cell', () => {
+    for (const kind of SQUADS) {
+      const q = squad(kind, 21, patrol(10, 10));
+      expect(run([q], 26), kind).toEqual([]);
+      const n = q.members.length;
+      q.members.forEach((m, i) => {
+        const near = (['march', 'idle', 'fire'] as Mode[]).some((mode) => {
+          const [sx, sz] = slot(mode, m.slot, n, q.fp);
+          return Math.hypot(m.lx - sx, m.lz - sz) <= CELL + 1e-9;
+        });
+        expect(near, `${kind} #${i}`).toBe(true);
+      });
+    }
+  });
+
+  it('SQD-9: two light squads side by side or one behind the other, and a light squad marching past a heavy one, never put a figure in another', () => {
+    for (const kind of LIGHT) {
+      const gap = (UNIT_DEFS[kind]!.radius * 2) / FP;
+      expect(run([squad(kind, 3, stand(10, 10, 0)), squad(kind, 4, stand(10, 10 + gap, 0))], 12), `${kind} side by side`).toEqual([]);
+      expect(run([squad(kind, 5, stand(10, 10, 0)), squad(kind, 6, stand(10 + gap, 10, 0, 2, 10, 0.5))], 12), `${kind} one behind the other`).toEqual([]);
+    }
+    expect(run([squad('hum_bastion', 9, stand(12, 10.7, 0)), squad('hum_rifleman', 10, (s) => ({ x: 10 + 0.4 * s, z: 10, vx: 0.4, vz: 0, heading: 0, aiming: false, aim: 0 }))], 10)).toEqual([]);
+    expect(run([squad('ali_skitter', 12, stand(10, 10, 0, 1, 12, 0)), squad('hum_rifleman', 13, stand(10.6, 10, Math.PI, 1, 12, Math.PI))], 12)).toEqual([]);
+  });
+
+  it('SQD-9: figures never jump or shake: each frame a figure moves only a little, its step changing smoothly, standing, walking and firing beside another squad', () => {
+    for (const [a, b] of [['hum_rifleman', 'hum_rifleman'], ['hum_bastion', 'ali_carapace'], ['shb_lancer', 'shb_facetguard']] as const) {
+      const qs = [squad(a, 31, followed(patrol(10, 10))), squad(b, 32, followed(patrol(10, 10 + (UNIT_DEFS[b]!.radius * 2) / FP)))];
+      const last = qs.map((q) => q.members.map((m) => [m.x, m.z, 0, 0]));
+      let worstStep = 0;
+      let worstChange = 0;
+      steps(qs, 26, (k) => {
+        qs.forEach((q, s) =>
+          q.members.forEach((m, i) => {
+            const p = last[s]![i]!;
+            const dx = m.x - p[0]!;
+            const dz = m.z - p[1]!;
+            if (k > 0) {
+              worstStep = Math.max(worstStep, Math.hypot(dx, dz));
+              worstChange = Math.max(worstChange, Math.hypot(dx - p[2]!, dz - p[3]!));
+            }
+            last[s]![i] = [m.x, m.z, dx, dz];
+          }),
+        );
+      });
+      // At most 3 tiles a second (the fastest squad runs about 1.1), and the step never lurches by over 0.6 tiles a second in a frame.
+      expect(worstStep, `${a} ${b}`).toBeLessThan(0.05);
+      expect(worstChange, `${a} ${b}`).toBeLessThan(0.01);
+    }
+  });
+
+  it('SQD-10: a squad starts marching only above one speed and stops below a lower one, and its figures pick no new spots while its speed wavers between them', () => {
+    expect(MARCH_START).toBeGreaterThan(MARCH_STOP);
+    expect(squadMode('idle', 0.15, false)).toBe('idle');
+    expect(squadMode('march', 0.15, false)).toBe('march');
+    expect(squadMode('fire', 0.15, true)).toBe('fire');
+    expect(squadMode('idle', MARCH_START + 0.01, true)).toBe('march');
+    expect(squadMode('march', MARCH_STOP - 0.01, true)).toBe('fire');
+    // A squad creeping along with its drawn speed wavering between the two marks.
+    const q = squad('hum_rifleman', 41, (s) => {
+      const v = 0.15 + 0.04 * Math.sin(s * 9);
+      return { x: 10 + 0.15 * s, z: 10, vx: v, vz: 0, heading: 0, aiming: false, aim: 0 };
+    });
+    // Once marching (it starts above MARCH_START), it stays marching.
+    q.script = ((inner) => (s: number) => (s < 1 ? { ...inner(s), vx: 0.4 } : inner(s)))(q.script);
+    const picks: number[] = [];
+    steps([q], 12, (k) => {
+      for (const m of q.members) expect(m.mode).toBe('march');
+      if (k === 60 * 2) picks.push(...q.members.map((m) => m.picks));
+    });
+    // Only the slow marching re-picks (1.2 to 2.4 s each) in the next 10 s: at most 9 each, never a flurry.
+    q.members.forEach((m, i) => expect(m.picks - picks[i]!).toBeLessThanOrEqual(9));
+  });
+
+  it('SQD-11: marching or idle, each figure faces a little its own way, within 20 degrees of the heading plus its glances; marching it holds its own offset', () => {
+    for (const kind of ['hum_rifleman', 'ali_spitter', 'hum_bastion']) {
+      const q = squad(kind, 51, (s) => ({ x: 10 + 0.5 * s, z: 10, vx: 0.5, vz: 0, heading: 0, aiming: false, aim: 0 }));
+      steps([q], 4, () => {});
+      const yaws = q.members.map((m) => angleDiff(0, m.yaw));
+      for (const y of yaws) expect(Math.abs(y), kind).toBeLessThanOrEqual(MAX_FACING_OFFSET + 0.02);
+      // Not all the same way.
+      expect(Math.max(...yaws) - Math.min(...yaws), kind).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('SQD-11: while a squad fires, every figure faces the aim within 5 degrees, kneeling or sidestepping, and its weapon points along it', () => {
+    for (const kind of SQUADS) {
+      const aim = 1.1;
+      const q = squad(kind, 61, stand(10, 10, 0, 1, 30, aim));
+      const fig = figure(kind);
+      let worst = 0;
+      let worstGun = 0;
+      steps([q], 12, (k) => {
+        if (k < 60 * 2) return;
+        q.members.forEach((m, i) => {
+          worst = Math.max(worst, Math.abs(angleDiff(m.yaw, aim)));
+          if (k % 120 !== 0) return;
+          // The figure posed as the match view poses it: turned by its yaw, any turret on the figure's own body.
+          fig.tree.root.rotation.set(0, -m.yaw, 0);
+          const gait = squadFigure(fig.def, m, i, q.seed, k * 16);
+          poseRig(fig.tree, { turret: turretOnBody(aim, m.yaw), kick: 0, lunge: 0, pitch: gait.pitch, roll: gait.roll, bob: gait.bob, phase: gait.phase, stride: gait.stride, dist: gait.dist, turnRate: gait.turnRate, time: k * 16, reach: 0, walker: fig.def.move === 'walker', crouch: gait.crouch });
+          fig.tree.root.updateMatrixWorld(true);
+          const muzzle = fig.tree.muzzles[0];
+          if (!muzzle) return;
+          const dir = new THREE.Vector3().setFromMatrixColumn(muzzle.matrixWorld, 0);
+          worstGun = Math.max(worstGun, Math.abs(angleDiff(Math.atan2(dir.z, dir.x), aim)));
+        });
+      });
+      expect(worst, kind).toBeLessThan((5 * Math.PI) / 180);
+      expect(worstGun, kind).toBeLessThan((8 * Math.PI) / 180);
+    }
+  });
+
+  it('SQD-11: with a steady target no figure twitches: its turn never reverses from one frame to the next, firing, marching or beside another squad', () => {
+    for (const kind of ['hum_rifleman', 'shb_shardling', 'hum_bastion', 'ali_carapace']) {
+      const gap = (UNIT_DEFS[kind]!.radius * 2) / FP;
+      const qs = [squad(kind, 71, stand(10, 10, 0, 1, 30, 0.7)), squad(kind, 72, (s) => ({ x: 10, z: 10 + gap, vx: 0, vz: 0, heading: 0, aiming: s > 1, aim: 0.7 })), squad(kind, 73, (s) => ({ x: 14 + 0.5 * s, z: 14, vx: 0.5, vz: 0, heading: 0, aiming: false, aim: 0 }))];
+      const prev = qs.map((q) => q.members.map((m) => [m.yaw, 0]));
+      let reversals = 0;
+      steps(qs, 10, (k) => {
+        qs.forEach((q, s) =>
+          q.members.forEach((m, i) => {
+            const p = prev[s]![i]!;
+            const turn = angleDiff(p[0]!, m.yaw);
+            // A turn of over a quarter of a degree one way, then over a quarter of a degree back the next frame.
+            if (k > 90 && Math.abs(turn) > 0.004 && Math.abs(p[1]!) > 0.004 && Math.sign(turn) !== Math.sign(p[1]!)) reversals++;
+            prev[s]![i] = [m.yaw, turn];
+          }),
+        );
+      });
+      expect(reversals, kind).toBe(0);
+    }
+  });
+});
+
+describe('one squad step for the match, the preview and the menu (SQD-12)', () => {
+  it('SQD-12: the preview stands a squad in the match formation, spaced by the same footprint', () => {
+    for (const kind of SQUADS) {
+      const def = UNIT_RIGS[kind]!();
+      const fp = spacedFootprint(kind, def);
+      expect(fp, kind).toEqual(squadFootprint(kind, def));
+      const n = UNIT_DEFS[kind]!.squad!;
+      for (let i = 0; i < n; i++) expect(previewSlot(i, n, fp), kind).toEqual(slot('idle', i, n, fp));
+    }
+  });
+
+  it('SQD-12: the match view, the preview and the menu scene all step squads and pose their figures through the shared squad step', () => {
+    for (const f of ['src/render3d/view3d.ts', 'src/render3d/preview3d.ts', 'src/render3d/menuScene3d.ts']) {
+      const src = readFileSync(f, 'utf8');
+      for (const call of ['stepSquad(', 'squadFigure(', 'squadFootprint(']) expect(src, `${f} ${call}`).toContain(call);
+      // Spaced by the footprint for every squad, never only heavy infantry's.
+      expect(src, f).not.toMatch(/spaced \? .*fp/);
+    }
+    const preview = readFileSync('src/render3d/preview3d.ts', 'utf8');
+    // The preview's squad centre follows as in a match, and it holds a steady aim while it fires (no sweeping aim).
+    expect(preview).toContain('SQUAD_SMOOTH_TIME');
+    expect(preview).not.toMatch(/s\.aim = mo\.heading \+ [\d.]+ \* Math\.sin/);
+    const menu = readFileSync('src/render3d/menuScene3d.ts', 'utf8');
+    expect(menu).toContain('fp: f.fp, others: f.near');
+  });
+
+  it('SQD-12: a strolling figure walks: its gait strides and its walk cycle follows the ground it covers, and it stands still when it stops', () => {
+    const def = UNIT_RIGS.hum_rifleman!();
+    const fp = squadFootprint('hum_rifleman', def);
+    const members = [0, 1, 2].map((i) => newMember({ x: 5, z: 5, heading: 0, seed: 3 }, i, 3, fp));
+    let strode = 0;
+    let settled = 1;
+    const phases: number[] = [];
+    // Idle in the menu scene: still, then the squad's spot moves and the figures walk after it.
+    for (let k = 0; k < 600; k++) {
+      const x = k < 300 ? 5 : 5 + Math.min(1, (k - 300) / 60) * 1.5;
+      stepSquad(members, { x, z: 5, vx: 0, vz: 0, heading: 0, aiming: false, aim: 0, alive: 3, t: (k * 1000) / 60, dt: 1 / 60, seed: 3, free: () => true, fp });
+      const g = squadFigure(def, members[0]!, 0, 3, (k * 1000) / 60);
+      strode = Math.max(strode, g.stride);
+      if (k > 500) settled = Math.min(settled, g.stride);
+      phases.push(g.phase);
+    }
+    expect(strode).toBeGreaterThan(0.5);
+    // The walk cycle advanced while it walked, and stands still once it has settled.
+    expect(phases[420]! - phases[300]!).toBeGreaterThan(1);
+    expect(settled).toBeLessThan(0.2);
   });
 });
