@@ -249,7 +249,7 @@ export function createState(cfg: GameConfig): State {
     winner: null,
   };
   for (const b of cfg.buildings ?? []) addBuilding(s, b.owner, b.kind, b.tx, b.ty);
-  for (const u of cfg.units ?? []) addUnit(s, u.owner, u.kind, centerOf(u.tx), centerOf(u.ty));
+  for (const u of cfg.units ?? []) addUnit(s, u.owner, u.kind, centerOf(u.tx), centerOf(u.ty)).siege = !!u.siege;
   return s;
 }
 

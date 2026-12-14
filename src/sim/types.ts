@@ -17,6 +17,8 @@ export interface UnitSpawn {
   /** Tile coordinates. */
   tx: number;
   ty: number;
+  /** It starts sieging (CMB-20), as after an attack-move: test and dev scenarios only. */
+  siege?: boolean;
 }
 
 export interface BuildingSpawn {

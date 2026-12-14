@@ -45,6 +45,13 @@ const besideBarracks = (): { g: Game; tank: Unit; barracks: Building } => {
 };
 
 describe('Buildings are left alone unless sieging (CMB-20)', () => {
+  it('CMB-20: a scenario may spawn a unit already sieging (the rush test scenario does), and it fires at an unarmed building on its own', () => {
+    const g = game([{ owner: 0, kind: 'hum_tank', tx: 6, ty: 10, siege: true }], [{ owner: 1, kind: 'hum_barracks', tx: 9, ty: 10 }]);
+    const tank = unit(g, 'hum_tank');
+    expect(tank.siege).toBe(true);
+    expect(shotAt(run(g, 100), tank.id, building(g, 'hum_barracks'))).toBe(true);
+  });
+
   it('CMB-20: units start not sieging; an idle unit beside an unarmed enemy building leaves it alone', () => {
     const { g, tank, barracks } = besideBarracks();
     expect(tank.siege).toBe(false);

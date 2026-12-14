@@ -251,12 +251,16 @@ export function demoMap(width = 96, height = 96): MapDef {
   return { width, height, heights, blocked };
 }
 
-/** Dev/test scenario: the enemy has a single weak building next to the player's squad, so the game ends within seconds. */
+/**
+ * Dev/test scenario: the enemy has a single weak building next to the player's squad, so the game ends within seconds.
+ * The player's units start sieging (CMB-20), as after an attack-move, so they take the building down on their own.
+ */
 export function rushConfig(seed = 1, o: SkirmishOptions = {}): GameConfig {
   const c = skirmishConfig(seed, o);
   const enemyBuilding = unitDef(infantryOf(o.factions?.[1] ?? 'alien')).builtAt;
   const mine = (c.buildings ?? []).filter((b) => b.owner === 0);
-  return { ...c, buildings: [...mine, { owner: 1, kind: enemyBuilding, tx: 20, ty: 16 }], units: (c.units ?? []).filter((u) => u.owner === 0) };
+  const units = (c.units ?? []).filter((u) => u.owner === 0).map((u) => ({ ...u, siege: true }));
+  return { ...c, buildings: [...mine, { owner: 1, kind: enemyBuilding, tx: 20, ty: 16 }], units };
 }
 
 /** Dev/test scenario: an enemy squad starts next to the player's base so a fight begins immediately. */
