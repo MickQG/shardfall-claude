@@ -59,7 +59,7 @@ describe('Shardborn roster (spec 035)', () => {
     expect(hauler && SHARDBORN_BUILDINGS[hauler.builtAt], 'a factory').toBeDefined();
     expect(infantry && SHARDBORN_BUILDINGS[infantry.builtAt], 'a barracks').toBeDefined();
     expect(infantry!.builtAt).not.toBe(hauler!.builtAt);
-    for (const role of ['harvester', 'infantry', 'antiarmor', 'scout', 'tank', 'artillery', 'support', 'walker', 'heavyinf'] as const) expect(u.some((d) => d.role === role), role).toBe(true);
+    for (const role of ['harvester', 'infantry', 'antiarmor', 'scout', 'tank', 'artillery', 'walker', 'heavyinf'] as const) expect(u.some((d) => d.role === role), role).toBe(true);
     expect(u.some((d) => d.hero)).toBe(true);
     for (const d of u) {
       expect(SHARDBORN_BUILDINGS[d.builtAt], `${d.name} is trained at a Shardborn building`).toBeDefined();

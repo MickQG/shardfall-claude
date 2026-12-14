@@ -63,7 +63,7 @@ describe('unit sheet', () => {
     expect(card('human', 'Shard Hauler').stats).toMatchObject({ range: 0, firepower: 0 });
   });
 
-  it('INF-7: bars fill by the square root of the share of the largest value across both factions', () => {
+  it('INF-7, SHB-52: bars fill by the square root of the share of the largest value across both factions', () => {
     const max = statMax();
     expect(max.health).toBe(6000);
     expect(statFill(3000, 3000)).toBe(1);
@@ -75,11 +75,14 @@ describe('unit sheet', () => {
     expect(html).toContain('58.3/s');
     expect(html).toContain('Trained at:</b> Motor Pool · needs Tech Lab');
     expect(factsHtml(card('human', 'Shard Hauler'), max)).toContain('Cannot attack');
-    // INF-3, SHB-15: the Choir says what it does, not that it cannot attack.
+    // SHB-52: the Choir fires on the move; the Monolith's aura is spelled out.
     const choir = factsHtml(unitCards('crystal').find((x) => x.kind === 'shb_choir')!, max);
-    expect(choir).toContain('<b>What it does:</b> Heals friendly units within');
-    expect(choir).not.toContain('Cannot attack');
-    expect(choir).not.toContain('Strong against');
+    expect(choir).toContain('<span>Fires on the move</span>');
+    expect(choir).toContain('Strong against');
+    expect(choir).not.toContain('What it does');
+    const mono = factsHtml(unitCards('crystal').find((x) => x.kind === 'shb_monolith')!, max);
+    expect(mono).toContain('<b>Aura:</b> Heals friendly units within 3 tiles');
+    expect(mono).toContain('widens Resonance');
   });
 
   it('INF-8: the menu loads no 3D code; the sheet imports the preview only on demand', () => {

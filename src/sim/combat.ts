@@ -1,4 +1,4 @@
-import { buildingDef, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
+import { buildingDef, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
@@ -136,11 +136,11 @@ export function auraBonus(s: State, owner: number, x: number, y: number, self: n
   return best;
 }
 
-/** The units with a damage boost alive this tick (the Choir, SHB-15), worked out once per state and tick. */
+/** The units with a damage boost alive this tick (the Monolith, SHB-47; the Choir's until round 10), worked out once per state and tick. */
 const boostCache = new WeakMap<State, { tick: number; units: Unit[] }>();
 
 /**
- * The damage bonus, percent, a unit of `owner` firing from (x, y) gets from a Choir's boost (SHB-15): the best boost of a
+ * The damage bonus, percent, a unit of `owner` firing from (x, y) gets from a Monolith's boost (SHB-47): the best boost of a
  * living unit of its owner whose centre is within the boost's range of (x, y); several do not stack. 0 outside any.
  */
 export function boostBonus(s: State, owner: number, x: number, y: number): number {
@@ -162,7 +162,7 @@ export function boostBonus(s: State, owner: number, x: number, y: number): numbe
 }
 
 /**
- * `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9), plus a Choir's boost there (SHB-15),
+ * `damage` raised by the aura bonus a unit firing from (x, y) stands in (HERO-9), plus a Monolith's boost there (SHB-47),
  * plus its Resonance bonus when it is linked (SHB-9).
  */
 const boosted = (s: State, owner: number, x: number, y: number, self: number, damage: number, unit?: Unit): number => {
@@ -414,12 +414,22 @@ export function lineOfFire(s: State, occ: Int32Array, x: number, y: number, t: E
   return true;
 }
 
-/** Best visible enemy this weapon (a `hero`'s or not, SHB-40) can hit within `reach` (fixed-point): armed targets first, then nearest. */
-function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true, hero = false): number {
+/**
+ * Whether a unit may pick `t` as a target on its own (CMB-20, CMB-21): any unit and any armed building (a defence) always;
+ * an unarmed building only while it is sieging (from an attack-move until its next other order).
+ */
+const mayPick = (u: Unit, t: Entity): boolean => u.siege || !isBuilding(t) || !!buildingDef(t.kind).weapon;
+
+/**
+ * Best visible enemy this weapon (a `hero`'s or not, SHB-40) can hit within `reach` (fixed-point): armed targets first, then
+ * nearest. With `armedBuildingsOnly`, unarmed buildings are passed over (a unit not sieging, CMB-20).
+ */
+function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true, hero = false, armedBuildingsOnly = false): number {
   let best = -1;
   let bs = Infinity;
   const consider = (e: Entity, armed: boolean): void => {
     if (e.owner === owner || !canHit(w, e, hero)) return;
+    if (armedBuildingsOnly && !armed && isBuilding(e)) return;
     const d = distTo(x, y, e);
     // Nothing inside its minimum range (CMB-19).
     if (d > reach || d < minRangeFp(w) || !visibleTo(s, owner, e) || !clear(e)) return;
@@ -462,9 +472,9 @@ function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
   const air = !!unitDef(u.kind).air;
   const hero = heroic(u);
-  if (t && (t.owner === u.owner || !canHit(w, t, hero) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w))) t = undefined;
+  if (t && (t.owner === u.owner || !canHit(w, t, hero) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w) || !mayPick(u, t))) t = undefined;
   if (!t && (s.tick + u.id) % 5 === 0) {
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero);
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege);
     t = id >= 0 ? byId.get(id) : undefined;
   }
   u.target = t ? t.id : -1;
@@ -476,115 +486,6 @@ function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity
   }
 }
 
-/**
- * The reach an unarmed escort (the Choir, SHB-15) follows an attack order's target with: its repair range, able to follow
- * any target. Undefined on any other order. It is never fired.
- */
-function escortReach(u: Unit): WeaponDef | undefined {
-  const d = unitDef(u.kind);
-  if (d.escort === undefined || d.weapon || u.mode !== 'attack') return undefined;
-  return { damage: 0, range: d.repair?.range ?? 3, cooldown: 0, type: 'pierce', antiAir: true, antiGround: true };
-}
-
-/** How near its spot behind the front an escort counts as there, fixed point (SHB-15): a tile, so it does not hunt about. */
-const ESCORT_SLACK = FP;
-
-/**
- * The front of an escort's fight (SHB-15): of the units of `u`'s owner, escorts aside, within `look` tiles of `u` that are
- * fighting a living target, the one nearest its target (ties to the lower id), with that target.
- */
-function fightFront(s: State, u: Unit, look: number, byId: Map<number, Entity>): { v: Unit; t: Entity } | undefined {
-  const r = look * FP;
-  let best: { v: Unit; t: Entity } | undefined;
-  let bd = Infinity;
-  for (const v of s.units) {
-    if (v === u || v.owner !== u.owner || v.hp <= 0 || v.target < 0 || unitDef(v.kind).escort) continue;
-    const dx = v.x - u.x;
-    const dy = v.y - u.y;
-    if (Math.abs(dx) > r || Math.abs(dy) > r || dx * dx + dy * dy > r * r) continue;
-    const t = byId.get(v.target);
-    if (!t || t.hp <= 0) continue;
-    const d = distTo(v.x, v.y, t);
-    if (d < bd || (d === bd && best && v.id < best.v.id)) {
-      bd = d;
-      best = { v, t };
-    }
-  }
-  return best;
-}
-
-/**
- * Whether an escort with no fight near it would lead into an enemy (SHB-15): an armed enemy it can see within `wait` tiles
- * that it is nearer to than every armed unit of its owner.
- */
-function wouldLead(s: State, u: Unit, wait: number, byId: Map<number, Entity>): boolean {
-  const r = wait * FP;
-  for (const e of byId.values()) {
-    if (e.owner === u.owner || e.owner < 0 || e.hp <= 0) continue;
-    const armed = isBuilding(e) ? buildingDef(e.kind).weapon : unitDef(e.kind).weapon;
-    if (!armed) continue;
-    const mine = distTo(u.x, u.y, e);
-    if (mine > r || !visibleTo(s, u.owner, e)) continue;
-    let covered = false;
-    for (const v of s.units) {
-      if (v === u || v.owner !== u.owner || v.hp <= 0 || !unitDef(v.kind).weapon) continue;
-      if (distTo(v.x, v.y, e) <= mine) {
-        covered = true;
-        break;
-      }
-    }
-    if (!covered) return true;
-  }
-  return false;
-}
-
-/**
- * An unarmed escort on an attack-move (the Choir, SHB-15). While a unit of its owner within `look` tiles of it is fighting,
- * it keeps `behind` tiles behind the front of that fight, on the far side of the front unit from its target, so its heal
- * and boost reach the units fighting and it never stops on the enemy. With no fight near, it travels with the order but
- * holds rather than lead into an enemy (`wait`); then it goes on to the point.
- */
-function escortMove(s: State, u: Unit, e: NonNullable<UnitDef['escort']>, byId: Map<number, Entity>): void {
-  u.target = -1;
-  const front = fightFront(s, u, e.look, byId);
-  if (front) {
-    const { v, t } = front;
-    const tp = pos(t);
-    let dx = v.x - tp.x;
-    let dy = v.y - tp.y;
-    // A front unit on top of its target: back off the way the escort came.
-    if (dx === 0 && dy === 0) {
-      dx = u.x - v.x;
-      dy = u.y - v.y;
-    }
-    const len = Math.max(1, isqrt(dx * dx + dy * dy));
-    const W = s.grid.width;
-    const H = s.grid.height;
-    const x = Math.max(0, Math.min(W * FP - 1, v.x + Math.trunc((dx * e.behind * FP) / len)));
-    const y = Math.max(0, Math.min(H * FP - 1, v.y + Math.trunc((dy * e.behind * FP) / len)));
-    const gx = x - u.x;
-    const gy = y - u.y;
-    if (Math.abs(gx) <= ESCORT_SLACK && Math.abs(gy) <= ESCORT_SLACK && gx * gx + gy * gy <= ESCORT_SLACK * ESCORT_SLACK) {
-      if (u.path.length > 0 || u.waiting) clearOrder(u);
-      return;
-    }
-    const spot = tileOf(y) * W + tileOf(x);
-    if (u.goal !== spot || (u.path.length === 0 && !u.waiting)) orderMove(s, u, spot);
-    return;
-  }
-  if (wouldLead(s, u, e.wait, byId)) {
-    if (u.path.length > 0 || u.waiting) clearOrder(u);
-    return;
-  }
-  if ((u.path.length > 0 || u.waiting) && u.goal === u.amove) return;
-  const goalX = u.amove % s.grid.width;
-  const goalY = Math.floor(u.amove / s.grid.width);
-  if (Math.abs(tileOf(u.x) - goalX) + Math.abs(tileOf(u.y) - goalY) <= 1) {
-    u.mode = 'idle';
-    u.amove = -1;
-  } else orderMove(s, u, u.amove);
-}
-
 function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array): void {
   const def = unitDef(u.kind);
   if (u.cooldown > 0) u.cooldown--;
@@ -593,9 +494,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   if (u.mode === 'move' && u.path.length === 0 && !u.waiting) u.mode = 'idle';
   const own = def.weapon;
   if (own && u.mode === 'move' && (def.crusher || def.firesMoving)) return fireOnTheMove(s, u, own, byId, occ);
-  // An unarmed escort travels with an attack-move from behind its army (SHB-15).
-  if (!own && def.escort && u.mode === 'amove' && u.amove >= 0) return escortMove(s, u, def.escort, byId);
-  const w = own ?? escortReach(u);
+  const w = own;
   // An unarmed unit on an attack-move just travels to the point.
   if (!w && u.mode === 'amove') u.mode = 'move';
   if (!w || u.mode === 'move') {
@@ -603,11 +502,11 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     return;
   }
 
-  // A hero's weapons pass the `hitOnlyBy` limit (SHB-40), and so does a reach that is never fired (an unarmed escort's):
-  // it only follows its target.
-  const pass = !!def.hero || !own;
+  // A hero's weapons pass the `hitOnlyBy` limit (SHB-40).
+  const pass = !!def.hero;
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
-  if (t && (t.owner === u.owner || !canHit(w, t, pass) || !visibleTo(s, u.owner, t))) {
+  // An unarmed building it picked itself is let go unless it is sieging (CMB-20); an attack order on one it carries out.
+  if (t && (t.owner === u.owner || !canHit(w, t, pass) || !visibleTo(s, u.owner, t) || (u.mode !== 'attack' && !mayPick(u, t)))) {
     t = undefined;
     u.target = -1;
   }
@@ -621,7 +520,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     const bonus = u.mode === 'amove' ? 4 : 2;
     // Targets behind a building are passed over while a clear one is in reach (CMB-14).
     const air = !!def.air;
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass);
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass, !u.siege);
     if (id >= 0) {
       u.target = id;
       t = byId.get(id);
@@ -657,9 +556,9 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
       u.path = [];
       u.waiting = false;
     }
-    // A slow turner fires only once it faces its target (HERO-5). An unarmed escort never fires.
-    if (own && u.cooldown === 0 && faces(u, t)) {
-      if (own.channel) channelFire(s, u, own, t);
+    // A slow turner fires only once it faces its target (HERO-5).
+    if (u.cooldown === 0 && faces(u, t)) {
+      if (w.channel) channelFire(s, u, w, t);
       else {
         fire(s, { x: u.x, y: u.y, owner: u.owner, id: u.id }, w, t, u);
         u.cooldown = w.cooldown;

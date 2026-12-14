@@ -24,9 +24,9 @@ const run = (g: Game, n: number, each?: (e: SimEvent) => void): void => {
 const unitAt = (g: Game, kind: string, owner = 0) => g.state.units.find((u) => u.kind === kind && u.owner === owner)!;
 
 describe('the Glare Skimmer in the simulation', () => {
-  it('SKM-1: a tier-2 Vrax heavy unit from the Brood Pit: 400 HP, speed 38, cost 950, a lance at range 8 that cannot hit air', () => {
+  it('SKM-1: a tier-2 Vrax heavy unit from the Brood Pit: 400 HP, speed 38, cost 1000 (950 until SKM-7), a lance at range 8 that cannot hit air', () => {
     const d = unitDef(SKIM);
-    expect(d).toMatchObject({ faction: 'alien', name: 'Glare Skimmer', builtAt: 'ali_pit', requires: [], armor: 'heavy', hp: 400, speed: 38, cost: 950, role: 'antiarmor', firesMoving: true });
+    expect(d).toMatchObject({ faction: 'alien', name: 'Glare Skimmer', builtAt: 'ali_pit', requires: [], armor: 'heavy', hp: 400, speed: 38, cost: 1000, role: 'antiarmor', firesMoving: true });
     expect(d.crusher).toBeFalsy();
     expect(d.hero).toBeFalsy();
     expect(d.air).toBeFalsy();
@@ -94,7 +94,7 @@ describe('the Glare Skimmer in the simulation', () => {
     expect(sk.shots).toBeGreaterThan(0);
     expect(drive('ali_spitter')).toEqual({ shots: 0, moved: true });
     // The flag is not crushing: crushers keep their own rule (BAL-11). Besides the Skimmer only the Hornet (HRN-2) and the walkers carry it (WLK-5).
-    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && !unitDef(k).walker).sort()).toEqual(['ali_skimmer', 'hum_hornet']);
+    expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && !unitDef(k).walker).sort()).toEqual(['ali_skimmer', 'hum_hornet', 'shb_choir']);
     expect(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).firesMoving && unitDef(k).walker).sort()).toEqual(['ali_thresher', 'hum_sentinel', 'shb_monolith']);
   });
 

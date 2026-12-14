@@ -272,7 +272,8 @@ describe('Hornets in the Aegis tank share (HRN-5)', () => {
     expect(hornetOf(pool)).toBe('hum_hornet');
     expect(unitDef('hum_hornet').crusher).toBeFalsy();
     expect(hornetOf(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'ali_pit'))).toBeNull();
-    expect(hornetOf(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'shb_forge'))).toBeNull();
+    // The Shardborn Choir is a non-crushing tank since SHB-46, so the same rule picks it at the Geode Forge.
+    expect(hornetOf(Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === 'shb_forge'))).toBe('shb_choir');
     expect(hornetOr('hum_hornet', 'hum_tank')).toBe('hum_hornet');
     expect(hornetOr(null, 'hum_tank')).toBe('hum_tank');
     for (const k of ['hum_artillery', 'hum_paladin', 'hum_buggy', null]) expect(hornetOr('hum_hornet', k)).toBe(k);

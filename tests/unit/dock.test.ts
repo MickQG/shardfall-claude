@@ -196,9 +196,10 @@ describe('dock pad', () => {
     expect(g.state.players[0]!.credits).toBeGreaterThanOrEqual(400);
   });
 
-  it('ECO-8: three haulers on one refinery earn within 10% of before beside their field, within 15% off any side, both factions alike', () => {
-    // Beside the field: credits after three minutes from the same scene before the dock pad.
-    const beside = { human: 16890, alien: 18010 };
+  it('ECO-8, ECO-11: three haulers on one refinery earn within 10% of before beside their field, within 15% off any side, both factions alike', () => {
+    // Beside the field: credits after three minutes from the same scene before the dock pad (16890 and 18010), re-recorded
+    // from this scene with the pad once haulers gathered half as fast (ECO-11, round 10), which no pre-pad build measured.
+    const beside = { human: 11800, alien: 13000 };
     for (const faction of ['human', 'alien'] as const) {
       const make = (): Game => scene(faction, [[19, 23], [20, 23], [21, 23]]);
       const g = make();
@@ -208,10 +209,12 @@ describe('dock pad', () => {
       expect(hash(again)).toBe(hash(g));
     }
     // Off each side: credits after three minutes, summed over fields 2 to 11 tiles out (so the old haulers' ten-tick
-    // rhythm, which favoured whichever unit's round trip happened to fit it, averages out), before the dock pad.
+    // rhythm, which favoured whichever unit's round trip happened to fit it, averages out), before the dock pad; re-recorded
+    // with the pad for ECO-11 as above (before it: human 108060, 114380, 116370, 115030; alien 114560, 121380, 122710,
+    // 121570, east, west, south, north).
     const before = {
-      human: { east: 108060, west: 114380, south: 116370, north: 115030 },
-      alien: { east: 114560, west: 121380, south: 122710, north: 121570 },
+      human: { east: 82730, west: 87450, south: 85930, north: 87550 },
+      alien: { east: 87780, west: 92260, south: 88590, north: 91960 },
     };
     const at: Record<keyof (typeof before)['human'], (gap: number) => [number, number]> = {
       east: (gap) => [35 + gap, 31],

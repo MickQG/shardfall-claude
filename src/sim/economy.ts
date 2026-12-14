@@ -4,8 +4,11 @@ import { isBlocked } from './path';
 import { clearOrder, orderMove, ringTiles } from './movement';
 import { buildingById, gapToBuilding, Hv, type Building, type Player, type State, type Unit } from './state';
 
-/** Shards a hauler takes per tick while on a field, and delivers per tick while unloading. */
-export const GATHER_PER_TICK = 4;
+/**
+ * Shards a hauler takes per tick while on a field, and delivers per tick while unloading. Gathering 2 a tick (was 4) since
+ * ECO-11 (owner, round 10: "harvesters should mine slower").
+ */
+export const GATHER_PER_TICK = 2;
 export const UNLOAD_PER_TICK = 10;
 /** Seed tiles regrow REGROW_STEP shards every REGROW_EVERY ticks, up to half their seed (ECO-4; 300 since round 6, was 100). */
 const REGROW_EVERY = 300;

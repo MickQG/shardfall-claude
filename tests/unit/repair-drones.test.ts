@@ -32,11 +32,11 @@ const still = (u: Unit): Unit => {
 };
 
 describe('DRN-1: the Motor Pool\'s repair drones', () => {
-  it('DRN-1: only the Aegis Motor Pool has drones: three, 5 tiles, 5 hp a second, once a second', () => {
-    expect([DRONE_COUNT, DRONE_RANGE, DRONE_RATE]).toEqual([3, 5, 5]);
+  it('DRN-1: only the Aegis Motor Pool has drones: three, 2.5 tiles (5 until DRN-5), 5 hp a second, once a second', () => {
+    expect([DRONE_COUNT, DRONE_RANGE, DRONE_RATE]).toEqual([3, 2.5, 5]);
     expect(REPAIR_EVERY).toBe(20);
     for (const [k, d] of Object.entries(BUILDING_DEFS)) {
-      if (k === 'hum_factory') expect(d.drones, k).toEqual({ count: 3, range: 5, rate: 5 });
+      if (k === 'hum_factory') expect(d.drones, k).toEqual({ count: 3, range: 2.5, rate: 5 });
       else expect(d.drones, k).toBeUndefined();
     }
     expect(buildingDef('hum_factory').faction).toBe('human');
@@ -44,10 +44,10 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
 
   it('DRN-1: it mends the three most damaged of its owner\'s units in reach, not a fourth, 5 hp a second each, with a mend event from the Motor Pool each', () => {
     const g = game([
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 8 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 10 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 12 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 14 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 8 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 10 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 12 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 14 },
     ]);
     const tanks = units(g, 'hum_tank');
     // By share of health: 100, 200, 300 of 550 are picked, 400 is not.
@@ -65,10 +65,10 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
 
   it('DRN-1: a tie on share of health goes to the most hit points missing, then the lowest id', () => {
     const g = game([
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 8 },
-      { owner: 0, kind: 'hum_buggy', tx: 15, ty: 10 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 12 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 14 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 8 },
+      { owner: 0, kind: 'hum_buggy', tx: 14, ty: 10 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 12 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 14 },
     ]);
     const [a, b, c] = units(g, 'hum_tank') as [Unit, Unit, Unit];
     const buggy = units(g, 'hum_buggy')[0]!;
@@ -80,7 +80,7 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
   });
 
   it('DRN-1: never above maximum health; a unit made whole is let go, and the drones clear when nothing needs mending', () => {
-    const g = game([{ owner: 0, kind: 'hum_tank', tx: 15, ty: 10 }]);
+    const g = game([{ owner: 0, kind: 'hum_tank', tx: 14, ty: 10 }]);
     const t = units(g, 'hum_tank')[0]!;
     const max = maxHpOf(t.kind, t.rank);
     t.hp = max - 7;
@@ -94,7 +94,7 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     expect(snapshot(g, 0).buildings.find((b) => b.id === pool(g).id)!.drones).toBeUndefined();
   });
 
-  it('DRN-1: reach is 5 tiles from the nearest footprint edge, boundary included', () => {
+  it('DRN-1, DRN-5: reach is 2.5 tiles (DRN-5; 5 before) from the nearest footprint edge, boundary included', () => {
     // The footprint spans x 10..13 and y 10..13 tiles; each tank is placed exactly.
     const g = game([
       { owner: 0, kind: 'hum_tank', tx: 20, ty: 20 },
@@ -108,10 +108,10 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
       u.y = y;
       u.hp = 100;
     };
-    at(edge, 13 * FP + 5 * FP, 11 * FP); // exactly 5 tiles right of the edge
-    at(beyond, 10 * FP - 5 * FP - 1, 11 * FP); // just over 5 tiles left of it
-    at(diagIn, 13 * FP + 3.5 * FP, 13 * FP + 3.5 * FP); // 4.95 tiles off the corner
-    at(diagOut, 10 * FP - Math.round(3.6 * FP), 10 * FP - Math.round(3.6 * FP)); // 5.09 tiles off the other corner
+    at(edge, 13 * FP + 2.5 * FP, 11 * FP); // exactly 2.5 tiles right of the edge
+    at(beyond, 10 * FP - 2.5 * FP - 1, 11 * FP); // just over 2.5 tiles left of it
+    at(diagIn, 13 * FP + 1.75 * FP, 13 * FP + 1.75 * FP); // 2.47 tiles off the corner
+    at(diagOut, 10 * FP - Math.round(1.8 * FP), 10 * FP - Math.round(1.8 * FP)); // 2.55 tiles off the other corner
     run(g, 1);
     expect([edge.hp, beyond.hp, diagIn.hp, diagOut.hp]).toEqual([105, 100, 105, 100]);
   });
@@ -120,11 +120,11 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     expect(['hum_rifleman', 'hum_rocketeer', 'hum_bastion'].every(isInfantry)).toBe(true);
     expect(['hum_tank', 'hum_hornet', 'hum_buggy', 'hum_sentinel', 'hum_paladin', 'hum_hauler'].some(isInfantry)).toBe(false);
     const g = game([
-      { owner: 0, kind: 'hum_rifleman', tx: 15, ty: 8 },
-      { owner: 0, kind: 'hum_rocketeer', tx: 15, ty: 10 },
-      { owner: 0, kind: 'hum_paladin', tx: 6, ty: 16 },
-      { owner: 0, kind: 'hum_bastion', tx: 15, ty: 13 },
-      { owner: 0, kind: 'hum_tank', tx: 8, ty: 15 },
+      { owner: 0, kind: 'hum_rifleman', tx: 14, ty: 8 },
+      { owner: 0, kind: 'hum_rocketeer', tx: 14, ty: 10 },
+      { owner: 0, kind: 'hum_paladin', tx: 7, ty: 12 },
+      { owner: 0, kind: 'hum_bastion', tx: 14, ty: 13 },
+      { owner: 0, kind: 'hum_tank', tx: 9, ty: 14 },
     ]);
     const squad = units(g, 'hum_rifleman')[0]!;
     const rockets = units(g, 'hum_rocketeer')[0]!;
@@ -140,7 +140,7 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     for (const u of [squad, rockets, heavy]) expect(u.hp, u.kind).toBe(Math.floor(unitDef(u.kind).hp / 4));
     expect(pool(g).drones.every((id) => id === hero.id || id === tank.id)).toBe(true);
 
-    const w = game([{ owner: 0, kind: 'hum_sentinel', tx: 16, ty: 11 }]);
+    const w = game([{ owner: 0, kind: 'hum_sentinel', tx: 14, ty: 11 }]);
     const walker = units(w, 'hum_sentinel')[0]!;
     walker.hp = 500;
     run(w, 1);
@@ -148,9 +148,9 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
   });
 
   it('DRN-1: never an enemy unit and never a building', () => {
-    const g = game([{ owner: 1, kind: 'hum_hauler', tx: 15, ty: 11 }], [
+    const g = game([{ owner: 1, kind: 'hum_hauler', tx: 14, ty: 11 }], [
       { owner: 0, kind: 'hum_factory', tx: 10, ty: 10 },
-      { owner: 0, kind: 'hum_barracks', tx: 15, ty: 6 },
+      { owner: 0, kind: 'hum_barracks', tx: 14, ty: 6 },
     ]);
     const foe = still(units(g, 'hum_hauler', 1).find((u) => u.x < 20 * FP)!);
     foe.hp = 100;
@@ -179,8 +179,8 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
 
   it('DRN-1: between repairs the picks are kept, less a unit that left reach; the enemy sees the drones too', () => {
     const g = game([
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 8 },
-      { owner: 0, kind: 'hum_tank', tx: 15, ty: 13 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 8 },
+      { owner: 0, kind: 'hum_tank', tx: 14, ty: 13 },
     ]);
     const [a, b] = units(g, 'hum_tank') as [Unit, Unit];
     a.hp = 100;
@@ -197,8 +197,8 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
   it('DRN-1: the same game gives the same hash, and the drones\' picks are in it', () => {
     const play = (hp: number): number => {
       const g = game([
-        { owner: 0, kind: 'hum_tank', tx: 15, ty: 8 },
-        { owner: 0, kind: 'hum_tank', tx: 15, ty: 13 },
+        { owner: 0, kind: 'hum_tank', tx: 14, ty: 8 },
+        { owner: 0, kind: 'hum_tank', tx: 14, ty: 13 },
       ]);
       const [a, b] = units(g, 'hum_tank') as [Unit, Unit];
       a.hp = 100;
@@ -208,8 +208,8 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     };
     expect(play(200)).toBe(play(200));
     // Same health sums after mending, different picks: the hash tells them apart.
-    const g1 = game([{ owner: 0, kind: 'hum_tank', tx: 15, ty: 8 }]);
-    const g2 = game([{ owner: 0, kind: 'hum_tank', tx: 15, ty: 8 }]);
+    const g1 = game([{ owner: 0, kind: 'hum_tank', tx: 14, ty: 8 }]);
+    const g2 = game([{ owner: 0, kind: 'hum_tank', tx: 14, ty: 8 }]);
     units(g1, 'hum_tank')[0]!.hp = 100;
     run(g1, 1);
     run(g2, 1);

@@ -6,7 +6,7 @@ import type { Player, State, Unit } from './state';
 /**
  * The Shardborn's rules (spec 035, SHB-8 to SHB-16) that are not plain combat: Resonance links, Shatter, Rooted mining and
  * the Starfall Engine's shard patch, plus the constants of Refraction, the Lens Array's laser and Focus. Every rule keys
- * off a data field (`resonant`, `choir`, `shatter`, `mines`, `seeds`, `channel`, prism damage), never a faction or kind
+ * off a data field (`resonant`, `link`, `shatter`, `mines`, `seeds`, `channel`, prism damage), never a faction or kind
  * check, so Aegis and Vrax are untouched. Integer arithmetic and a fixed iteration order only.
  */
 
@@ -48,7 +48,7 @@ const d2 = (a: Unit, b: Unit): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
 /**
  * Resonance links (SHB-9): two living resonant units of the same owner are linked when their centres are within
- * RESONANCE_LINK tiles, or when both are within a Choir's reach of the same Choir of that owner, the Choir included.
+ * RESONANCE_LINK tiles, or when both are within a Monolith's link reach of the same Monolith of that owner (SHB-47), the Monolith included.
  */
 function links(s: State): Map<number, Unit[]> {
   const c = linkCache.get(s);
@@ -86,7 +86,7 @@ function links(s: State): Map<number, Unit[]> {
         }
     }
     for (const ch of res) {
-      const reach = unitDef(ch.kind).choir;
+      const reach = unitDef(ch.kind).link;
       if (!reach) continue;
       const cr2 = (reach * FP) ** 2;
       const members = res.filter((u) => u.owner === ch.owner && d2(u, ch) <= cr2);

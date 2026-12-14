@@ -108,24 +108,17 @@ export interface UnitDef {
    */
   turnRate?: number;
   /**
-   * An area mender (the Choir, SHB-15): once a second it regrows `rate` hit points on every damaged unit of its owner
-   * whose centre is within `range` tiles of its own, every kind and itself included. `area` must be set: no unit mends
-   * a single vehicle any more (HRN-7). `self` is unused (0).
+   * An area mender (the Monolith, SHB-47; the Choir's until round 10): once a second it regrows `rate` hit points on every
+   * damaged unit of its owner whose centre is within `range` tiles of its own, every kind and itself included. `area` must
+   * be set: no unit mends a single vehicle any more (HRN-7). `self` is unused (0).
    */
   repair?: { rate: number; range: number; self: number; area?: boolean };
-  /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Choir, SHB-15). */
+  /** Units of its owner within `range` tiles of it deal `pct` percent more damage; several do not stack (the Monolith, SHB-47). */
   boost?: { range: number; pct: number };
-  /**
-   * An unarmed escort (the Choir, SHB-15). On an attack-move, while a unit of its owner within `look` tiles of it is
-   * fighting, it keeps `behind` tiles behind the front of that fight; with none fighting it travels with the order, but
-   * holds rather than be the first of its owner's units to meet an enemy it sees within `wait` tiles. It takes attack
-   * orders and follows the target at its repair range.
-   */
-  escort?: { look: number; behind: number; wait: number };
   /** Links in Resonance with its owner's other resonant units (SHB-9). */
   resonant?: boolean;
-  /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Choir). */
-  choir?: number;
+  /** Widens Resonance (SHB-9): links every resonant unit of its owner within this many tiles of it (the Monolith, SHB-47). */
+  link?: number;
   /** Shatter (SHB-11): on death, this percent of its cost forms as shards on its tile. */
   shatter?: number;
   /**
@@ -181,9 +174,12 @@ export interface BuildingDef {
   tier: 1 | 2 | 3;
 }
 
-/** The Motor Pool's repair drones (DRN-1): units mended at once, reach in tiles from the footprint, hit points a second each. */
+/**
+ * The Motor Pool's repair drones (DRN-1): units mended at once, reach in tiles from the footprint, hit points a second each.
+ * Reach 2.5 (was 5) since DRN-5 (owner, round 10: "motor pool repair circle radius should be smaller like halved").
+ */
 export const DRONE_COUNT = 3;
-export const DRONE_RANGE = 5;
+export const DRONE_RANGE = 2.5;
 export const DRONE_RATE = 5;
 
 export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, number>>>> = {
@@ -203,8 +199,10 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
   // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
   prism: { light: 100, heavy: 70, structure: 60, air: 100 },
-  // The Lens Array's laser (SHB-13): burns through armour and buildings, little use against infantry, cannot reach aircraft.
-  laser: { light: 40, heavy: 110, structure: 130, air: 0 },
+  // The Lens Array's laser (SHB-13): burns through armour and buildings, little use against infantry. air 100 (was 0) since
+  // SHB-46 (owner, round 10): the Choir's laser pulses hit aircraft as the Hornet's rockets do; the Lens Array cannot aim
+  // at aircraft (`antiAir: false`), so for it nothing changes.
+  laser: { light: 40, heavy: 110, structure: 130, air: 100 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
@@ -281,11 +279,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 64, range: 13, cooldown: 60, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
   // A fast hit-and-run rocket tank (HRN-1; owner, round 8, in the Field Mender's place): it looses a barrage of six
-  // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing.
+  // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing. Cost 1100 (was
+  // 750) and a 6 s reload (120 ticks, was 80) since HRN-9 (owner, round 10).
   hum_hornet: {
-    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 750, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
+    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
     // Its rockets track vehicles but fly unguided at infantry (HRN-8; owner, round 9).
-    weapon: { damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
+    weapon: { damage: 16, range: 6, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
   },
   // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
@@ -333,8 +332,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 68, range: 13, cooldown: 56, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
+  // Cost 1000 (was 950) since SKM-7 (owner, round 10).
   ali_skimmer: {
-    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 950, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
+    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 1000, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 8, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
   },
   // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an
