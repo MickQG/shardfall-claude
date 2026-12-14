@@ -32,9 +32,10 @@ import { createGame, snapshot } from '../../src/sim';
  * left alone unless sieging (CMB-20; the siege flag joins the hash) and slower gathering with its re-measured hauler
  * table (ECO-11, ECO-10), with the AI sending a hauler parked at the end of a plain move back to work (AI-18); 608931648 until
  * the round's AI: the base defence that commits (AI-54 to AI-56), every third tank a Hornet for every personality (AI-59) and
- * no Choir support code.
+ * no Choir support code; 954297051 until the AI topped every field it mines up to two haulers by its rebalance (AI-18,
+ * FIELD_FLOOR).
  */
-const AEGIS_VRAX_HASH = 954297051;
+const AEGIS_VRAX_HASH = 3471208870;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
