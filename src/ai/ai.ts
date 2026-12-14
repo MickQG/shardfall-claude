@@ -61,6 +61,8 @@ export const DOOM_HOLD_MAX = 15000;
 export const SUPERWEAPON_HAULERS = 5;
 /** Doomsday sizes its rifle floor on enemy infantry seen within this many ticks (AI-15): "lately", not everything it has seen since the sight lingers (FOG-7). */
 export const RIFLE_INTEL = 20 * 30;
+/** Haulers every field it mines gets before any field gets more (AI-18, round 10), or the field's want if lower (AI-43). */
+export const FIELD_FLOOR = 2;
 /**
  * Production first (AI-22). With every barracks and factory busy and more than GROWTH_BANK credits banked, the next
  * building is another barracks or factory, up to GROWTH_MAX of each. Turrets wait for TURRETS_FROM production buildings
@@ -2735,6 +2737,11 @@ export class AI {
     const wants = new Map<number, number>();
     if (this.rules.expand && !this.doctrine.haulers) for (const m of this.expansion(c).mined) wants.set(m.index, m.want);
     const surplus = (fi: number): number => load(fi) - (wants.get(fi) ?? 0);
+    // Every field it mines gets its first FIELD_FLOOR haulers before any field gets more (AI-18, round 10): with the larger
+    // ideal counts of slower gathering (ECO-11) the first field could otherwise take ten haulers while the second, wanting
+    // fewer, waited on one. A field that wants fewer than the floor (running out, AI-43) is filled only to its want.
+    const floor = (fi: number): number => Math.min(FIELD_FLOOR, wants.get(fi) ?? FIELD_FLOOR);
+    const short = (fi: number): number => (load(fi) < floor(fi) ? 0 : 1);
     const send = (h: UnitSnap, fi: number): boolean => {
       const t = this.fieldTile(c, fi, tileOf(h.x), tileOf(h.y));
       if (!t) return false;
@@ -2744,7 +2751,7 @@ export class AI {
     };
     // The field furthest below the haulers it wants (AI-43; the fewest haulers with rules.expand off, AI-18), the nearer on a tie.
     const leastWorked = (h: UnitSnap): number | undefined =>
-      [...open].sort((a, b) => surplus(a) - surplus(b) || dist(this.fields[a]!.cx, this.fields[a]!.cy, tileOf(h.x), tileOf(h.y)) - dist(this.fields[b]!.cx, this.fields[b]!.cy, tileOf(h.x), tileOf(h.y)) || a - b)[0];
+      [...open].sort((a, b) => short(a) - short(b) || surplus(a) - surplus(b) || dist(this.fields[a]!.cx, this.fields[a]!.cy, tileOf(h.x), tileOf(h.y)) - dist(this.fields[b]!.cx, this.fields[b]!.cy, tileOf(h.x), tileOf(h.y)) || a - b)[0];
     // Haulers sent away from raiders (AI-52) are left alone until the raid is over.
     const fled = this.fled;
     for (const h of c.haulers) {
@@ -2777,10 +2784,12 @@ export class AI {
       if (fi !== undefined) send(h, fi);
     }
     if (open.length >= 2 && c.tick - this.lastRebalance >= 200) {
-      const byLoad = [...open].sort((a, b) => surplus(a) - surplus(b) || a - b);
+      const byLoad = [...open].sort((a, b) => short(a) - short(b) || surplus(a) - surplus(b) || a - b);
       const low = byLoad[0]!;
-      const high = byLoad[byLoad.length - 1]!;
-      if (surplus(high) - surplus(low) >= 2) {
+      // A field below its floor takes a hauler from the field most over its want that stays at or above its own floor.
+      const donors = open.filter((fi) => fi !== low && load(fi) > floor(fi)).sort((a, b) => surplus(b) - surplus(a) || a - b);
+      const high = short(low) === 0 ? donors[0] : byLoad[byLoad.length - 1]!;
+      if (high !== undefined && high !== low && (short(low) === 0 || surplus(high) - surplus(low) >= 2)) {
         const h = c.haulers.filter((u) => this.haulerField.get(u.id) === high && !fled.has(u.id)).sort((a, b) => a.load - b.load || a.id - b.id)[0];
         if (h && send(h, low)) this.lastRebalance = c.tick;
       }
