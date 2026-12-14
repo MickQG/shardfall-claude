@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SUPERWEAPON_ARMY, SUPERWEAPON_HAULERS, type Personality } from '../../src/ai/ai';
+import { STRIKE_HOLD, SUPERWEAPON_ARMY, SUPERWEAPON_HAULERS, type Personality } from '../../src/ai/ai';
 import { DIFFICULTIES, printTally } from './levels';
 import type { MatchResult } from '../../src/ai/harness';
 import { playMatches } from './pool';
 import { mapIdOf } from '../../src/data/maps';
-import type { Faction } from '../../src/data/defs';
+import { BUILDING_DEFS, type Faction } from '../../src/data/defs';
 import { aiRules, rulesLine } from './aiRules';
 
 /**
@@ -155,7 +155,12 @@ describe('AI personalities in full matches', () => {
     const arrivals = d.filter((m) => m.ai[0].strikeAt >= 0).map((m) => never(m.ai[0].strikeArrival)).sort((x, y) => x - y);
     // Round 9 (#235): a long game Doomsday lost says nothing about its strike (seed 2 as Aegis: Balanced overran it while
     // its weapon's charge stalled for lack of power, full half a minute before the end), so only those it did not lose count.
-    const long = d.filter((m) => m.ticks >= STRIKE_TIME && m.winner !== 1);
+    // Round 10 (spec 039): nor does a game it won before its weapon could strike: built, charged and held STRIKE_HOLD
+    // with no wave closing in (seed 3 as Aegis with the AI-18 field floor: the Lance stood at tick 12 481 and the game
+    // was won at 18 983, before the earliest strike at 19 081).
+    const charge = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.superweapon?.charge ?? 0;
+    const tooSoon = (m: MatchResult, i: number): boolean => m.winner === 0 && m.ai[0].superweaponAt >= 0 && m.ai[0].strikeAt < 0 && m.ticks < m.ai[0].superweaponAt + charge(SIDES[i]![1][0]) + STRIKE_HOLD;
+    const long = d.filter((m, i) => m.ticks >= STRIKE_TIME && m.winner !== 1 && !tooSoon(m, i));
     expect(long.filter((m) => m.ai[0].strikeAt >= 0).length).toBeGreaterThanOrEqual(Math.min(2, long.length));
     if (arrivals.length > 0) expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
     // A fair opponent: it wins at least three of eight games against Balanced.

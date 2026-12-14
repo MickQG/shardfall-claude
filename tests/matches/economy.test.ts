@@ -67,11 +67,10 @@ const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
  * haulers kept to their field (#125) and the floor was 16000, 3.5 percent below; when orders were made prompt (SIM-10)
  * the game played out differently, with fewer haulers (12 instead of 14) earning 1323 a minute each, against 1326
  * before. The floor keeps the same 3.5 percent below that rate. Round 10 (ECO-11): haulers gather 2 shards a tick, was 4,
- * so each earns less by design; seed 1 is now won before minute 6 and seed 2, the first to reach it, measured 632 with
- * or without the field floor of AI-18 (seed 1 measured 856 just before the floor), so the floor is restated at 610, 3.5
- * percent below 632.
+ * so each earns less by design: 1063 with the field floor of AI-18 (seed 1), and the floor is restated at 1026, 3.5
+ * percent below. The rate moves with how the game goes: other games of round 10 measured 632 to 856 (spec 039).
  */
-const BASELINE_RATE = 610;
+const BASELINE_RATE = 1026;
 
 describe('AI economy in full matches', () => {
   it('AI-18: by minute 5 the AI works both home fields, each with at least two haulers, on every map and from both sides', () => {
