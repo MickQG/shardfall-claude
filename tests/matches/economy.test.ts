@@ -96,34 +96,44 @@ describe('AI economy in full matches', () => {
   it('ECO-8: between minutes 5 and 6 haulers keep to their own home field and the income holds up', () => {
     const map: MapId = MAPS[0]!.id;
     const factions: [Faction, Faction] = ['human', 'alien'];
-    const cfg = skirmishConfig(1, { map, factions });
-    const g = createGame(cfg);
-    const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, 1, 'balanced', { rules: aiRules() }));
-    const fields = mapStarts(map).map((s) => homeFields(cfg.map, s).map((f) => new Set(f.tiles)));
-    const W = cfg.map.width;
-    const seen = new Map<number, Set<number>>();
-    let at5 = 0;
-    let haulerTicks = 0;
-    for (let t = 0; t < 20 * 60 * 6; t++) {
-      for (const [p, ai] of ais.entries()) if ((t + p * 7) % ai.diff.thinkEvery === 0) for (const c of ai.think(snapshot(g, p))) submit(g, c);
-      tick(g);
-      if (t === 20 * 60 * 5) at5 = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0);
-      if (t <= 20 * 60 * 5) continue;
-      haulerTicks += g.state.units.filter((u) => u.kind === 'hum_hauler' || u.kind === 'ali_gorger').length;
-      if (t % 10) continue;
-      for (const u of g.state.units) {
-        if (u.kind !== 'hum_hauler' && u.kind !== 'ali_gorger') continue;
-        const i = Math.floor(u.y / FP) * W + Math.floor(u.x / FP);
-        const k = fields[u.owner]!.findIndex((f) => f.has(i));
-        if (k >= 0) (seen.get(u.id) ?? seen.set(u.id, new Set()).get(u.id)!).add(k);
+    // The first seed whose game reaches minute 6 (round 10): with slower gathering (ECO-11) seed 1 is won by a rush
+    // before then, and a game that ends in the window measures the loser's idle haulers, not how well haulers work.
+    for (const seed of SEEDS) {
+      const cfg = skirmishConfig(seed, { map, factions });
+      const g = createGame(cfg);
+      const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, seed, 'balanced', { rules: aiRules() }));
+      const fields = mapStarts(map).map((s) => homeFields(cfg.map, s).map((f) => new Set(f.tiles)));
+      const W = cfg.map.width;
+      const seen = new Map<number, Set<number>>();
+      let at5 = 0;
+      let haulerTicks = 0;
+      for (let t = 0; t < 20 * 60 * 6 && !g.state.over; t++) {
+        for (const [p, ai] of ais.entries()) if ((t + p * 7) % ai.diff.thinkEvery === 0) for (const c of ai.think(snapshot(g, p))) submit(g, c);
+        tick(g);
+        if (t === 20 * 60 * 5) at5 = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0);
+        if (t <= 20 * 60 * 5) continue;
+        haulerTicks += g.state.units.filter((u) => u.kind === 'hum_hauler' || u.kind === 'ali_gorger').length;
+        if (t % 10) continue;
+        for (const u of g.state.units) {
+          if (u.kind !== 'hum_hauler' && u.kind !== 'ali_gorger') continue;
+          const i = Math.floor(u.y / FP) * W + Math.floor(u.x / FP);
+          const k = fields[u.owner]!.findIndex((f) => f.has(i));
+          if (k >= 0) (seen.get(u.id) ?? seen.set(u.id, new Set()).get(u.id)!).add(k);
+        }
       }
+      if (g.state.over) {
+        console.log(`ECO-8 seed ${seed}: over before minute 6`);
+        continue;
+      }
+      const income = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0) - at5;
+      const rate = Math.round((income * 20 * 60) / haulerTicks);
+      const split = [...seen.values()].filter((s) => s.size > 1).length;
+      console.log('ECO-8 seed', seed, 'income', income, 'per hauler-minute', rate, 'haulers', seen.size, 'switchers', split);
+      expect(seen.size).toBeGreaterThanOrEqual(4);
+      expect(split, 'haulers seen on both home fields').toBeLessThanOrEqual(Math.floor(seen.size / 4));
+      expect(rate).toBeGreaterThanOrEqual(BASELINE_RATE);
+      return;
     }
-    const income = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0) - at5;
-    const rate = Math.round((income * 20 * 60) / haulerTicks);
-    const split = [...seen.values()].filter((s) => s.size > 1).length;
-    console.log('ECO-8 income', income, 'per hauler-minute', rate, 'haulers', seen.size, 'switchers', split);
-    expect(seen.size).toBeGreaterThanOrEqual(4);
-    expect(split, 'haulers seen on both home fields').toBeLessThanOrEqual(Math.floor(seen.size / 4));
-    expect(rate).toBeGreaterThanOrEqual(BASELINE_RATE);
-  }, 300_000);
+    expect.fail(`no seed of ${SEEDS.length} reached minute 6`);
+  }, 900_000);
 });
