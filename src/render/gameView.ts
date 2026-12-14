@@ -16,7 +16,7 @@ import { isoProjector, type Projector } from './projector';
 import type { WorldRenderer } from './worldRenderer';
 import type { RenderUnit } from './interp';
 import { TILE_H, TILE_W, tileToScreen } from './iso';
-import { buildingRings, heroRingLevel, heroRingRadius, selectedRings } from './rings';
+import { buildingRings, heroRingLevel, heroRingRadius, ringLevel, selectedRings } from './rings';
 import { assignDrones, DRONE_BOB, DRONE_BOB_RATE, DRONE_NEAR, homeSpot, mendSpot, newDrones, stepDrone, type Drone } from './drones';
 import type { RallyLine } from '../ui/rally';
 import type { AckMarker } from '../ui/acknowledge';
@@ -545,11 +545,11 @@ export class GameView implements WorldRenderer {
   private drawOverlay(vs: ViewState, units: readonly RenderUnit[]): void {
     const g = this.overlay;
     g.clear();
-    // A selected healer's reach (the Choir, SHB-15) and a hero's aura (HERO-9): thin ellipses on the ground.
+    // A selected Monolith's healing aura (SHB-51: faint and slowly pulsing) and a hero's aura (HERO-9): thin ellipses on the ground.
     for (const u of units) {
       if (!vs.selectedUnits.has(u.id)) continue;
       const c = tileToScreen(u.tx, u.ty);
-      for (const r of selectedRings(u.kind)) g.ellipse(c.x, c.y, (r.range * Math.SQRT2 * TILE_W) / 2, (r.range * Math.SQRT2 * TILE_H) / 2).stroke({ color: r.color, width: 1.5, alpha: 0.6 });
+      for (const r of selectedRings(u.kind)) g.ellipse(c.x, c.y, (r.range * Math.SQRT2 * TILE_W) / 2, (r.range * Math.SQRT2 * TILE_H) / 2).stroke({ color: r.color, width: 1.5, alpha: 0.6 * ringLevel(r, vs.time) });
     }
     const r = vs.rally;
     if (r) {

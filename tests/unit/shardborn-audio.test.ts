@@ -38,9 +38,10 @@ function shardbornEvents(): SimEvent[] {
   KINDS.forEach((kind, i) => {
     const id = 100 + i;
     const w = (UNIT_DEFS[kind] ?? BUILDING_DEFS[kind])?.weapon;
-    if (w) ev.push(shot(id, w.type), shot(id, w.type, { volley: 1, delay: 3 }));
+    // A channelled laser always holds (SHB-13); a laser that does not is a pulse (the Choir's, SHB-50).
+    if (w) ev.push(shot(id, w.type, w.channel ? { hold: 10 } : {}), shot(id, w.type, { volley: 1, delay: 3, ...(w.channel ? { hold: 10 } : {}) }));
     if (w?.type === 'prism') ev.push(shot(id, 'prism', { bounce: true }));
-    if (w?.type === 'laser') ev.push(shot(id, 'laser', { hold: 10 }), shot(id, 'laser', { hold: 10, focus: 3 }), shot(id, 'lensFeed', { hold: 10 }));
+    if (w?.channel) ev.push(shot(id, 'laser', { hold: 10 }), shot(id, 'laser', { hold: 10, focus: 3 }), shot(id, 'lensFeed', { hold: 10 }));
     ev.push({ t: 'die', x: 0, y: 0, big: true, owner: OWNER, id, kind }, { t: 'die', x: 0, y: 0, big: false, owner: OWNER, id, kind }, { t: 'die', x: 0, y: 0, big: false, owner: OWNER, id, kind, crushed: true });
     if (BUILDING_DEFS[kind]) ev.push({ t: 'place', x: 0, y: 0, owner: OWNER, id, kind });
     if (BUILDING_DEFS[kind]?.superweapon) ev.push({ t: 'launch', x: 0, y: 0, tx: 0, ty: 0, owner: OWNER, kind, delay: 100 }, { t: 'strike', x: 0, y: 0, owner: OWNER, kind, r: 4 });
@@ -68,7 +69,7 @@ describe('the crystal palette (SHB-32)', () => {
     }
     // Each listed sound has its own: shard volleys, prism beam and bounce, held laser and Focus, rail beams, Heartstone
     // blasts, deaths, the shard patch, growing, mining, the Choir's heal and the Starfall Engine's charge and strike.
-    for (const n of ['zap', 'rocket', 'laser', 'bounce', 'lance', 'focus', 'rail', 'cannon', 'boom', 'pop', 'bigboom', 'crunch', 'shatter', 'grow', 'mine', 'weld', 'sw_launch', 'sw_strike'] as const) expect(names, n).toContain(n);
+    for (const n of ['zap', 'rocket', 'laser', 'bounce', 'lance', 'focus', 'pulse', 'rail', 'cannon', 'boom', 'pop', 'bigboom', 'crunch', 'shatter', 'grow', 'mine', 'weld', 'sw_launch', 'sw_strike'] as const) expect(names, n).toContain(n);
     // The Shardborn's own sounds stay silent in the Aegis and Vrax palettes; their shared sounds are unchanged.
     for (const n of CRYSTAL_ONLY) for (const f of ['human', 'alien'] as const) expect(recipeFor(n, f), `${f} ${n}`).toBeUndefined();
     expect(worldSoundFor({ t: 'place', x: 0, y: 0, owner: 0, id: 1, kind: 'hum_reactor' }, 0, who).faction).toBe('human');
@@ -160,8 +161,9 @@ describe('the crystal palette (SHB-32)', () => {
 });
 
 describe('Shardborn movement (SHB-32)', () => {
-  it('SHB-32: Tumblers, Flickers and Choirs hum; the Monolith, Lens Array and Heartstone step on glass; the Geode rolls; squads patter', () => {
-    for (const k of ['shb_tumbler', 'shb_flicker', 'shb_choir']) expect(moveClass(k), k).toBe('glassHum');
+  it('SHB-32 SHB-50: Tumblers and Flickers hum and the Choir hovers airily; the Monolith, Lens Array and Heartstone step on glass; the Geode rolls; squads patter', () => {
+    for (const k of ['shb_tumbler', 'shb_flicker']) expect(moveClass(k), k).toBe('glassHum');
+    expect(moveClass('shb_choir')).toBe('glassHover');
     for (const k of ['shb_monolith', 'shb_lens', 'shb_heartstone']) expect(moveClass(k), k).toBe('glassStep');
     expect(moveClass('shb_geode')).toBe('glassRoll');
     for (const k of ['shb_shardling', 'shb_lancer']) expect(moveClass(k), k).toBe('glassPatter');
@@ -176,7 +178,7 @@ describe('Shardborn movement (SHB-32)', () => {
       for (const v of d) s += v * v;
       return Math.sqrt(s / d.length) * MOVE_LOOPS[c].level;
     };
-    for (const c of ['glassHum', 'glassStep', 'glassRoll', 'glassPatter'] as const) {
+    for (const c of ['glassHum', 'glassStep', 'glassRoll', 'glassPatter', 'glassHover'] as const) {
       expect(MOVE_LOOPS[c].filter.f, c).toBeLessThanOrEqual(800);
       expect(loud(c), c).toBeLessThan(loud('walker'));
       expect(loud(c), c).toBeGreaterThanOrEqual(loud('infantry'));
@@ -246,7 +248,7 @@ describe('the sim tells the sound what grows and mines (SHB-32)', () => {
     expect(placed).toHaveLength(1);
     expect(placed[0]).toMatchObject({ owner: 0, kind: 'shb_well', x: 15 * FP, y: 21 * FP });
     expect(worldSoundFor(placed[0]!, 0, { kindOf: () => undefined, factionOf: () => 'crystal', boomFaction: () => 'crystal' })).toMatchObject({ name: 'grow', faction: 'crystal' });
-    expect(unitDef('shb_choir').repair?.area).toBe(true);
+    expect(unitDef('shb_monolith').repair?.area).toBe(true);
   });
 });
 

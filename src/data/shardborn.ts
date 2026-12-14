@@ -105,12 +105,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     // Focus that burns heavy armour; at 880 the Shardborn won 61% of their decided games over seeds 1-8 (SHB-34's mark: 60%).
     weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
-  // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
-  // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).
-  shb_choir: {
-    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'support', ...r, choir: CHOIR_LINK,
-    repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
-  },
+  // The Shardborn's fast attacker (SHB-46): a crystal UFO that dives in, looses a burst of four laser pulses on the move
+  // and pulls away. Its old heal, boost and link moved to the Monolith (SHB-47).
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 900, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).
@@ -120,6 +117,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
+    repair: { rate: 4, range: 3, self: 0, area: true }, boost: { range: 3, pct: 5 },
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
