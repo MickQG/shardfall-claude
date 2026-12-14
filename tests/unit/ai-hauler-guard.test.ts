@@ -171,16 +171,16 @@ describe('raiders on its haulers draw a leashed detachment (AI-52)', () => {
   it('AI-52: it does not chase beyond the leash: raiders past it are attack-moved at only up to the leash, and a straying guard is called back', () => {
     const { g, who } = raided();
     const raid = who.raidState!;
-    // The raiders step back to 13 tiles from where the hauler was hit, still in view of it.
-    const back = (): Foe[] => with_([{ kind: 'ali_skitter', tx: Math.floor(raid.at.x) + 13, ty: Math.floor(raid.at.y) }]);
+    // The raiders step back to GUARD_LEASH + 3 tiles from where the hauler was hit, still in view of it.
+    const back = (): Foe[] => with_([{ kind: 'ali_skitter', tx: Math.floor(raid.at.x) + GUARD_LEASH + 3, ty: Math.floor(raid.at.y) }]);
     const log = run(g, who, 48, back);
     const go = orders(log, 'attackmove', who.raidState!.guards);
     expect(go.length).toBeGreaterThan(0);
     for (const o of go) expect(Math.hypot(tile(o.x) - raid.at.x, tile(o.y) - raid.at.y)).toBeLessThanOrEqual(GUARD_LEASH + 1);
-    // One guard has chased off 16 tiles past where the hauler was hit and stands there: it is called back with a plain move.
+    // One guard has chased off GUARD_LEASH + 6 tiles past where the hauler was hit and stands there: it is called back with a plain move.
     const id = who.raidState!.guards[0]!;
     const u = g.state.units.find((x) => x.id === id)!;
-    u.x = Math.floor((raid.at.x + 16) * FP);
+    u.x = Math.floor((raid.at.x + GUARD_LEASH + 6) * FP);
     u.y = Math.floor(raid.at.y * FP);
     u.goal = -1;
     u.path.length = 0;
@@ -202,9 +202,9 @@ describe('raiders on its haulers draw a leashed detachment (AI-52)', () => {
     expect(Math.hypot(tile(home[0]!.x) - 20, tile(home[0]!.y) - 20)).toBeLessThanOrEqual(6);
   }, LONG);
 
-  it('AI-52: an army raiding its haulers draws no detachment it cannot back twice over: the haulers still move away', () => {
+  it('AI-52: with rules.commit off, an army raiding its haulers draws no detachment it cannot back twice over: the haulers still move away', () => {
     const g = base(ARMY);
-    const who = ai();
+    const who = ai({ commit: false });
     run(g, who, 8, FOG);
     idle(g);
     hauler(g).hp -= 30;
@@ -212,6 +212,25 @@ describe('raiders on its haulers draw a leashed detachment (AI-52)', () => {
     const army = (): Foe[] => with_([...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: Math.floor(tile(h.x)) + 3 + (i % 3), ty: Math.floor(tile(h.y)) + Math.floor(i / 3) })));
     run(g, who, 8, army);
     expect(who.raidState!.guards).toEqual([]);
+    expect(who.raidState!.fled).toContain(h.id);
+  }, LONG);
+
+  it('AI-56: committed, the same raiding army still draws its best detachment of standing units that can hit it, aiming at twice its worth, whatever enemy power is near; the leash is 14 tiles', () => {
+    expect(GUARD_LEASH).toBe(14);
+    const g = base(ARMY);
+    const who = ai();
+    run(g, who, 8, FOG);
+    idle(g);
+    hauler(g).hp -= 30;
+    const h = hauler(g);
+    const army = (): Foe[] => with_([...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: Math.floor(tile(h.x)) + 3 + (i % 3), ty: Math.floor(tile(h.y)) + Math.floor(i / 3) })));
+    const log = run(g, who, 8, army);
+    const guards = who.raidState!.guards;
+    expect(guards.length).toBeGreaterThan(0);
+    // Its whole standing army that can hit Brutes is not worth twice eight of them: it sends all it can.
+    const hitters = armyIds(g).filter((id) => unitDef(g.state.units.find((u) => u.id === id)!.kind).weapon!.antiGround);
+    expect(guards.slice().sort()).toEqual(hitters.slice().sort());
+    expect(orders(log, 'attackmove', guards).length).toBeGreaterThan(0);
     expect(who.raidState!.fled).toContain(h.id);
   }, LONG);
 

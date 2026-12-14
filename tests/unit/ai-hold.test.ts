@@ -54,7 +54,8 @@ function base(o: Base = {}): Game {
   return g;
 }
 
-const ai = (personality: Personality = 'balanced', rules?: Partial<AiRules>): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, 6, personality, { rules });
+/** Raider here plays its old raids (AI-14, AI-23 e): its harass squad (AI-57) is off. */
+const ai = (personality: Personality = 'balanced', rules?: Partial<AiRules>): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, 6, personality, { rules: { ...(personality === 'raider' ? { harassSquad: false } : {}), ...rules } });
 const many = (kind: string, n: number): string[] => [...Array(n)].map(() => kind);
 
 /** An enemy unit it sees, at a tile. */
@@ -134,7 +135,8 @@ function launched(army: string[], o: Base = {}, out = 0, rules?: Partial<AiRules
 
 describe('no feeding of losing waves (AI-23)', () => {
   it('AI-23 (a): a wave counts its reinforcements: the retreat test compares it with the strongest it has been', () => {
-    const { g, who, wave } = launched(many('hum_tank', 6));
+    // The wave is still within 16 tiles of its buildings, where since AI-54 it would not retreat: the old defence here.
+    const { g, who, wave } = launched(many('hum_tank', 6), {}, 0, { commit: false });
     // Six more tanks reach the staging point and join the wave in a group (AI-11).
     const extra = [...Array(6)].map((_, i) => addUnit(g.state, 0, 'hum_tank', (atStage(i)[0] + 0.5) * FP, (atStage(i)[1] + 0.5) * FP).id);
     run(g, who, 70, [FAR]);
@@ -173,8 +175,8 @@ describe('no feeding of losing waves (AI-23)', () => {
     expect(who.waveState!.members).toEqual(expect.arrayContaining(extra));
   }, LONG);
 
-  it('AI-23 (c): a wave out comes home when an enemy force worth at least half its army is seen within 20 tiles of its buildings, to a point on the enemy side of its base within 5 tiles of its buildings', () => {
-    expect([RECALL_RANGE, RECALL_SHARE, HOLD_REACH]).toEqual([20, 0.5, 5]);
+  it('AI-23 (c), AI-56: a wave out comes home when an enemy force worth at least 35% of its army (half before AI-56) is seen within 20 tiles of its buildings, to a point on the enemy side of its base within 5 tiles of its buildings', () => {
+    expect([RECALL_RANGE, RECALL_SHARE, HOLD_REACH]).toEqual([20, 0.35, 5]);
     // Out of the base defence's reach (16 tiles from a building's corner), within 20 of a building's footprint.
     const spot = (n: number): Foe[] => [...Array(n)].map((_, i) => ({ kind: 'ali_brute', tx: 4 + i, ty: 34 }));
     const { g, who, wave } = launched(many('hum_tank', 6));
@@ -182,10 +184,10 @@ describe('no feeding of losing waves (AI-23)', () => {
       expect(toBase(g, f.tx, f.ty)).toBeLessThanOrEqual(RECALL_RANGE);
       for (const b of g.state.buildings.filter((x) => x.owner === 0)) expect(Math.hypot(f.tx - b.tx, f.ty - b.ty)).toBeGreaterThan(16);
     }
-    // Two Brutes (1 660, under half of 4 800): the wave goes on.
+    // Two Brutes (1 660, under 35% of 4 800): the wave goes on.
     run(g, who, 16, [FAR, ...spot(2)]);
     expect(who.waveState).not.toBeNull();
-    // Three (2 490): it comes home, attack-moving to its hold point; not a retreat, and not the base defence.
+    // Three (2 490, over 35%): it comes home, attack-moving to its hold point; not a retreat, and not the base defence.
     const log = run(g, who, 16, [FAR, ...spot(3)]);
     expect(who.waveState).toBeNull();
     expect(who.stats.retreats).toBe(0);

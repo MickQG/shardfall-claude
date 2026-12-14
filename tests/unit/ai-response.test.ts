@@ -134,10 +134,10 @@ describe('standing units answer an attack as a group (AI-34)', () => {
     expect(who.responseState).toEqual([]);
   }, LONG);
 
-  it('AI-34: a large attacking force the group can outrun: it retreats to its base, not toward the attackers (overwhelmed, AI-36)', () => {
+  it('AI-34: a large attacking force the group can outrun: it retreats to its base, not toward the attackers (overwhelmed, AI-36), with the old defence (rules.commit off: within 16 tiles of its buildings, where it stands, it now commits, AI-54)', () => {
     // Three Bulwarks (2400, speed 42) hit by five Brutes (4150, speed 38): at least 1.5 times their power, so they are
     // overwhelmed (AI-36; four Brutes, 3320, were enough before it).
-    const { g, who, ids } = standing(many('hum_tank', 3));
+    const { g, who, ids } = standing(many('hum_tank', 3), { commit: false });
     const brutes = with_([{ kind: 'ali_brute', tx: 24, ty: 24 }, { kind: 'ali_brute', tx: 25, ty: 24 }, { kind: 'ali_brute', tx: 24, ty: 25 }, { kind: 'ali_brute', tx: 25, ty: 25 }, { kind: 'ali_brute', tx: 26, ty: 24 }]);
     hurt(g, ids[0]!, 60);
     const log = run(g, who, 8, brutes);

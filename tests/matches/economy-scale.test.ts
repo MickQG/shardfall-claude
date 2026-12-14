@@ -120,7 +120,7 @@ export function economyTally(rs: readonly MatchResult[]): EconomyTally {
       scaled: intact.filter(({ e }) => e.refineries >= 3 && e.haulers > 8).length,
     };
   });
-  const violations: Violations = { idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0 };
+  const violations: Violations = { idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0, homeRetreat: 0 };
   for (const r of rs) for (const v of r.violations) for (const k of Object.keys(violations) as (keyof Violations)[]) violations[k] += v[k];
   const len = lengthReport(rs.map((r) => r.ticks));
   const stood = (f: (log: EconomyLog) => number): { median: number; latest: number; never: number } => {

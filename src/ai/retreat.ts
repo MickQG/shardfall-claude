@@ -23,7 +23,7 @@ export interface Point {
 export type FallbackKind = 'staging' | 'defence' | 'base';
 
 /**
- * The nearest friendly strength (AI-37), in this order: the staging point when reinforcements or support units (the Choir) are gathering
+ * The nearest friendly strength (AI-37), in this order: the staging point when reinforcements are gathering
  * there (`staging` non-null), the nearest of its defence buildings' spots (`defences`), the base (`base`). Each must lie at
  * least FALLBACK_AWAY tiles from the group and farther from the enemy than the group is; the base is taken anyway when
  * `lastResort`, else null when none qualifies.

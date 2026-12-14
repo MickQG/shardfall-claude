@@ -21,6 +21,8 @@ export interface Violations {
   suicide: number;
   /** Attack waves with fewer than five units. */
   lone: number;
+  /** Times a group of its units retreated from a fight within 16 tiles of its buildings (HAR-14; the AI counts them, AiStats.homeRetreats). */
+  homeRetreat: number;
 }
 
 export interface MatchOptions {
@@ -86,6 +88,8 @@ export interface MatchResult {
   traded: [Traded, Traded];
   /** How each player played its faction's own mechanics (SHB-23 to SHB-28), read off the game state and its events. */
   play: [PlayLog, PlayLog];
+  /** What each player's harass squad (AI-57, AI-58; Raider's only) traded, read off the game state and its events. */
+  harass: [SquadTrade, SquadTrade];
   /** Both players' stock (AI-22) at the first attack a steamroll opponent (HAR-5) launched, or null if none did. */
   atLaunch: { tick: number; by: number; at: [EconomyAt, EconomyAt]; army: [ArmyAt, ArmyAt] } | null;
 }
@@ -100,6 +104,15 @@ export interface Traded {
   /** lostUnits + lostBuildings. */
   lost: number;
   /** Cost of the other player's units and buildings that died (the other's `lost`). */
+  destroyed: number;
+}
+
+/**
+ * A harass squad's trade (restated AI-14, spec 039): the full cost of its members that died, and of the enemy units and
+ * buildings that died while one of its members was firing at them (it had them as its target the tick before).
+ */
+export interface SquadTrade {
+  lost: number;
   destroyed: number;
 }
 
@@ -165,7 +178,7 @@ export interface EconomyLog {
   factory3At: number;
 }
 
-const zero = (): Violations => ({ idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0 });
+const zero = (): Violations => ({ idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0, homeRetreat: 0 });
 
 const material = (g: Game, p: number): number => {
   let m = 0;
@@ -198,6 +211,11 @@ export function playMatch(o: MatchOptions): MatchResult {
   const kits = [kitOf(o.factions[0]), kitOf(o.factions[1])];
   const play: [PlayLog, PlayLog] = [0, 1].map(() => ({ trained: {}, channelShots: 0, focusShots: 0, fightSamples: 0, fightLinks: 0 })) as [PlayLog, PlayLog];
   const seenUnits = new Set<number>();
+  const harass: [SquadTrade, SquadTrade] = [
+    { lost: 0, destroyed: 0 },
+    { lost: 0, destroyed: 0 },
+  ];
+  const aimed = [new Set<number>(), new Set<number>()];
   /** Resonance links (SHB-9) of a player's fighting armed units, counted as the simulation links them: centres within RESONANCE_LINK tiles, or both near the same Monolith (SHB-47). */
   const sampleLinks = (): void => {
     const res = s.units.filter((u) => u.hp > 0 && unitDef(u.kind).resonant);
@@ -330,6 +348,13 @@ export function playMatch(o: MatchOptions): MatchResult {
         atLaunch = { tick: s.tick, by: p, at: [stock(0, s.tick / 1200), stock(1, s.tick / 1200)], army: [armyAt(0), armyAt(1)] };
       }
     }
+    // What each harass squad fires at as this tick starts (AI-58): a kill of one of those counts as its (SquadTrade).
+    for (const p of [0, 1] as const) {
+      const ids = ais[p].squadIds;
+      const set = aimed[p] as Set<number>;
+      set.clear();
+      if (ids.size > 0) for (const u of s.units) if (u.target >= 0 && ids.has(u.id)) set.add(u.target);
+    }
     tick(game);
     for (const e of s.events) {
       if (e.t === 'shot' && (e.weapon === 'lensFeed' || (e.hold !== undefined && UNIT_DEFS[s.units.find((u) => u.id === e.src)?.kind ?? '']?.weapon?.channel))) {
@@ -339,6 +364,12 @@ export function playMatch(o: MatchOptions): MatchResult {
       }
       if (e.t !== 'die') continue;
       const d = UNIT_DEFS[e.kind];
+      const cost = d ? d.cost : buildingDef(e.kind).cost;
+      for (const p of [0, 1] as const) {
+        const h = harass[p] as SquadTrade;
+        if (e.owner === p && d && ais[p].squadIds.has(e.id)) h.lost += cost;
+        else if (e.owner !== p && (aimed[p] as Set<number>).has(e.id)) h.destroyed += cost;
+      }
       if (d) tradeUnits[e.owner] = (tradeUnits[e.owner] as number) + d.cost;
       else tradeBuildings[e.owner] = (tradeBuildings[e.owner] as number) + buildingDef(e.kind).cost;
     }
@@ -444,17 +475,18 @@ export function playMatch(o: MatchOptions): MatchResult {
   for (const p of [0, 1]) {
     (viol[p] as Violations).suicide = (ais[p] as AI).stats.suicides;
     (viol[p] as Violations).lone = (ais[p] as AI).stats.lone;
+    (viol[p] as Violations).homeRetreat = (ais[p] as AI).stats.homeRetreats;
   }
   const watched = watch.map((w): ScoutWatch => ({ samples: w.samples, coverage: w.counted > 0 ? w.covered / w.counted : 0, alive: w.samples > 0 ? w.alive / w.samples : 0 })) as [ScoutWatch, ScoutWatch];
   const traded = [0, 1].map((p): Traded => {
     const own = (tradeUnits[p] as number) + (tradeBuildings[p] as number);
     return { lostUnits: tradeUnits[p] as number, lostBuildings: tradeBuildings[p] as number, lost: own, destroyed: (tradeUnits[1 - p] as number) + (tradeBuildings[1 - p] as number) };
   }) as [Traded, Traded];
-  return { winner, reason, ticks: s.tick, material: m, hash: hash(game), violations: viol, ai: [ais[0].stats, ais[1].stats], peak, orders, watch: watched, economy, traded, play, atLaunch };
+  return { winner, reason, ticks: s.tick, material: m, hash: hash(game), violations: viol, ai: [ais[0].stats, ais[1].stats], peak, orders, watch: watched, economy, traded, play, harass, atLaunch };
 }
 
 /** Shared by tests and the CLI: sum of every violation counter. */
-export const totalViolations = (v: Violations): number => v.idleHauler + v.stuck + v.powerOutage + v.hoard + v.undefended + v.suicide + v.lone;
+export const totalViolations = (v: Violations): number => v.idleHauler + v.stuck + v.powerOutage + v.hoard + v.undefended + v.suicide + v.lone + v.homeRetreat;
 
 export const unitKinds = Object.keys(UNIT_DEFS);
 

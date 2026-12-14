@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AiRules } from '../../src/ai/ai';
 import { HARASS_LEASH } from '../../src/ai/harass';
+import { unitDef } from '../../src/data/defs';
 import { cost } from './battle';
 import { AEGIS_ARMY, AEGIS_HOLD, INFANTRY_HOLD, kiteBench, MELEE_WAVE, meleeOverwhelmBench, overwhelmBench, RANGED_WAVE, rangedRunBench, STRAGGLE, VRAX_ARMY, WAVE_ARMY, type BenchResult, type MeleeDance, type RunBack } from './kiteBench';
 
@@ -104,9 +105,9 @@ const sane = (r: BenchResult, startCost: number, foeCost: number): void => {
 describe('the kite scenario (HAR-9)', () => {
   it('HAR-9: Glare Skimmers harass an Aegis army on open ground: the bench runs, is deterministic, and reports value traded and stray', () => {
     const r = skimmer();
-    sane(r, army(AEGIS_ARMY), 4 * 950);
+    sane(r, army(AEGIS_ARMY), 4 * unitDef('ali_skimmer').cost);
     expect(r.aiUnitsStart).toBe(AEGIS_ARMY.length);
-    expect(army(AEGIS_ARMY)).toBeGreaterThanOrEqual(4 * 950);
+    expect(army(AEGIS_ARMY)).toBeGreaterThanOrEqual(4 * unitDef('ali_skimmer').cost);
     // Same numbers twice.
     const again = kiteBench('skimmer');
     expect(again.hash).toBe(r.hash);
@@ -129,7 +130,7 @@ describe('the kite scenario (HAR-9)', () => {
   it('HAR-9: without the harassment discipline the harassers win: the Aegis army loses most of its value to Skimmers that lose none, and the Vrax army is wiped out by kiting Bulwarks', () => {
     const s = once('skimmerOff', () => kiteBench('skimmer', { rules: UNDISCIPLINED }));
     expect(s.aiLost).toBeGreaterThan(0.5 * s.aiValueStart);
-    expect(s.foeLost).toBeLessThan(0.5 * 4 * 950);
+    expect(s.foeLost).toBeLessThan(0.5 * 4 * unitDef('ali_skimmer').cost);
     const b = once('bulwarkOff', () => kiteBench('bulwark', { rules: UNDISCIPLINED }));
     expect(b.aiLost).toBe(BASELINE.bulwarkAiLost);
     expect(s.aiLost).toBe(BASELINE.skimmerAiLost);

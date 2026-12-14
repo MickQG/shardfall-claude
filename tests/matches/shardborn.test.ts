@@ -73,7 +73,7 @@ interface Measures {
   roots3: number;
   hero: number;
   choir: number;
-  /** Choirs trained in every game, summed, and the games (SHB-28). */
+  /** Choirs trained in every game, summed, and the games (AI-59; SHB-28 until round 10). */
   choirsTrained: number;
   games: number;
   /** Hauler counts at minute 5, the Shardborn's and their opponent's, of the games that reached it. */
@@ -199,7 +199,8 @@ describe('the AI plays the Shardborn', () => {
     expect(m.fightLinks / Math.max(1, m.fightSamples)).toBeGreaterThanOrEqual(2);
   }, LONG);
 
-  it('SHB-28: the Shardborn AI trains a Choir in at least half of the games still running at minute 10', async () => {
+  // SHB-28's support rule is retired (SHB-48, round 10): the Choir is the Shardborn's fast attacker, a third of its tanks (AI-59).
+  it('AI-59, SHB-48: the Shardborn AI trains Choirs as its fast attacker in at least half of the games still running at minute 10', async () => {
     const m = await measured();
     if (sharded()) return;
     expect(m.choir * 2).toBeGreaterThanOrEqual(m.at10);
@@ -266,14 +267,19 @@ describe('the AI plays the Shardborn', () => {
     };
     const byP = (p: Personality): MatchResult[] => pr.filter((_, i) => per[i]!.p === p);
     const firstWave = (p: Personality): number[] => byP(p).map((r) => r.ai[0].firstWaveAt);
+    // Raider's first harassment (AI-14 as restated in spec 039): its harass squad, not its waves, sets out early since round 10.
+    const firstHarass = (p: Personality): number[] => byP(p).map((r) => r.ai[0].harass.firstAt);
     const techShare = (p: Personality): number => byP(p).reduce((s, r) => s + tech(r), 0) / Math.max(1, byP(p).length);
     await printTally([
-      `SHB-30: higher level won ${up}, lost ${down}, undecided ${lr.length - up - down} of ${lr.length}; first waves raider ${firstWave('raider').join(',')} balanced ${firstWave('balanced').join(',')}; tech share raider ${techShare('raider').toFixed(3)} balanced ${techShare('balanced').toFixed(3)} doomsday ${techShare('doomsday').toFixed(3)}; doomsday strikes ${byP('doomsday').filter((r) => r.ai[0].superweaponShots > 0).length} of ${byP('doomsday').length}; doomsday labs ${byP('doomsday').map((r) => r.ai[0].labAt).join(',')} balanced labs ${byP('balanced').map((r) => r.ai[0].labAt).join(',')} (MATCH_SHARD=${env('MATCH_SHARD') || '-'})`,
+      `SHB-30: higher level won ${up}, lost ${down}, undecided ${lr.length - up - down} of ${lr.length}; first harassment raider ${firstHarass('raider').join(',')}; first waves raider ${firstWave('raider').join(',')} balanced ${firstWave('balanced').join(',')}; tech share raider ${techShare('raider').toFixed(3)} balanced ${techShare('balanced').toFixed(3)} doomsday ${techShare('doomsday').toFixed(3)}; doomsday strikes ${byP('doomsday').filter((r) => r.ai[0].superweaponShots > 0).length} of ${byP('doomsday').length}; doomsday labs ${byP('doomsday').map((r) => r.ai[0].labAt).join(',')} balanced labs ${byP('balanced').map((r) => r.ai[0].labAt).join(',')} (MATCH_SHARD=${env('MATCH_SHARD') || '-'})`,
     ]);
     if (sharded()) return;
     expect(up).toBeGreaterThan(down);
-    // Raider sets out early; Doomsday's tech share is above Balanced's, Raider's below it.
-    for (const t of firstWave('raider')) expect(t).toBeLessThan(20 * 60 * 4);
+    // Raider's harass squad sets out before minute 6 (AI-14 as restated in spec 039); Doomsday's tech share is above Balanced's, Raider's below it.
+    for (const t of firstHarass('raider')) {
+      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t).toBeLessThan(20 * 60 * 6);
+    }
     expect(techShare('doomsday')).toBeGreaterThan(techShare('balanced'));
     expect(techShare('raider')).toBeLessThan(techShare('balanced'));
   }, LONG);

@@ -5,7 +5,7 @@ import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, catchers, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
 import { COUNTER_MEMORY, counterCandidates, counterFloor, counterPick } from './counter';
-import { SupportPlan, choirsWanted, countsForChoir, isSupport, supportOf } from './support';
+import { fastAttacker, HarassSquad, squadSize, type SquadStats, type SquadTarget } from './raid';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
 
@@ -255,8 +255,10 @@ export function artilleryNeeded(intel: Intel): number {
   return Math.min(4, Math.floor(((intel.squads ?? 0) * intel.total) / 4 + 1e-9));
 }
 
-/** The Raider mix (AI-14): fast, cheap raiders and rifles over tanks and artillery. */
+/** The Raider mix of its old raids (AI-14, with rules.harassSquad off): fast, cheap raiders and rifles over tanks and artillery. */
 const RAIDER_TILT: Partial<Record<Role, number>> = { inf: 0.12, scout: 0.06, tank: -0.04, art: -0.04 };
+/** The Raider mix beside its harass squad (AI-57): Balanced's, with its extra scouts (AI-14); the lean to infantry is gone. */
+const RAIDER_SQUAD_TILT: Partial<Record<Role, number>> = { scout: 0.06 };
 
 /** Pick the next unit to train: fill the biggest gap between desired and actual composition, adapting to what the enemy fields. */
 export function chooseUnitKind(cands: readonly string[], counts: Readonly<Record<Role, number>>, intel: Intel, tilt?: Partial<Record<Role, number>>, scoutCap = 1): string | null {
@@ -358,7 +360,7 @@ export function walkerShare(plan: Personality, armoured: boolean): number {
 export const wantsWalker = (walkerValue: number, armyValue: number, share: number, walker: string): boolean => walkerValue < share * (armyValue + unitDef(walker).cost);
 
 /**
- * A factory's choice after its hero, scout, artillery floor and support unit (WLK-7): a walker that is due, `walker`, ahead
+ * A factory's choice after its hero, scout, harass squad (AI-57), artillery floor and counter (WLK-7): a walker that is due, `walker`, ahead
  * of everything in the mix, artillery included; otherwise the Skimmer or the usual choice as skimOr picks.
  */
 export const walkerOr = (walker: string | null, skim: string | null, usual: string | null, artFirst = false): string | null => (artFirst ? skimOr(walker ?? skim, usual) : (walker ?? skimOr(skim, usual)));
@@ -366,12 +368,18 @@ export const walkerOr = (walker: string | null, skim: string | null, usual: stri
 /** The Skimmer, `skim`, in place of a building's usual choice unless that is artillery (SKM-6, AI-19); the usual choice when `skim` is null. */
 export const skimOr = (skim: string | null, usual: string | null): string | null => (skim !== null && (usual === null || roleOf(unitDef(usual)) !== 'art') ? skim : usual);
 
-/** About one tank in this many that the AI trains is a Hornet (HRN-5); Raider, whose army is fast and cheap, one in RAIDER_HORNET_EVERY. */
+/**
+ * About one tank in this many that the AI trains is its fast attacker, a Hornet or a Choir (HRN-5, AI-59), for every
+ * personality: Raider's every second (RAIDER_HORNET_EVERY, HRN-5) went with its harass squad (AI-57), whose fast
+ * attackers count toward this share.
+ */
 export const HORNET_EVERY = 3;
-export const RAIDER_HORNET_EVERY = 2;
-export const hornetEvery = (plan: Personality): number => (plan === 'raider' ? RAIDER_HORNET_EVERY : HORNET_EVERY);
 
-/** Of the kinds a building can train, its fast rocket tank that never crushes (the Aegis Hornet, HRN-1), or null. */
+/**
+ * Of the kinds a building can train, its fast attacker among the tanks: the tank that is neither a hero nor a crusher (the
+ * Aegis Hornet, HRN-1; the Shardborn Choir, SHB-46; AI-59), or null. The Vrax have none (their Glare Skimmer is
+ * anti-armour, SKM-6).
+ */
 export const hornetOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).role === 'tank' && !unitDef(u).hero && !unitDef(u).crusher) ?? null;
 
 /**
@@ -539,9 +547,15 @@ export const GATHER_WAIT = 900;
  */
 export const HOLD_AHEAD = 3;
 export const HOLD_REACH = 5;
-/** A wave comes home when an enemy force worth RECALL_SHARE of its whole army is seen within RECALL_RANGE tiles of its buildings (AI-23). */
+/** A wave comes home when an enemy force worth RECALL_SHARE of its whole army is seen within RECALL_RANGE tiles of its buildings (AI-23; 0.35 since AI-56, was 0.5). */
 export const RECALL_RANGE = 20;
-export const RECALL_SHARE = 0.5;
+export const RECALL_SHARE = 0.35;
+/**
+ * The base defence commits (AI-54 to AI-56; owner, round 10: "it should commit to defence"): within HOME_R tiles of its
+ * buildings its groups never retreat from a fight (HAR-14 counts those that do), and proven harassers firing at its
+ * buildings or haulers are chased up to HOME_R tiles from them (AI-55).
+ */
+export const HOME_R = 16;
 /** How lately (ticks) "seen" means for the recall: what it sees now, or has just seen. */
 export const RECALL_SEEN = 100;
 /** The retreat test counts enemies within this many tiles of the wave's centre (AI-8, AI-23). */
@@ -564,8 +578,6 @@ export const RAID_GUARD_SHARE = 0.5;
  */
 export const BEATEN_MEMORY = 2400;
 export const CONCAVE_STANDOFF = 4;
-/** Support units (the Choir) within this many tiles of a retreating group go back with it (SHB-28). */
-export const SUPPORT_WITH_GROUP = 12;
 /**
  * Cover from proven harassers (AI-45): a defence's cover spot lies behind it, away from the harassers, by their extra reach over
  * the defence plus HARASS_BEHIND tiles (at least DEFENCE_BEHIND); a group within COVER_R tiles of it is under cover and
@@ -619,7 +631,8 @@ export const DETACH_RETURN = 20 * 8;
  * hauler that lost health, or within HAULER_NEAR_R tiles of any hauler, is a raider; haulers it hits or comes that near
  * go somewhere HAULER_SAFE tiles from them all, and back to work once none is within HAULER_FLEE_R tiles of where they
  * stood, or after HAULER_FLEE_MAX ticks at most. A detachment worth GUARD_RATIO times the raiders attack-moves at
- * them, held within GUARD_LEASH tiles of where the raid began (watching GUARD_WATCH tiles round it), its order renewed
+ * them, held within GUARD_LEASH tiles of where the raid began (watching GUARD_WATCH tiles round it; 14 and 18 since AI-56,
+ * were 10 and 14), its order renewed
  * every GUARD_STEP ticks; with no raider seen for GUARD_RETURN ticks it comes home.
  */
 export const HAULER_HIT_SLACK = 2;
@@ -628,8 +641,8 @@ export const HAULER_FLEE_R = 8;
 export const HAULER_SAFE = 10;
 export const HAULER_FLEE_MAX = 20 * 15;
 export const GUARD_RATIO = 2;
-export const GUARD_LEASH = 10;
-export const GUARD_WATCH = 14;
+export const GUARD_LEASH = 14;
+export const GUARD_WATCH = 18;
 export const GUARD_STEP = 40;
 export const GUARD_RETURN = 20 * 4;
 
@@ -784,6 +797,10 @@ export interface AiStats {
   haulerFlights: number;
   /** Units ordered as the counter to what raided its haulers (AI-53). */
   counterOrders: number;
+  /** Times a group of its units retreated from a fight within HOME_R tiles of its buildings (HAR-14): 0 with rules.commit. */
+  homeRetreats: number;
+  /** Raider's harass squad (AI-57, AI-58): its set-outs, the first one's tick, its targets chosen in the first twelve minutes and how many were economy, and its pullbacks. */
+  harass: SquadStats;
 }
 
 /** Options of an AI beyond difficulty and personality. */
@@ -884,6 +901,14 @@ export interface AiRules {
   haulerCounter: boolean;
   /** (AI-43, AI-44) Ideal hauler counts per mined field and the building crawl to new fields; off: three haulers a refinery, at most eight, and a third refinery at most (AI-18). */
   expand: boolean;
+  /**
+   * (AI-54 to AI-56) Its base defence commits: within HOME_R tiles of its buildings no group retreats from a fight, proven
+   * harassers firing at its buildings or haulers are chased, a raid on its haulers always draws a detachment and a lone
+   * raider firing at them is answered; off: the defence of AI-7, AI-36, AI-45 and AI-52 as before round 10.
+   */
+  commit: boolean;
+  /** (AI-57, AI-58) Raider keeps a harass squad of fast attackers and its army follows Balanced's mix and waves; off: Raider's old raids (AI-14, AI-27 a). */
+  harassSquad: boolean;
 }
 
 export const DEFAULT_RULES: Readonly<AiRules> = {
@@ -928,6 +953,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   haulerGuard: true,
   haulerCounter: true,
   expand: true,
+  commit: true,
+  harassSquad: true,
 };
 
 /** Its infantry squads within SCATTER_R tiles of an enemy crusher it sees scatter (AI-24), each at most once in SCATTER_GAP ticks. */
@@ -989,7 +1016,7 @@ type Ctx = {
   counts: Map<string, number>;
   army: UnitSnap[];
   haulers: UnitSnap[];
-  /** Its whole army for counting: `army` as it was before tanks falling back to its support unit were taken out of it for orders. */
+  /** Its whole army for counting: `army` as it was before Raider's harass squad (AI-57) was taken out of it for orders. */
   strength: UnitSnap[];
 };
 
@@ -1000,9 +1027,9 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0 };
-  /** Its support units (the Shardborn Choir, SHB-15, SHB-28): following, escorting and the tanks' fallback. */
-  protected readonly support: SupportPlan;
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0, homeRetreats: 0, harass: { sorties: 0, firstAt: -1, targets: 0, economy: 0, pullbacks: 0 } };
+  /** Raider's harass squad of fast attackers (AI-57, AI-58); empty for every other AI. */
+  private readonly squad: HarassSquad;
   /** Tanks (heroes aside, Hornets included) it has ordered, for its Hornet share (HRN-5); its Hornets are stats.hornets. */
   private tanksOrdered = 0;
   /** Raider or Doomsday has abandoned its plan and plays as Balanced (AI-16). */
@@ -1147,7 +1174,8 @@ export class AI {
     this.kit = kitOf(faction);
     this.rooted = !!buildingDef(this.kit.refinery).mines;
     this.resonant = Object.values(UNIT_DEFS).some((d) => d.faction === faction && d.resonant === true && d.weapon !== undefined);
-    this.support = new SupportPlan(player, supportOf(faction));
+    this.squad = new HarassSquad(fastAttacker(faction));
+    this.stats.harass = this.squad.stats;
     const r = new Rng(seed * 7919 + player * 104729 + 13);
     const f = (): number => r.int(1000) / 1000;
     this.jitter = { wave: 0.9 + 0.35 * f(), ratio: 1.15 + 0.3 * f(), stage: 11 + Math.floor(4 * f()) };
@@ -1182,11 +1210,11 @@ export class AI {
     this.setupPoints(c);
     this.updatePlan(c);
 
-    // Its support units (the Choir, SHB-15): tanks falling back to one leave the army for this turn, though they still
-    // count as its strength; their orders go first, a share of the budget at most.
-    const mend = this.support.turn(c.tick, own, foes, c.army, this.doctrine.retreats);
-    if (mend.busy.size > 0) c.army = c.army.filter((u) => !mend.busy.has(u.id));
-    const out: Command[] = [...mend.orders.slice(0, Math.max(1, Math.floor(this.diff.maxCommands / 4)))];
+    // Raider's harass squad (AI-57) is no part of the army: no wave, defence, guard or answer takes its units, though they
+    // count as its strength. It is driven after the base defence and the answers to attacks (harassSquad below).
+    this.adoptSquad(c);
+    if (this.squad.ids.size > 0) c.army = c.army.filter((u) => !this.squad.ids.has(u.id));
+    const out: Command[] = [];
     this.form = [];
     // Which enemy units kited lately (AI-39), from where they are now and were at its last decision.
     this.kites.see(c.tick, foes, c.army);
@@ -1201,6 +1229,8 @@ export class AI {
     this.guardHaulers(c, out);
     // Its standing units answer an attack as a group (AI-34); the base defence above takes precedence.
     this.respond(c, out);
+    // Raider's harass squad hits and runs at the enemy economy (AI-58).
+    this.harassSquad(c, out);
     // Scouting goes ahead of building and production in the command budget, or the scout is rarely sent (AI-6, AI-17).
     this.scout(c, out);
     this.structures(c, out);
@@ -1367,16 +1397,15 @@ export class AI {
 
   /**
    * Where a group retreats to (AI-37): the nearest friendly strength, by chooseFallback. The staging point counts while
-   * reinforcements (army units not out, retreating or in the group) or support units stand within GATHER_R of it; each of
+   * reinforcements (army units not out, retreating or in the group) stand within GATHER_R of it; each of
    * its defences offers a spot beside it on its side toward the headquarters; the base is its hold point (AI-23).
    */
   private fallbackFor(c: Ctx, group: readonly UnitSnap[], enemy: { x: number; y: number } | null, lastResort: boolean): { at: { x: number; y: number }; kind: FallbackKind } | null {
     const ids = new Set(group.map((u) => u.id));
     const out = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
     const stage = this.staging as { tx: number; ty: number };
-    const helper = this.support.kind;
     const near = (u: UnitSnap): boolean => dist(u.x / FP, u.y / FP, stage.tx + 0.5, stage.ty + 0.5) <= GATHER_R;
-    const gathering = c.army.some((u) => !ids.has(u.id) && !out.has(u.id) && near(u)) || c.own.some((u) => u.kind === helper && near(u));
+    const gathering = c.army.some((u) => !ids.has(u.id) && !out.has(u.id) && near(u));
     const defences = c.buildings
       .filter((b) => buildingDef(b.kind).weapon)
       .sort((a, b) => a.id - b.id)
@@ -1401,6 +1430,8 @@ export class AI {
    */
   private startRetreat(c: Ctx, group: readonly UnitSnap[], to: { at: { x: number; y: number }; kind: FallbackKind }, out: Command[], run = false): void {
     const m = this.middle(group);
+    // Counted for HAR-14: a retreat from a fight within HOME_R tiles of its buildings (none with rules.commit, AI-54).
+    if (this.atHome(c, m.x, m.y)) this.stats.homeRetreats++;
     const chasers = this.armedNear(c, m.x, m.y, HARASS_R);
     const melee = this.rules.meleeRun ? group.filter((u) => isMelee(u.kind)) : [];
     const ranged = melee.length > 0 ? group.filter((u) => !melee.includes(u)) : group;
@@ -1425,10 +1456,28 @@ export class AI {
       out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
       this.retreats.push(r);
     }
-    // Its support units with the group (the Choir) go back with it, to where it falls back to.
-    const kind = this.support.kind;
-    const mend = kind ? c.own.filter((u) => u.kind === kind && dist(u.x / FP, u.y / FP, m.x, m.y) <= SUPPORT_WITH_GROUP).map((u) => u.id) : [];
-    if (mend.length > 0) out.push({ type: 'move', player: this.player, units: mend, ...at });
+  }
+
+  /** Whether a point (tiles) lies within HOME_R tiles of its buildings (AI-54, HAR-14). */
+  private atHome(c: Ctx, x: number, y: number): boolean {
+    return c.buildings.some((b) => edgeDist(b, x, y) <= HOME_R);
+  }
+
+  /** Whether its defence commits there (AI-54): rules.commit, within HOME_R tiles of its buildings; never the steamroll opponent (HAR-5). */
+  private commits(c: Ctx, x: number, y: number): boolean {
+    return this.rules.commit && this.doctrine.retreats && this.atHome(c, x, y);
+  }
+
+  /** Whether its defence commits where these units stand (AI-54): at their middle, as startRetreat counts HAR-14. */
+  private commitsAt(c: Ctx, units: readonly UnitSnap[]): boolean {
+    if (units.length === 0) return false;
+    const m = this.middle(units);
+    return this.commits(c, m.x, m.y);
+  }
+
+  /** Whether an enemy unit is firing at one of its buildings or haulers (AI-55, AI-56). */
+  private hitsEconomy(c: Ctx, f: UnitSnap): boolean {
+    return f.target >= 0 && (c.buildings.some((b) => b.id === f.target) || c.haulers.some((h) => h.id === f.target));
   }
 
   /** These units leave every concave they hold (AI-42), and lose any slot order given them this decision (AI-47). */
@@ -1488,7 +1537,7 @@ export class AI {
 
   /**
    * Its standing units answer an attack as a group (AI-34). A unit of its army not out on a wave, raid or strike group (nor
-   * retreating, nor falling back to its support unit) that has less health than at its last decision has been hit. With the
+   * retreating, nor in Raider's harass squad, AI-57) that has less health than at its last decision has been hit. With the
    * armed enemy units it sees within RESPONSE_R tiles of the hit units (the attackers) and its other such units within
    * RESPONSE_R tiles of them (the group), it judges the fight (judge):
    * - overwhelmed (AI-36): the group retreats to friendly strength (AI-37);
@@ -1554,7 +1603,8 @@ export class AI {
       const m = this.middle(members);
       const harassed = r.mode !== 'counter';
       const foes = harassed ? this.armedNear(c, m.x, m.y, HARASS_R) : within(members);
-      if (harassed && r.mode !== 'hold' && foes.length > 0 && c.tick - r.since >= HARASS_PATIENCE && this.armyPower(members) < r.start) {
+      // Within HOME_R tiles of its buildings it never falls back (AI-54).
+      if (harassed && r.mode !== 'hold' && foes.length > 0 && c.tick - r.since >= HARASS_PATIENCE && this.armyPower(members) < r.start && !this.commits(c, m.x, m.y)) {
         // Not pushed off in time, and still losing: it falls back onto friendly strength (AI-40, AI-37).
         drop();
         this.stats.harassResponses.fallBack++;
@@ -1710,13 +1760,15 @@ export class AI {
     const g = this.middle(group);
     const a = this.middle(attackers);
     const mine = this.armyPower(group);
-    if (this.rules.overwhelm) {
+    // Within HOME_R tiles of its buildings it commits (AI-54): no retreat, for being overwhelmed or onto cover.
+    const atBase = this.commits(c, g.x, g.y);
+    if (!atBase && this.rules.overwhelm) {
       const enemy = freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, g.x, g.y, OVERWHELM_R);
       if (isOverwhelmed(mine, defencePower(c.buildings, g.x, g.y, OVERWHELM_R), enemy)) {
         const to = this.fallbackFor(c, group, a, false);
         if (to) return { mode: 'retreat', to };
       }
-    } else {
+    } else if (!atBase) {
       const theirs = this.armyPower(attackers);
       if (theirs > mine && canOutrun(group, attackers)) {
         const to = this.refuge(c, group, a, theirs, rest);
@@ -1735,7 +1787,7 @@ export class AI {
           this.stats.cover.hold++;
           return { mode: 'hold', to: spot, foe };
         }
-        if (spot) {
+        if (spot && !atBase) {
           this.stats.cover.run++;
           return { mode: 'retreat', to: { at: spot, kind: 'defence' }, run: true };
         }
@@ -2282,8 +2334,7 @@ export class AI {
     if (this.picket >= 0) counts.scout++;
     const queued = new Map<string, number>();
     for (const b of c.buildings) for (const q of b.queue) if (!BUILDING_DEFS[q.kind]) queued.set(q.kind, (queued.get(q.kind) ?? 0) + 1);
-    // Support units (the Choir) are not part of the fighting mix (SHB-28).
-    for (const [kind, n] of queued) if (!isSupport(kind)) counts[roleOf(unitDef(kind))] += n;
+    for (const [kind, n] of queued) counts[roleOf(unitDef(kind))] += n;
     return { counts, queued };
   }
 
@@ -2325,7 +2376,8 @@ export class AI {
     const gunCap = steamroll ? this.rules.artilleryCap : artilleryInProduction(this.rules.artilleryCap, c.army.length);
     for (const b of c.buildings) for (const q of b.queue) if (UNIT_DEFS[q.kind] && roleOf(unitDef(q.kind)) === 'art') guns++;
     const urgent = this.urgent(c);
-    const tilt = this.plan === 'raider' ? RAIDER_TILT : this.plan === 'doomsday' ? TECH_TILT : undefined;
+    // Raider beside its harass squad trains Balanced's mix with its extra scouts (AI-57); its old raids leaned to infantry (AI-14).
+    const tilt = this.oldRaids ? RAIDER_TILT : this.plan === 'raider' ? RAIDER_SQUAD_TILT : this.plan === 'doomsday' ? TECH_TILT : undefined;
     const rifles = this.plan === 'doomsday' ? infantryNeeded(this.intelSummary(c, RIFLE_INTEL)) : 0;
     // Doomsday saving for its superweapon does not spend on the floor (AI-15, AI-19).
     const floor = doom && next === this.kit.superweapon ? 0 : artilleryNeeded(intel);
@@ -2364,7 +2416,7 @@ export class AI {
     let artValue = 0;
     const tally = (kind: string, n: number): void => {
       const d = unitDef(kind);
-      if (!d.weapon || d.capacity !== undefined || d.role === 'support') return;
+      if (!d.weapon || d.capacity !== undefined) return;
       armyValue += d.cost * n;
       if (d.walker) walkerValue += d.cost * n;
       if (d.role === 'heavyinf') heavyValue += d.cost * n;
@@ -2382,11 +2434,12 @@ export class AI {
     // Heavy infantry once the lab stands (HVY-4): about `hvyShare` of the army's value, more against crushers.
     const hvyShare = heavyInfantryShare(intel);
 
-    // Its support unit (the Choir): one per CHOIR_PER armed heavy-armour units, alive and queued, at most CHOIR_MAX (SHB-28).
-    let supportWant = this.supportWant(c, queued);
-    // Hornets in its tank share (HRN-5): about one tank in HORNET_EVERY it trains (Raider RAIDER_HORNET_EVERY), counting
-    // the tanks ordered so far and those picked in this pass.
-    const every = hornetEvery(this.plan);
+    // Raider's harass squad (AI-57): its fast attackers, ahead of the mix, until the squad has squadSize, alive and queued.
+    const fast = this.squadOn ? fastAttacker(this.faction) : null;
+    let squadWant = fast === null ? 0 : squadSize(c.tick) - this.squad.ids.size - (queued.get(fast) ?? 0);
+    // Its fast attacker in its tank share (HRN-5, AI-59): about one tank in HORNET_EVERY it trains, counting the tanks
+    // ordered so far (the harass squad's too) and those picked in this pass.
+    const every = HORNET_EVERY;
     let tanksSoFar = this.tanksOrdered;
     let hornetsSoFar = this.stats.hornets;
     // The counter to what raided its haulers lately (AI-53): a few of it, alive and queued, while they are remembered.
@@ -2420,11 +2473,8 @@ export class AI {
       const scout = scoutWanted && scoutKind !== null && allowed.includes(scoutKind) ? scoutKind : undefined;
       // The counter to its haulers' raiders (AI-53), below its floor, after the rifle and artillery floors (AI-15, AI-19).
       const counterNow = counter !== null && counterHave < counter.floor && allowed.includes(counter.kind) ? counter.kind : undefined;
-      // A support unit (the Choir) only when it is wanted, affordable now and not out of savings for the lab or a
-      // superweapon (AI-22, SHB-28); otherwise the building trains what it would have.
-      const helperKind = this.support.kind;
-      const helperCost = helperKind ? unitDef(helperKind).cost + (urgent || (b.queue.length === 0 && !steamroll) ? 0 : hold) : Infinity;
-      const helper = supportWant > 0 && helperKind !== null && allowed.includes(helperKind) && !(saving && !urgent) && c.credits >= helperCost ? helperKind : undefined;
+      // The harass squad's fast attacker (AI-57), when the squad is short of one.
+      const squadNow = squadWant > 0 && fast !== null && allowed.includes(fast) ? fast : undefined;
       // The Skimmer only against armour (SKM-6): then it is in this building's mix as its anti-armour choice, and it comes
       // ahead of the rest of the mix (not of artillery) unless the enemy is infantry-heavy by count, which crushers answer (BAL-6).
       const skimmer = skimmerOf(allowed);
@@ -2444,38 +2494,29 @@ export class AI {
       const brute = skimFirst && this.rules.screen ? allowed.find((k) => unitDef(k).crusher && !unitDef(k).hero && !unitDef(k).walker) : undefined;
       const have = (k: string): number => c.own.filter((u) => u.kind === k).length + (queued.get(k) ?? 0);
       const screen = brute !== undefined && skimmer !== null && have(brute) < Math.floor(have(skimmer) / SCREEN_PER) ? brute : undefined;
-      // Support units are not part of the fighting mix (SHB-28).
       const usual = (): string | null =>
         hornetOr(
           wantsHornet(tanksSoFar, hornetsSoFar, every) ? hornet : null,
           extraScouts > 0
-            ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !isSupport(k)), counts, intel, tilt, slots + RAIDER_SCOUTS)
-            : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !isSupport(k) && k !== scoutKind), counts, intel, tilt),
+            ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero), counts, intel, tilt, slots + RAIDER_SCOUTS)
+            : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && k !== scoutKind), counts, intel, tilt),
         );
       const pick: string | null = this.doctrine.pick
-        ? this.doctrine.pick(b.kind, allowed.filter((k) => !isSupport(k) || k === helper), haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
+        ? this.doctrine.pick(b.kind, allowed, haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
         : b.kind === this.kit.factory && haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore) > 0 && allowed.includes(this.kit.hauler)
           ? this.kit.hauler
           : (scout ??
+            squadNow ??
             hero ??
             rifle ??
             gun ??
             counterNow ??
-            helper ??
             walkerOr(walkerNow ?? heavyNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
       if (walkerNow !== null) {
         this.stats.walkerPasses.wanted++;
         if (pick !== walkerNow) this.stats.walkerPasses.instead[pick ?? '-'] = (this.stats.walkerPasses.instead[pick ?? '-'] ?? 0) + 1;
       }
       if (!pick) continue;
-      if (isSupport(pick)) {
-        // A support unit: bought like any unit, but outside the fighting mix (SHB-28).
-        if (c.credits < helperCost) continue;
-        c.credits -= unitDef(pick).cost;
-        out.push({ type: 'produce', player: this.player, source: b.id, kind: pick });
-        supportWant--;
-        continue;
-      }
       // Doomsday does not flood the field with cheap infantry beyond its rifle floor: tanks and artillery set the pace (AI-15).
       if (doom && !rifle && pick !== skimmer && pick !== counterNow && (roleOf(unitDef(pick)) === 'inf' || roleOf(unitDef(pick)) === 'at') && this.doomCaps(counts, rifles, urgent)) continue;
       const cost = unitDef(pick).cost;
@@ -2493,6 +2534,7 @@ export class AI {
       if (pick === hornet) hornetsSoFar++;
       if (pick === this.kit.hauler || unitDef(pick).hero) queued.set(pick, (queued.get(pick) ?? 0) + 1);
       if (pick === scout) scoutWanted = false;
+      if (pick === squadNow) squadWant--;
       if (pick === counterNow) {
         counterHave++;
         this.stats.counterOrders++;
@@ -2509,7 +2551,7 @@ export class AI {
 
   /**
    * The counter to the enemy units that hit its haulers in the last COUNTER_MEMORY ticks (AI-53), and how many of it to
-   * keep (counterFloor), or null: of its faction's armed kinds it can train now (heroes, haulers, support units and
+   * keep (counterFloor), or null: of its faction's armed kinds it can train now (heroes, haulers and
    * weapons with a minimum range apart: artillery cannot hit what is beside it, CMB-19), the best answer by the data
    * (counterPick). The steamroll and tank-spam opponents train by their own rules (HAR-5, HAR-7).
    */
@@ -2531,21 +2573,6 @@ export class AI {
     const kind = Object.keys(UNIT_DEFS).find((k) => unitDef(k).hero && unitDef(k).faction === this.faction);
     if (!kind || !this.doctrine.trains(kind) || queued.has(kind) || c.own.some((u) => u.kind === kind)) return null;
     return unitDef(kind).requires.every((r) => c.buildings.some((b) => b.kind === r)) && c.buildings.some((b) => b.kind === unitDef(kind).builtAt) ? kind : null;
-  }
-
-  /**
-   * How many more support units it wants: the Shardborn's Choir, one per CHOIR_PER armed heavy-armour units (walkers
-   * included, heroes aside), alive and queued, at most CHOIR_MAX, less those it has or has queued (SHB-28). The Aegis and
-   * Vrax have none.
-   */
-  private supportWant(c: Ctx, queued: ReadonlyMap<string, number>): number {
-    const kind = this.support.kind;
-    if (!kind) return 0;
-    // Raider's fast, cheap raiding army has no place for a slow support unit: none while it plays Raider (AI-14, SHB-28).
-    if (this.plan === 'raider' && this.doctrine.pick === undefined) return 0;
-    let counted = c.own.filter((u) => countsForChoir(u.kind)).length;
-    for (const [k, n] of queued) if (countsForChoir(k)) counted += n;
-    return choirsWanted(counted, c.own.filter((u) => u.kind === kind).length + (queued.get(kind) ?? 0));
   }
 
   private haulerTarget(c: Ctx): number {
@@ -2763,9 +2790,12 @@ export class AI {
   // ---------------------------------------------------------------- army
 
   private defendBase(c: Ctx, out: Command[]): void {
-    const threats = c.foes.filter((u) => unitDef(u.kind).weapon && c.buildings.some((b) => dist(tileOf(u.x), tileOf(u.y), b.tx, b.ty) <= 16));
+    const threats = c.foes.filter((u) => unitDef(u.kind).weapon && c.buildings.some((b) => dist(tileOf(u.x), tileOf(u.y), b.tx, b.ty) <= HOME_R));
     const power = this.armyPower(threats);
-    if (threats.length === 0 || (power < 180 && threats.length < 2)) {
+    // The defence commits (AI-54 to AI-56); the steamroll opponent keeps its old defence (HAR-5).
+    const commit = this.rules.commit && this.doctrine.retreats;
+    // A lone raider of any price firing at a building or hauler is answered (AI-56); other lone cheap units are left to the answer of AI-34.
+    if (threats.length === 0 || (power < 180 && threats.length < 2 && !(commit && threats.some((f) => this.hitsEconomy(c, f))))) {
       this.detachHome(c, out);
       return;
     }
@@ -2801,7 +2831,7 @@ export class AI {
     this.stats.defends++;
     const t = { x: cx / FP, y: cy / FP };
     const m = this.middle(units);
-    if (this.doctrine.retreats && this.rules.overwhelm) {
+    if (this.doctrine.retreats && this.rules.overwhelm && !commit) {
       // Overwhelmed at home (AI-36): it falls back to friendly strength (AI-37), and holds there in its concave.
       const enemy = freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, t.x, t.y, OVERWHELM_R);
       if (isOverwhelmed(this.armyPower(units), defencePower(c.buildings, t.x, t.y, OVERWHELM_R), enemy)) {
@@ -2811,7 +2841,41 @@ export class AI {
         return;
       }
     }
-    if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.provenHarassers(c, threats, units)) {
+    // Proven harassers (AI-45) at its base: its units that can catch them chase them when they are enough to (AI-40), or
+    // whenever the harassers fire at its buildings or haulers (AI-55); the rest hold beside its defence nearest them, moving
+    // there in a body, not retreating (AI-54); with no defence to hold by, they go at the harassers below.
+    let left = units;
+    if (commit && this.rules.harass && this.rules.harassCover && this.provenHarassers(c, threats, units)) {
+      this.harassedAt = c.tick;
+      // Firing at its buildings or haulers, they are chased up to HOME_R tiles from its buildings; else, as AI-45, no
+      // farther than HARASS_LEASH tiles from where its army belongs.
+      const firing = threats.some((f) => this.hitsEconomy(c, f));
+      const a = harassAnswer(units, threats);
+      const chasers = a.mode === 'chase' ? a.chasers : firing ? catchers(units, threats) : [];
+      const anchor = this.anchor(c);
+      if (chasers.length > 0) {
+        this.stats.harassResponses.chase++;
+        this.stats.cover.chase++;
+        const to = firing ? t : leashed(anchor, t, HARASS_LEASH);
+        // Chasers beyond the leash, not on their way back within it, are called back (as AI-51).
+        const far = (x: number, y: number): boolean => (firing ? !c.buildings.some((b) => edgeDist(b, x, y) <= HOME_R + 1) : dist(x, y, anchor.x, anchor.y) > HARASS_LEASH + 1);
+        const strays = chasers.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5)));
+        const going = chasers.filter((u) => !strays.includes(u));
+        if (strays.length > 0) out.push({ type: 'move', player: this.player, units: strays.map((u) => u.id), x: Math.floor(anchor.x) * FP + FP / 2, y: Math.floor(anchor.y) * FP + FP / 2 });
+        if (going.length > 0) out.push({ type: 'attackmove', player: this.player, units: going.map((u) => u.id), x: Math.floor(to.x) * FP + FP / 2, y: Math.floor(to.y) * FP + FP / 2 });
+        left = units.filter((u) => !chasers.includes(u));
+        if (left.length === 0) return;
+      }
+      const lm = this.middle(left);
+      const spot = this.coverSpot(c, lm, t, Math.max(...threats.map((f) => reachOf(f.kind))));
+      if (spot) {
+        this.takeCover(c, spot);
+        this.stats.harassResponses.hold++;
+        this.stats.cover.hold++;
+        if (!this.formUp(c, left, spot, t, 'move', 40)) out.push({ type: 'move', player: this.player, units: left.map((u) => u.id), x: Math.floor(spot.x) * FP + FP / 2, y: Math.floor(spot.y) * FP + FP / 2 });
+        return;
+      }
+    } else if (this.doctrine.retreats && this.rules.harass && this.rules.harassCover && this.provenHarassers(c, threats, units)) {
       this.harassedAt = c.tick;
       const to = leashed(this.anchor(c), t, HARASS_LEASH);
       if (harassAnswer(units, threats).mode === 'chase') {
@@ -2837,10 +2901,14 @@ export class AI {
         return;
       }
     }
-    // Close to the threat, it meets it in a concave (AI-42) a little short of its middle.
-    const d = dist(m.x, m.y, t.x, t.y);
-    if (d <= CONCAVE_R && this.formUp(c, units, toward(m, t, Math.max(0, d - CONCAVE_STANDOFF)), t, 'attackmove', 40)) return;
-    out.push({ type: 'attackmove', player: this.player, units: units.map((u) => u.id), x: Math.round(cx), y: Math.round(cy) });
+    // Close to the threat, it meets it in a concave (AI-42) a little short of its middle; committed, not once the threat
+    // can reach its buildings: then it goes straight at it (AI-54).
+    const lm = left === units ? m : this.middle(left);
+    const d = dist(lm.x, lm.y, t.x, t.y);
+    const atWalls = commit && threats.some((f) => c.buildings.some((b) => edgeDist(b, f.x / FP, f.y / FP) <= reachOf(f.kind)));
+    if (!atWalls && d <= CONCAVE_R && this.formUp(c, left, toward(lm, t, Math.max(0, d - CONCAVE_STANDOFF)), t, 'attackmove', 40)) return;
+    if (atWalls) this.leaveConcaves(new Set(left.map((u) => u.id)));
+    out.push({ type: 'attackmove', player: this.player, units: left.map((u) => u.id), x: Math.round(cx), y: Math.round(cy) });
   }
 
   /**
@@ -2933,9 +3001,9 @@ export class AI {
    *   HAULER_FLEE_MAX ticks at most; not when the whole raid is over.
    * - A detachment of its standing units (none on a wave, raid, strike group, retreat, group answer or AI-49 detachment)
    *   that can hit a raider, worth GUARD_RATIO times the raiders it sees: the quickest to reach them first, of those that
-   *   can catch them (AI-40) when they are worth enough, else of all. None is sent unless its standing units can be worth
-   *   GUARD_RATIO times both the raiders and the enemy power seen lately within OVERWHELM_R tiles of them (AI-35): a
-   *   raiding party, not the head of an army. It attack-moves at the raiders' middle, no farther than GUARD_LEASH tiles
+   *   can catch them (AI-40) when they are worth enough, else of all, whatever enemy power is near (AI-56; with
+   *   rules.commit off none is sent unless its standing units can be worth GUARD_RATIO times both the raiders and the
+   *   enemy power seen lately within OVERWHELM_R tiles of them, AI-35). It attack-moves at the raiders' middle, no farther than GUARD_LEASH tiles
    *   from where the raid began, the order renewed every GUARD_STEP ticks or when that point moves 5 tiles. Its units
    *   more than GUARD_LEASH + 1 tiles from there and not on their way back within that (an attack-moving unit chases what
    *   it fights) are called back with a plain move, as AI-51 does.
@@ -3013,8 +3081,10 @@ export class AI {
         });
       };
       const pool = c.army.filter((u) => !busy.has(u.id) && !raid.ids.has(u.id) && reaches(u));
+      // Committed (AI-56), it always sends its best detachment, whatever enemy power is near; else only when its standing
+      // units can be worth GUARD_RATIO times that power too (AI-52).
       const known = Math.max(power, freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, mid.x, mid.y, OVERWHELM_R));
-      if (worth + this.armyPower(pool) >= GUARD_RATIO * known) {
+      if (this.rules.commit || worth + this.armyPower(pool) >= GUARD_RATIO * known) {
         const quick = catchers(pool, foes);
         const from = worth + this.armyPower(quick) >= GUARD_RATIO * power ? quick : pool;
         const eta = (u: UnitSnap): number => dist(u.x / FP, u.y / FP, mid.x, mid.y) / Math.max(1, unitDef(u.kind).speed);
@@ -3134,6 +3204,89 @@ export class AI {
   /** The kinds of the enemy units that hit its haulers in the last COUNTER_MEMORY ticks (AI-53), one per unit. For tests too. */
   get raiderKinds(): string[] {
     return [...this.raiders.values()].map((r) => r.kind);
+  }
+
+  /** Whether this AI keeps a harass squad (AI-57): Raider with rules.harassSquad; never the steamroll or tank-spam opponents (HAR-5, HAR-7). */
+  private get squadOn(): boolean {
+    return this.personality === 'raider' && this.rules.harassSquad && this.doctrine.retreats && this.doctrine.pick === undefined;
+  }
+
+  /** Raider's old raids (AI-14, AI-27 a): while it plays Raider with rules.harassSquad off. */
+  private get oldRaids(): boolean {
+    return this.plan === 'raider' && !this.squadOn;
+  }
+
+  /** Its harass squad (AI-57) takes free fast attackers of its army (none on a wave, retreat, answer, guard or detachment) until it has squadSize. */
+  private adoptSquad(c: Ctx): void {
+    if (!this.squadOn) return;
+    const busy = new Set([
+      ...(this.wave?.members ?? []),
+      ...this.squads.flatMap((s) => [...s.members]),
+      ...this.retreats.flatMap((r) => [...r.members]),
+      ...this.responses.flatMap((r) => [...r.members]),
+      ...this.guarding(),
+      ...(this.detachment?.ids ?? []),
+    ]);
+    this.squad.adopt(
+      c.army.filter((u) => !busy.has(u.id)),
+      squadSize(c.tick),
+    );
+  }
+
+  /**
+   * Raider's harass squad (AI-58): its targets are the parts of the enemy economy it knows (AI-14: refineries and haulers
+   * seen lately, nearest its staging point first; unseen, the field nearest the enemy start), then the other enemy
+   * buildings it knows but defences, passing over those it has seen guarded by defenders worth RAID_GUARD_SHARE of the
+   * squad (AI-23 e). A member mends at its nearest Motor Pool (repair drones, DRN-1) or Monolith (SHB-47) within HOME_R
+   * tiles of its buildings, else at its staging point (a Skimmer regenerates anywhere).
+   */
+  private harassSquad(c: Ctx, out: Command[]): void {
+    if (!this.squadOn || this.squad.ids.size === 0) return;
+    const stage = this.staging as { tx: number; ty: number };
+    const members = c.own.filter((u) => this.squad.ids.has(u.id));
+    const value = members.reduce((s, u) => s + unitDef(u.kind).cost, 0);
+    const may = (t: { tx: number; ty: number }): boolean => !this.rules.raidGuard || this.guarded(c, t) < RAID_GUARD_SHARE * value;
+    const targets: SquadTarget[] = this.economyTargets(c)
+      .filter(may)
+      .map((t) => ({ ...t, economy: true }));
+    const rest = c.enemyBuildings
+      .filter((b) => !buildingDef(b.kind).weapon && !buildingDef(b.kind).refinery)
+      .map((b) => ({ tx: b.tx + Math.floor(buildingDef(b.kind).w / 2), ty: b.ty + Math.floor(buildingDef(b.kind).h / 2), id: b.id }))
+      .sort((a, b) => dist(a.tx, a.ty, stage.tx, stage.ty) - dist(b.tx, b.ty, stage.tx, stage.ty) || a.id - b.id);
+    for (const b of rest) if (may(b)) targets.push({ tx: b.tx, ty: b.ty, economy: false });
+    const home = (x: number, y: number): boolean => c.buildings.some((b) => edgeDist(b, x, y) <= HOME_R);
+    const menders: { x: number; y: number }[] = [];
+    for (const b of c.buildings) {
+      const d = buildingDef(b.kind);
+      if (!d.drones) continue;
+      // Beside its footprint on the side toward the headquarters, within the drones' reach (DRN-5).
+      const bx = b.tx + d.w / 2;
+      const by = b.ty + d.h / 2;
+      const l = dist(bx, by, this.centre.x, this.centre.y) || 1;
+      const k = Math.max(d.w, d.h) / 2 + 1;
+      const t = this.nearestFree(Math.floor(bx + (k * (this.centre.x - bx)) / l), Math.floor(by + (k * (this.centre.y - by)) / l));
+      menders.push({ x: t.tx + 0.5, y: t.ty + 0.5 });
+    }
+    const monoliths = c.own.filter((u) => unitDef(u.kind).repair?.area && home(u.x / FP, u.y / FP)).map((u) => ({ x: u.x / FP, y: u.y / FP }));
+    const mendAt = (u: UnitSnap): { x: number; y: number } => {
+      const d = unitDef(u.kind);
+      const spots = d.regen ? [] : [...(d.squad ? [] : menders), ...monoliths];
+      const x = u.x / FP;
+      const y = u.y / FP;
+      const best = spots.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y))[0];
+      return best ?? { x: stage.tx + 0.5, y: stage.ty + 0.5 };
+    };
+    out.push(...this.squad.turn({ player: this.player, tick: c.tick, mapW: c.snap.mapWidth, mapH: c.snap.mapHeight, members, foes: c.foes, enemyBuildings: c.enemyBuildings, targets, staging: stage, mendAt }));
+  }
+
+  /** Raider's harass squad's units (AI-57): for measurement (the harness's SquadTrade). */
+  get squadIds(): ReadonlySet<number> {
+    return this.squad.ids;
+  }
+
+  /** Raider's harass squad (AI-57): its units, those mending, what it is doing and its target. For tests only. */
+  get squadState(): { ids: number[]; mending: number[]; mode: 'home' | 'out' | 'back'; target: SquadTarget | null } {
+    return { ids: [...this.squad.ids], mending: [...this.squad.mending], mode: this.squad.mode, target: this.squad.target };
   }
 
   private nearestEnemyBuilding(c: Ctx, tx: number, ty: number): BuildingSnap | null {
@@ -3416,11 +3569,12 @@ export class AI {
     if (threatened || c.tick < this.waveCooldown) return;
     // In its opening a resonant army sets out only with heavy armour at its front (SHB-27): its light units alone,
     // which fight worst at equal cost, hold at home. Raider's raids are light units by design (AI-14).
-    if (this.resonant && ordinary && this.plan !== 'raider' && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
+    if (this.resonant && ordinary && !this.oldRaids && c.tick < OPENING_HOLD_UNTIL && !free.some((u) => isFrontLine(u.kind))) return;
     // Doomsday builds up its army at home to defend until its superweapon stands, unless that army grows very big (AI-15).
     if (this.plan === 'doomsday' && ordinary && !c.buildings.some((b) => buildingDef(b.kind).superweapon) && this.armyPower(free) < DOOM_HOLD_MAX) return;
     const p = inSquad.size > 0 ? this.armyPower(free) : own;
-    const raiding = this.plan === 'raider';
+    // Raider's old raids (AI-14, AI-27 a); beside its harass squad its army waves as Balanced's does (AI-57).
+    const raiding = this.oldRaids;
     const sw = c.buildings.find((b) => buildingDef(b.kind).superweapon && b.charge >= 100);
     // Doomsday with a charged superweapon sends its wave at what it will strike (AI-15).
     const striking = this.plan === 'doomsday' && sw !== undefined;
@@ -3489,7 +3643,7 @@ export class AI {
     // Balanced and Doomsday send a strike group of fast units beside the main wave (AI-27 b): not part of the wave.
     const main = !raiding && ordinary && !launch;
     // It leaves a wave of at least STRIKE_WAVE_MIN units behind it, never a lone one, or the fast units go with the wave.
-    const hitOf = main && this.rules.strikeGroup && (this.plan === 'balanced' || this.plan === 'doomsday') && this.squads.length === 0 ? this.strikeGroupOf(c, setOut, target) : null;
+    const hitOf = main && this.rules.strikeGroup && (this.plan === 'balanced' || this.plan === 'doomsday' || this.squadOn) && this.squads.length === 0 ? this.strikeGroupOf(c, setOut, target) : null;
     const hit = hitOf && setOut.length - hitOf.units.length >= STRIKE_WAVE_MIN ? hitOf : null;
     const wave = hit ? setOut.filter((u) => !hit.units.includes(u)) : setOut;
     this.stats.waves++;
@@ -3752,12 +3906,18 @@ export class AI {
       this.recallPoint = holdAt;
       order('attackmove', members, holdAt.tx, holdAt.ty);
       return 'recalled';
+    } else if (members.length > 0 && this.commitsAt(c, members) && (members.length <= 2 || (!committed && (p <= 0.45 * (this.rules.wavePeak ? g.peak : g.start) || swamped)))) {
+      // Beaten or overwhelmed within HOME_R tiles of its buildings, it does not retreat (AI-54): it ends and its units
+      // fight at the hold point with the base defence.
+      const holdAt = this.holdPoint(c);
+      order('attackmove', members, holdAt.tx, holdAt.ty);
+      return members.length === 0 ? 'gone' : 'recalled';
     } else if (members.length <= 2 || (!committed && (p <= 0.45 * (this.rules.wavePeak ? g.peak : g.start) || swamped))) {
       // A beaten or overwhelmed group falls back (AI-8, AI-23, AI-36); a strike group's units rejoin the army (AI-27).
       this.stats.retreats++;
       this.fallBack(c, g, members, Math.max(local, this.enemyPowerNear(c, Math.floor(cx), Math.floor(cy), LOCAL_R)), h);
       return 'beaten';
-    } else if (harassed && g.harassSince !== undefined && c.tick - g.harassSince >= HARASS_PATIENCE && p < (g.harassStart ?? 0)) {
+    } else if (harassed && g.harassSince !== undefined && c.tick - g.harassSince >= HARASS_PATIENCE && p < (g.harassStart ?? 0) && !this.commitsAt(c, members)) {
       // Harassers it has not pushed off in time while it still loses value: it falls back out of their range (AI-40).
       this.stats.retreats++;
       this.stats.harassResponses.fallBack++;
@@ -3776,7 +3936,7 @@ export class AI {
     if (near && !known) {
       const nb = this.nearestEnemyBuilding(c, Math.floor(cx), Math.floor(cy));
       // A raid, or a strike group, moves on to the next part of the economy it knows of (AI-14, AI-27).
-      const t = (this.plan === 'raider' || g.kind !== 'wave' ? this.economyTarget(c) : null) ?? (nb ? { tx: nb.tx, ty: nb.ty } : this.searchPoint(c));
+      const t = (this.oldRaids || g.kind !== 'wave' ? this.economyTarget(c) : null) ?? (nb ? { tx: nb.tx, ty: nb.ty } : this.searchPoint(c));
       g.tx = t.tx;
       g.ty = t.ty;
       if (g.via) {

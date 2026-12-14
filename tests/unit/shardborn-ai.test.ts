@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AI, chooseUnitKind, DIFFICULTIES, roleOf, walkerShare, type Intel, type Role } from '../../src/ai/ai';
 import { kitOf } from '../../src/ai/kit';
-import { isSupport, SupportPlan, supportOf } from '../../src/ai/support';
 import { buildingDef, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { HIGH_FLYER } from '../../src/data/shardborn';
-import { createGame, FP, snapshot, submit, tick, type UnitSnap } from '../../src/sim';
+import { createGame, FP, snapshot, submit, tick } from '../../src/sim';
 
 /**
  * The AI plays the Shardborn its own way (spec 035, milestone 2): the rules read from the data (a refinery that mines, a
@@ -120,16 +119,25 @@ describe('SHB-23: rooted expansion', () => {
 });
 
 describe('The AI has no support unit any more (SHB-48)', () => {
-  it('SHB-48: the AI support rules (SHB-28) and the escort (SHB-15) are retired: no faction has a support kind, the Monolith with its aura is not one, and a support plan with none gives no orders', () => {
-    for (const f of ['human', 'alien', 'crystal'] as const) expect(supportOf(f), f).toBeNull();
-    expect(isSupport('shb_monolith')).toBe(false);
-    expect(isSupport('shb_choir')).toBe(false);
+  it('SHB-48: the AI support rules (SHB-28) and the escort (SHB-15) are retired: no kind has the support role, the Monolith with its aura is a walker, and a damaged Shardborn tank never falls back to a Choir', () => {
     expect(Object.values(UNIT_DEFS).some((d) => d.role === 'support')).toBe(false);
-    const snap = (id: number, owner: number, kind: string, x: number, y: number, extra: Partial<UnitSnap> = {}): UnitSnap => ({ id, owner, kind, x: x * FP + FP / 2, y: y * FP + FP / 2, hp: unitDef(kind).hp, dest: null, load: 0, rank: 0, target: -1, ...extra });
-    const plan = new SupportPlan(0, supportOf('crystal'));
-    const choir = snap(2, 0, 'shb_choir', 5, 10);
-    const geode = snap(3, 0, 'shb_geode', 18, 10, { target: 50, hp: 10 });
-    const foe = snap(50, 1, 'hum_tank', 22, 10);
-    expect(plan.turn(0, [choir, geode], [foe], [geode, choir], true)).toEqual({ orders: [], busy: new Set() });
+    expect(unitDef('shb_monolith').role).toBe('walker');
+    expect(unitDef('shb_choir').role).toBe('tank');
+    // A Balanced Shardborn AI with a badly hurt Geode beside a Choir: no order sends the Geode to the Choir.
+    const cfg = skirmishConfig(6, { factions: ['crystal', 'human'] });
+    const hq = cfg.buildings!.find((b) => b.owner === 0)!;
+    const units = [...(cfg.units ?? []).filter((u) => u.owner !== 0), { owner: 0, kind: 'shb_choir', tx: hq.tx + 8, ty: hq.ty + 8 }, { owner: 0, kind: 'shb_geode', tx: hq.tx + 12, ty: hq.ty + 8 }];
+    const g = createGame({ ...cfg, units });
+    const geode = g.state.units.find((u) => u.kind === 'shb_geode')!;
+    geode.hp = 10;
+    const who = new AI(0, 'crystal', DIFFICULTIES.hard, cfg.map, 6, 'balanced', { standingScout: false });
+    const choir = g.state.units.find((u) => u.kind === 'shb_choir')!;
+    for (let i = 0; i < 5; i++) {
+      for (const c of who.think(snapshot(g, 0))) {
+        if ((c.type === 'move' || c.type === 'attackmove') && c.units.includes(geode.id)) expect(Math.hypot(c.x - choir.x, c.y - choir.y) / FP, 'geode sent to the choir').toBeGreaterThan(3);
+        submit(g, c);
+      }
+      for (let t = 0; t < 8; t++) tick(g);
+    }
   });
 });

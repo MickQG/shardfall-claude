@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, DIFFICULTIES, artilleryInProduction, GROWTH_BANK, GROWTH_MAX, HORNET_EVERY, hornetEvery, hornetOf, hornetOr, LAB_FROM, PERSONALITIES, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, RAIDER_HORNET_EVERY, TURRETS_FROM, wantsHornet, type AiRules, type Personality } from '../../src/ai/ai';
+import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, DIFFICULTIES, artilleryInProduction, GROWTH_BANK, GROWTH_MAX, HORNET_EVERY, hornetOf, hornetOr, LAB_FROM, PERSONALITIES, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, TURRETS_FROM, wantsHornet, type AiRules, type Personality } from '../../src/ai/ai';
+import { fastAttacker, fastAttackerOf } from '../../src/ai/raid';
 import { STEAMROLL_TUNING, SteamrollAI, TANKSPAM } from '../../src/ai/steamroll';
 import { UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
@@ -248,11 +249,10 @@ describe('production first (AI-22)', () => {
   });
 });
 
-describe('Hornets in the Aegis tank share (HRN-5)', () => {
-  it('HRN-5: one tank in three is a Hornet (Raider one in two): the Bulwark Tanks first, then the Hornet, in a fixed pattern', () => {
-    expect([HORNET_EVERY, RAIDER_HORNET_EVERY]).toEqual([3, 2]);
-    expect(PERSONALITIES.map(hornetEvery)).toEqual([2, 3, 3]);
-    for (const every of [HORNET_EVERY, RAIDER_HORNET_EVERY]) {
+describe('Hornets in the Aegis tank share (HRN-5, AI-59)', () => {
+  it('HRN-5, AI-59: one tank in three is the fast attacker for every personality (Raider\'s one in two went with its harass squad, AI-57): the Bulwark Tanks first, then the Hornet, in a fixed pattern', () => {
+    expect(HORNET_EVERY).toBe(3);
+    for (const every of [HORNET_EVERY]) {
       let tanks = 0;
       let hornets = 0;
       const seq: string[] = [];
@@ -263,7 +263,7 @@ describe('Hornets in the Aegis tank share (HRN-5)', () => {
         if (h) hornets++;
       }
       expect(hornets).toBe(30 / every);
-      expect(seq.slice(0, 2 * every).join('')).toBe(every === 3 ? 'BBHBBH' : 'BHBH');
+      expect(seq.slice(0, 2 * every).join('')).toBe('BBHBBH');
     }
   });
 
@@ -277,6 +277,17 @@ describe('Hornets in the Aegis tank share (HRN-5)', () => {
     expect(hornetOr('hum_hornet', 'hum_tank')).toBe('hum_hornet');
     expect(hornetOr(null, 'hum_tank')).toBe('hum_tank');
     for (const k of ['hum_artillery', 'hum_paladin', 'hum_buggy', null]) expect(hornetOr('hum_hornet', k)).toBe(k);
+  });
+
+  it('AI-59: the fast attacker is the Aegis Hornet and the Shardborn Choir in the tank share, never a crusher; the Vrax have none in it, and the Glare Skimmer is their harass squad\'s (AI-57)', () => {
+    const at = (b: string): string[] => Object.keys(UNIT_DEFS).filter((k) => unitDef(k).builtAt === b);
+    expect([hornetOf(at('hum_factory')), hornetOf(at('shb_forge')), hornetOf(at('ali_pit'))]).toEqual(['hum_hornet', 'shb_choir', null]);
+    for (const k of ['hum_hornet', 'shb_choir']) {
+      expect(unitDef(k).crusher, k).toBeFalsy();
+      expect(unitDef(k).role, k).toBe('tank');
+    }
+    expect([fastAttacker('human'), fastAttacker('crystal'), fastAttacker('alien')]).toEqual(['hum_hornet', 'shb_choir', 'ali_skimmer']);
+    expect(fastAttackerOf(at('ali_pit'))).toBe('ali_skimmer');
   });
 
   /** Tank-role units its factories order over `rounds` decisions `every` ticks apart, with the bank refilled and the queues emptied each time. */
@@ -295,21 +306,22 @@ describe('Hornets in the Aegis tank share (HRN-5)', () => {
     return out;
   }
 
-  it('HRN-5: the Aegis AI trains Hornets at its factories on every difficulty and personality, about one tank in three (Raider about one in two); its stats count them', () => {
+  it('HRN-5, AI-59: the Aegis AI trains Hornets at its factories on every difficulty and personality, about one tank in three; its stats count them', () => {
     const cases: [keyof typeof DIFFICULTIES, Personality][] = [...PERSONALITIES.map((p): [keyof typeof DIFFICULTIES, Personality] => ['hard', p]), ['medium', 'balanced'], ['easy', 'doomsday']];
     for (const [d, p] of cases) {
-      const who = new AI(0, 'human', DIFFICULTIES[d], MAP, 6, p);
+      // Raider's harass squad (AI-57) is trained ahead of the mix, and these rounds empty the queues before it stands, so it is off here.
+      const who = new AI(0, 'human', DIFFICULTIES[d], MAP, 6, p, p === 'raider' ? { rules: { harassSquad: false } } : {});
       const tanks = tanksOrdered(who, 40, DIFFICULTIES[d].thinkEvery);
       const hornets = tanks.filter((k) => k === 'hum_hornet').length;
       const where = `${d} ${p}`;
       expect(tanks.length, where).toBeGreaterThanOrEqual(12);
       expect(new Set(tanks), where).toEqual(new Set(['hum_tank', 'hum_hornet']));
-      expect(hornets / tanks.length, where).toBeCloseTo(1 / hornetEvery(p), 1);
+      expect(hornets / tanks.length, where).toBeCloseTo(1 / HORNET_EVERY, 1);
       expect(who.stats.hornets, where).toBe(hornets);
     }
   }, 120_000);
 
-  it('HRN-5: the steamroll opponent (HAR-5) and its tank-spam variant (HAR-7) train no Hornets', () => {
+  it('HRN-5, AI-59: the steamroll opponent (HAR-5) and its tank-spam variant (HAR-7) train no Hornets', () => {
     for (const tuning of [STEAMROLL_TUNING, { ...STEAMROLL_TUNING, ...TANKSPAM }]) {
       const sr = new SteamrollAI(0, 'human', MAP, 6, tuning);
       const tanks = tanksOrdered(sr, 40);
