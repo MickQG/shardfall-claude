@@ -11,15 +11,15 @@ import { Rng } from '../sim';
 export type CommonName = 'zap' | 'rocket' | 'cannon' | 'slash' | 'laser' | 'lance' | 'rail' | 'boom' | 'pop' | 'bigboom' | 'crunch' | 'sw_launch' | 'sw_strike' | 'weld' | 'barrage';
 /**
  * World sounds only the Shardborn make (SHB-32): a prism beam's bounce, the Lens Arrays' joined Focus beam, Shatter's shard
- * patch, a building growing out of the ground and a Root Spire drawing shards up.
+ * patch, a building growing out of the ground and a Root Spire drawing shards up; and the Choir's laser pulse (SHB-50).
  */
-export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine' | 'colossus';
+export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine' | 'colossus' | 'pulse';
 export type WorldName = CommonName | CrystalName;
 export type UiName = 'hover' | 'click' | 'built' | 'ready' | 'alert' | 'deny' | 'ack' | 'ackAttack';
 export type SoundName = WorldName | UiName;
 
 export const WORLD_SOUNDS: readonly CommonName[] = ['zap', 'rocket', 'cannon', 'slash', 'laser', 'lance', 'rail', 'boom', 'pop', 'bigboom', 'crunch', 'sw_launch', 'sw_strike', 'weld', 'barrage'];
-export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus'];
+export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus', 'pulse'];
 /** Every world sound of the crystal palette (SHB-32). */
 export const CRYSTAL_SOUNDS: readonly WorldName[] = [...WORLD_SOUNDS, ...CRYSTAL_ONLY];
 export const UI_SOUNDS: readonly UiName[] = ['hover', 'click', 'built', 'ready', 'alert', 'deny', 'ack', 'ackAttack'];
@@ -221,7 +221,7 @@ const CRYSTAL: Record<WorldName, Recipe> = {
   sw_strike: {
     layers: [cTap(600, 0.2), cThump(55, 20, 1.6, 0.6), noise('tail', [lp(1500, 60)], 0.02, 1.7, 0.4, { attack: 0.02 }), ...cShards([1300, 1000, 1450, 1150], 0.08, 0.02, 0.07), ...cBeat(165, CRYSTAL_RING, 0.08, 0.03)],
   },
-  // The Choir regrowing its army (SHB-15): a soft, rising glassy shimmer.
+  // The Monolith regrowing the army round it (SHB-47, SHB-50; the Choir's heal before round 10): a soft, rising glassy shimmer.
   weld: { layers: [osc('attack', 'sine', 880, undefined, 0, 0.08, 0.015, { attack: 0.025 }), cBow(440, 495, 0.25, 0.02, 0, 'body', 0.35), ...cBeat(440, 0.3, 0.01, 0.03)] },
   // Only the Aegis Hornet looses a barrage; a glass version for completeness (AUD-6).
   barrage: { layers: [cTap(900, 0.03), osc('body', 'sine', 500, 320, 0.004, 0.1, 0.025, { ratios: [1, 2], attack: 0.02 }), cRing(400, undefined, 0.12, 0.012, 0.01)] },
@@ -229,6 +229,9 @@ const CRYSTAL: Record<WorldName, Recipe> = {
   bounce: { layers: [cTap(1400, 0.025), osc('body', 'sine', 520, 600, 0.002, 0.06, 0.022, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(500, undefined, 0.1, 0.012, 0.006)] },
   // Lens Arrays joining their beams (SHB-14): a bowed glass chord, root, fifth and octave, fuller than one lens.
   focus: { layers: [cTap(880, 0.03), cBow(220, 230, 0.55, 0.04), cBow(330, 345, 0.55, 0.03, 0.01), cBow(440, 460, 0.55, 0.025, 0.02), cRing(440, undefined, 0.5, 0.012, 0.05)] },
+  // One pulse of the Choir's laser burst (SHB-50): the brightest, quickest crystal shot, a high glass flick falling a
+  // little, a short sung octave under it and a brief ring; four in a row a few ticks apart read as one quick burst.
+  pulse: { layers: [osc('attack', 'sine', 1500, 1150, 0, 0.05, 0.02, { attack: CRYSTAL_ATTACK }), osc('body', 'sine', 760, 560, 0.004, 0.07, 0.026, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(520, undefined, 0.1, 0.01, 0.008)] },
   // Shatter's shard patch forming where a unit died (SHB-11): a little glass settling.
   shatter: { layers: [cTap(1100, 0.02), ...cShards([1350], 0.016, 0.03), cRing(500, undefined, 0.25, 0.014, 0.01, 'body')] },
   // A building growing out of the ground (SHB-3): a low swell of bowed glass rising an octave, a soft weight and a ring.
@@ -461,11 +464,14 @@ export function panGain(sx: number, sy: number, vw: number, vh: number): { pan: 
 // ---------------------------------------------------------------------------------------------------------------
 // Movement loops (AUD-8)
 // ---------------------------------------------------------------------------------------------------------------
-/** The Shardborn's own classes (SHB-32): a glassy hover hum, glassy footfalls, a rolling grind and a soft crystal patter. */
-export type CrystalMoveClass = 'glassHum' | 'glassStep' | 'glassRoll' | 'glassPatter';
+/**
+ * The Shardborn's own classes (SHB-32): a glassy hover hum, glassy footfalls, a rolling grind and a soft crystal patter;
+ * and the Choir's airy hover hum (SHB-50).
+ */
+export type CrystalMoveClass = 'glassHum' | 'glassStep' | 'glassRoll' | 'glassPatter' | 'glassHover';
 /** `lightTrack`: the Hornet's lighter, higher tracks (HRN-4); `whir`: the Motor Pool's repair drones in flight (DRN-3). */
 export type MoveClass = 'vehicle' | 'lightTrack' | 'walker' | 'infantry' | 'swarm' | 'skim' | 'whir' | CrystalMoveClass;
-export const MOVE_CLASSES: readonly MoveClass[] = ['vehicle', 'lightTrack', 'walker', 'infantry', 'swarm', 'skim', 'whir', 'glassHum', 'glassStep', 'glassRoll', 'glassPatter'];
+export const MOVE_CLASSES: readonly MoveClass[] = ['vehicle', 'lightTrack', 'walker', 'infantry', 'swarm', 'skim', 'whir', 'glassHum', 'glassStep', 'glassRoll', 'glassPatter', 'glassHover'];
 /** The kind name the soundscape gives a repair drone in flight (DRN-3): drones are not units, but whir like a moving one. */
 export const DRONE_SOUND_KIND = 'hum_drone';
 /** Every class at level 0: what a mix starts from. */
@@ -474,8 +480,9 @@ export const silentMovement = (): Record<MoveClass, number> => Object.fromEntrie
 const MOVE_CLASS: Readonly<Record<string, MoveClass>> = {
   hum_hauler: 'vehicle', hum_buggy: 'vehicle', hum_tank: 'vehicle', hum_artillery: 'vehicle', hum_paladin: 'walker', hum_sentinel: 'walker', hum_rifleman: 'infantry', hum_rocketeer: 'infantry', hum_hornet: 'lightTrack', [DRONE_SOUND_KIND]: 'whir',
   ali_gorger: 'walker', ali_brute: 'walker', ali_lobber: 'walker', ali_strider: 'walker', ali_thresher: 'walker', ali_skitter: 'swarm', ali_spitter: 'swarm', ali_stalker: 'swarm', ali_skimmer: 'skim',
-  // Shardborn (SHB-32): floaters and flyers hum, legged crystals step on glass, the Geode rolls and grinds, squads patter.
-  shb_tumbler: 'glassHum', shb_flicker: 'glassHum', shb_choir: 'glassHum', shb_monolith: 'glassStep', shb_lens: 'glassStep', shb_heartstone: 'glassStep', shb_geode: 'glassRoll', shb_shardling: 'glassPatter', shb_lancer: 'glassPatter',
+  // Shardborn (SHB-32): floaters and flyers hum, legged crystals step on glass, the Geode rolls and grinds, squads patter;
+  // the Choir's saucer hovers with an airy hum of its own (SHB-50).
+  shb_tumbler: 'glassHum', shb_flicker: 'glassHum', shb_choir: 'glassHover', shb_monolith: 'glassStep', shb_lens: 'glassStep', shb_heartstone: 'glassStep', shb_geode: 'glassRoll', shb_shardling: 'glassPatter', shb_lancer: 'glassPatter',
   // Heavy infantry (HVY-5): Aegis power armour marches, Vrax chitin scuttles, the Facetguard hums as it floats (owner, round 7).
   hum_bastion: 'infantry', ali_carapace: 'swarm', shb_facetguard: 'glassHum',
 };
@@ -500,6 +507,7 @@ export const MOVE_LOOPS: Readonly<Record<MoveClass, { filter: FilterSpec; period
   glassStep: { filter: { type: 'lowpass', f: 700, q: 0.7 }, period: 1.2, level: 0.05 },
   glassRoll: { filter: { type: 'lowpass', f: 450, q: 0.7 }, period: 1, level: 0.03 },
   glassPatter: { filter: { type: 'lowpass', f: 800, q: 0.7 }, period: 1.6, level: 0.033 },
+  glassHover: { filter: { type: 'lowpass', f: 750, q: 0.7 }, period: 1, level: 0.022 },
 };
 
 /** A decaying sine thump added into `d` at time `at` s: its pitch falls from `f0` to `f1`, it dies over `dur` s. */
@@ -620,6 +628,15 @@ function crystalLoop(cls: CrystalMoveClass, d: Float32Array, rate: number): void
         d[i] = (Math.sin(2 * Math.PI * 45 * t) + 0.5 * Math.sin(2 * Math.PI * 90 * t + 0.9) + 0.25 * Math.sin(2 * Math.PI * 135 * t + 2.1)) * roll * 0.4;
       }
       for (const [at, f] of [[0.05, 260], [0.21, 220], [0.33, 300], [0.52, 240], [0.71, 280], [0.86, 210]] as const) thump(d, rate, at, f, 140, 0.05, 0.25);
+      break;
+    case 'glassHover':
+      // The Choir's saucer hovering (SHB-50): airier and higher than the glassy hum, a soft 90 Hz drone with its octave, and
+      // two glass fifths a hair apart (270 and 273 Hz, whole cycles per loop) shimmering over it, swelling slowly once a loop.
+      for (let i = 0; i < d.length; i++) {
+        const t = i / rate;
+        const swell = 0.75 + 0.25 * Math.sin(2 * Math.PI * t);
+        d[i] = (0.7 * Math.sin(2 * Math.PI * 90 * t) + 0.35 * Math.sin(2 * Math.PI * 180 * t + 0.4) + 0.3 * Math.sin(2 * Math.PI * 270 * t) + 0.3 * Math.sin(2 * Math.PI * 273 * t + 1.1) + 0.12 * Math.sin(2 * Math.PI * 540 * t + 0.7)) * swell * 0.45;
+      }
       break;
     case 'glassPatter':
       // Soft crystal patter: light little steps, each with a faint ring.

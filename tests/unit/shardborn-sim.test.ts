@@ -739,14 +739,15 @@ describe('High flyers (SHB-40)', () => {
 
   it('SHB-40: the Flicker and Choir are hit only by rocket weapons, heroes and `highReach` weapons (the Scout Buggy weapon), as data; no Aegis or Vrax kind has such a limit', () => {
     for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true, highReach: true });
-    // The owner's round 5 (2026-12-06): the Scout Buggy shoots up, and is the one `highReach` weapon.
+    // The owner's round 5 (2026-12-06): the Scout Buggy shoots up; since round 10 (SHB-46: "hornet can shoot air") the
+    // Choir's laser does too. They are the two `highReach` weapons.
     expect(unitDef('hum_buggy').weapon).toMatchObject({ type: 'pierce', antiAir: true, antiGround: true, highReach: true });
-    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy']);
+    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy', 'shb_choir']);
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
     // The anti-air weapons this leaves out, and those it allows.
-    // The Choir's laser (SHB-46) is anti-air but not a rocket, so it passes the high flyers over too.
-    expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor', 'shb_choir']));
-    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy', 'hum_hornet']));
+    // The Choir's laser (SHB-46) is not a rocket but reaches high flyers (`highReach`), as the Hornet's rockets do.
+    expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
+    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy', 'hum_hornet', 'shb_choir']));
   });
 
   it('SHB-40: every other anti-air weapon (the Rifleman, Pulse Turret, Refractor and Flicker) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
@@ -948,7 +949,7 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
     expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 900, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
-    expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, salvo: { count: 4, gap: 3 } });
+    expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
     expect(choirDef.weapon!.flight).toBeUndefined();
     // No heal, no boost, no link widening: those are the Monolith's now (SHB-47).
     expect(choirDef.repair).toBeUndefined();

@@ -185,17 +185,20 @@ function lens(): UnitModel {
   return { hull: m };
 }
 
-/** Choir: a flying saucer with a dome and a ring of teal. */
+/**
+ * Choir (SHB-49): a flat crystal disc, far wider than tall, with a team-coloured rim at its widest, a glowing teal
+ * underside, a low pale canopy, and a pink emitter crystal under the front of the rim.
+ */
 function choir(): UnitModel {
-  const m = unit(18, 18, 12);
-  cylinder(m, 9, 9, 4, 8, 1, DUSK);
-  cylinder(m, 9, 9, 5, 7, 2, VIO);
-  cylinder(m, 9, 9, 5, 8, 1, TEAM); // team rim
-  cylinder(m, 9, 9, 7, 5.5, 1, PALE);
-  sphere(m, 9, 9, 8, 3.6, TEAL); // dome
-  sphere(m, 9, 9, 8.5, 1.8, PALE);
-  cylinder(m, 9, 9, 3, 4, 1, DEEP); // underside
-  for (const [x, y] of [[2, 9], [16, 9], [9, 2], [9, 16]] as const) box(m, x, y, 6, 1, 1, 2, PINK);
+  const m = unit(22, 22, 9);
+  const c = 11;
+  cylinder(m, c, c, 2, 4.5, 1, TEAL); // the glowing underside
+  cylinder(m, c, c, 3, 8.5, 1, DUSK);
+  cylinder(m, c, c, 4, 10.5, 1, TEAM); // the team rim
+  cylinder(m, c, c, 5, 8.5, 1, MID_TEAL);
+  cylinder(m, c, c, 6, 5.5, 1, VIO);
+  cylinder(m, c, c, 7, 3, 1, PALE); // canopy
+  box(m, c + 6, c - 1, 2, 5, 2, 1, PINK); // the emitter crystal, pointing forward
   return { hull: m };
 }
 

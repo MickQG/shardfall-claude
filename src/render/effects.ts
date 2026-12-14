@@ -59,6 +59,13 @@ export const LASER_BOLT_MS_2D = 140;
 export const LASER_BOLT_LEN_2D = 16;
 export const CARAPACE_BLOB_2D = 7;
 /**
+ * The Choir's laser pulses in the classic view (SHB-49): a short, bright pink bolt with a white core for each pulse of a
+ * burst, crossing in `ms`, `len` px long, with a small pink flash of radius `flash` px where it hits.
+ */
+export const PULSE_2D = { color: 0xff7ad9, ms: 70, len: 12, flash: 4 } as const;
+/** Whether a shot is a laser pulse (SHB-49): a `laser` shot that does not hold, as the Lens Array's channelled beam does (SHB-13). */
+export const isPulse = (e: Pick<Extract<SimEvent, { t: 'shot' }>, 'weapon' | 'hold'>): boolean => e.weapon === 'laser' && !((e.hold ?? 0) > 0);
+/**
  * The Shardborn beams' charge in the classic view (SHB-45; owner, round 7): a glow that swells at the muzzle for this
  * long, ms, to this radius, px, before the beam is drawn, as in the 3D view; small for small units. A held laser (the
  * Lens Array's) charges only as its beam starts: a shot from the same unit within CHARGE_HELD_2D ms of its last one
@@ -156,6 +163,8 @@ export class Effects {
         // The Monolith's and Geode's beams deal rail damage but keep their pink beam look (SHB-19): the look goes by kind.
         // The Bastion's rail damage is drawn as its red arm-laser bolts (HVY-5; owner, round 8).
         if (kind === 'hum_bastion') return this.laserBolt(e, now);
+        // The Choir's laser pulses (SHB-49): one short pink bolt for each pulse of its burst.
+        if (isPulse(e)) return this.pulseBolt(e, now);
         if (e.weapon === 'rail' && !isCrystal(kind)) return this.rail(e, now, (kind ?? '').startsWith('ali_'));
         return this.shot(e, now, kind);
       }
@@ -293,6 +302,31 @@ export class Effects {
       g.moveTo(hx - ux * back, hy - uy * back).lineTo(hx, hy).stroke({ color: 0xffffff, width: 1.1 });
     }, b.y);
     this.add(130, now + LASER_BOLT_MS_2D, (k, g) => g.clear().circle(b.x, bY, 5 * (1 - k) + 1).fill({ color, alpha: 1 - k }), b.y);
+  }
+
+  /**
+   * A laser pulse (the Choir's, SHB-49): a small pink flash at the emitter, a short, bright pink bolt with a white core
+   * crossing to the target in a blink, and a small pink flash where it hits; a burst's later pulses a few ticks after the first.
+   */
+  private pulseBolt(e: Extract<SimEvent, { t: 'shot' }>, launched: number): void {
+    const now = launched + (e.delay ?? 0) * TICK_MS;
+    const a = toScreen(e.x, e.y);
+    const b = toScreen(e.tx, e.ty);
+    const aY = a.y - 10;
+    const bY = b.y - (e.air ? 0 : 8);
+    const color = e.elite ? ELITE_SHOT_2D : PULSE_2D.color;
+    this.add(70, now, (k, g) => g.clear().circle(a.x, aY, 3 * (1 - k) + 1).fill({ color, alpha: 1 - k }), a.y);
+    const len = Math.hypot(b.x - a.x, bY - aY) || 1;
+    const ux = (b.x - a.x) / len;
+    const uy = (bY - aY) / len;
+    this.add(PULSE_2D.ms, now, (k, g) => {
+      const hx = a.x + (b.x - a.x) * k;
+      const hy = aY + (bY - aY) * k;
+      const back = Math.min(PULSE_2D.len, len * k);
+      g.clear().moveTo(hx - ux * back, hy - uy * back).lineTo(hx, hy).stroke({ color, width: 3 });
+      g.moveTo(hx - ux * back, hy - uy * back).lineTo(hx, hy).stroke({ color: 0xffffff, width: 1 });
+    }, b.y);
+    this.add(110, now + PULSE_2D.ms, (k, g) => g.clear().circle(b.x, bY, PULSE_2D.flash * (1 - k) + 1).fill({ color, alpha: 1 - k }), b.y);
   }
 
   /** A rail shot (WLK-10): a charge glow at the muzzle, then a streak drawn whole at once that fades, and sparks at the target. */

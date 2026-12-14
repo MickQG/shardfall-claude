@@ -288,9 +288,9 @@ describe('HRN-7: the Field Mender is gone from the views, sounds and controls', 
     }
   });
 
-  it('HRN-7: the Choir still counts as a combat unit for the controls (CTL-6) and keeps its heal ring and sound', () => {
+  it('HRN-7 SHB-51: the Choir still counts as a combat unit for the controls (CTL-6); its old heal ring and sound are the Monolith\'s', () => {
     expect(combatUnitIds([{ id: 1, owner: 0, kind: 'shb_choir' }, { id: 2, owner: 0, kind: 'hum_hauler' }], 0)).toEqual([1]);
-    expect(selectedRings('shb_choir')).toHaveLength(1);
+    expect(selectedRings('shb_monolith')).toHaveLength(1);
     expect(soundFor({ t: 'mend', x: 0, y: 0, owner: 0, id: 1, to: 2, area: true }, 0).name).toBe('weld');
   });
 });

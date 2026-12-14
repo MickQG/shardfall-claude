@@ -100,9 +100,10 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
   // The Shardborn's fast attacker (SHB-46; owner, round 10: "Turn choir into a laser shooting fast attack unit ufo like the
-  // hornet"): a high-flying crystal saucer that looses a burst of four laser pulses, ground and air, and fires on the move.
+  // hornet"): a high-flying crystal saucer that looses a burst of four laser pulses on the move, at ground and air, high
+  // flyers included (`highReach`; owner, 2026-12-14: "hornet can shoot air").
   // Its old heal, boost and link moved to the Monolith (SHB-47); its escort is retired (SHB-48).
-  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 900, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, salvo: { count: 4, gap: 3 } } },
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 900, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).

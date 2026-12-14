@@ -27,8 +27,8 @@ const AEGIS_OWNER = 0;
 const VRAX_OWNER = 1;
 
 /**
- * Each Shardborn unit's Aegis and Vrax counterparts for the scale row, by role. Neither has a support unit: the Choir
- * stands beside the Hornet (HRN-7) and the Glare Skimmer, mid-tier vehicles, for scale.
+ * Each Shardborn unit's Aegis and Vrax counterparts for the scale row, by role. The Choir, the Shardborn's fast attacker
+ * (SHB-46, SHB-49), stands beside the other factions' fast attackers, the Hornet and the Glare Skimmer.
  */
 export const COUNTERPARTS: Readonly<Record<string, readonly [string, string]>> = {
   shb_tumbler: ['hum_hauler', 'ali_gorger'],

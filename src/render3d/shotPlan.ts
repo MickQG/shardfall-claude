@@ -28,8 +28,11 @@ export interface ShotPlan {
   delayMs: number;
 }
 
-/** The look for a simulation weapon type when the shooter is not drawn. */
-export function fallbackLook(weapon: string): WeaponLook {
+/**
+ * The look for a simulation weapon type when the shooter is not drawn. A `laser` shot that holds (`held`) is the Lens
+ * Array's channelled beam; one that does not is a laser pulse (the Choir's, SHB-49).
+ */
+export function fallbackLook(weapon: string, held = true): WeaponLook {
   switch (weapon) {
     case 'claw':
     case 'bite':
@@ -41,6 +44,7 @@ export function fallbackLook(weapon: string): WeaponLook {
     case 'prism':
       return 'prism';
     case 'laser':
+      return held ? 'lensBeam' : 'crystalPulse';
     case 'lensFeed':
       return 'lensBeam';
     default:
@@ -52,7 +56,7 @@ export function fallbackLook(weapon: string): WeaponLook {
 export function planShot(e: ShotEvent, own: WeaponLook | undefined, msPerTick: number): ShotPlan {
   const feed = e.weapon === 'lensFeed';
   const bounce = e.bounce === true;
-  const look: WeaponLook = feed ? 'lensBeam' : (e.focus ?? 0) > 1 ? 'focusBeam' : bounce ? 'prism' : (own ?? fallbackLook(e.weapon));
+  const look: WeaponLook = feed ? 'lensBeam' : (e.focus ?? 0) > 1 ? 'focusBeam' : bounce ? 'prism' : (own ?? fallbackLook(e.weapon, (e.hold ?? 0) > 0));
   const plan: ShotPlan = { look, bounce, feed, delayMs: (e.delay ?? 0) * msPerTick + (bounce ? BOUNCE_MS : 0) };
   if (e.volley !== undefined) plan.muzzle = e.volley;
   if (e.hold !== undefined && e.hold > 0) plan.holdMs = e.hold * msPerTick + HOLD_TAIL_MS;
