@@ -46,7 +46,21 @@ export interface WeaponDef {
    * Buggy's gun (owner, 2026-12-06, round 5: "Aegis scout buggy car can shoot up").
    */
   highReach?: boolean;
+  /**
+   * Unguided against infantry (HRN-8): fired at an infantry-class unit (`isInfantry`), each shot flies to the point where
+   * the target stood when that shot launched and hurts only an enemy infantry-class unit standing there then
+   * (UNGUIDED_HIT_RADIUS); against anything else its shots track the target as every other weapon's do. The Hornet's
+   * rockets (owner, 2026-12-13, round 9).
+   */
+  unguidedVs?: 'infantry';
 }
+
+/**
+ * How near the point an unguided shot lands on (HRN-8) an infantry-class unit's centre must be for the shot to hurt it,
+ * fixed point: half a tile, a little more than the widest infantry's radius (88), less than the ground even the slowest
+ * infantry covers at full speed in the Hornet's 6-tick rocket flight (26 * 6 = 156).
+ */
+export const UNGUIDED_HIT_RADIUS = 128;
 
 export interface UnitDef {
   faction: Faction;
@@ -160,7 +174,8 @@ export interface BuildingDef {
   mines?: { every: number; take: number; reach: number };
   /**
    * Repair drones (DRN-1, the Aegis Motor Pool): once a second it mends up to `count` of its owner's damaged units whose
-   * centre is within `range` tiles of its footprint, `rate` hit points each, the most damaged first.
+   * centre is within `range` tiles of its footprint, `rate` hit points each, the most damaged first; never infantry-class
+   * units (`isInfantry`; owner, 2026-12-13).
    */
   drones?: { count: number; range: number; rate: number };
   tier: 1 | 2 | 3;
@@ -269,7 +284,8 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing.
   hum_hornet: {
     faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 750, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
-    weapon: { damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } },
+    // Its rockets track vehicles but fly unguided at infantry (HRN-8; owner, round 9).
+    weapon: { damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
   },
   // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
@@ -356,6 +372,16 @@ export const unitDef = (kind: string): UnitDef => {
  * flattens infantry squads, a walker flattens any ground unit but a hero or another walker, and a hero flattens any
  * ground unit but another hero. Aircraft are never crushed.
  */
+/**
+ * Whether a unit of kind `kind` is infantry-class (HRN-8, DRN-1): a ground unit of more than one figure, that is the
+ * infantry squads of every faction (the Vrax swarm squads among them) and the heavy infantry pairs. Single-figure ground
+ * units (vehicles, beasts, walkers, heroes) and aircraft are not.
+ */
+export function isInfantry(kind: string): boolean {
+  const d = unitDef(kind);
+  return !d.air && (d.squad ?? 1) > 1;
+}
+
 export function canCrush(crusher: string, victim: string): boolean {
   const c = unitDef(crusher);
   const v = unitDef(victim);

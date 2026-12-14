@@ -1,4 +1,4 @@
-import type { SimEvent } from '../sim';
+import { FP, type SimEvent } from '../sim';
 import type { WeaponLook } from './rig';
 
 /** A shot event from the simulation. */
@@ -57,4 +57,12 @@ export function planShot(e: ShotEvent, own: WeaponLook | undefined, msPerTick: n
   if (e.volley !== undefined) plan.muzzle = e.volley;
   if (e.hold !== undefined && e.hold > 0) plan.holdMs = e.hold * msPerTick + HOLD_TAIL_MS;
   return plan;
+}
+
+/**
+ * Where an unguided shot (HRN-8, `ground`) lands, tiles on the ground (x, z): exactly its target point, never scattered
+ * over a body or snapped onto one standing near it, hit or miss. Null for a shot that tracks its target.
+ */
+export function groundLanding(e: Pick<ShotEvent, 'tx' | 'ty' | 'ground'>): { x: number; z: number } | null {
+  return e.ground ? { x: e.tx / FP, z: e.ty / FP } : null;
 }

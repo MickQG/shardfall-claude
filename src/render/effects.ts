@@ -95,6 +95,24 @@ export function barrageOffset2D(volley: number, ang: number): { from: { x: numbe
 }
 
 /**
+ * Where a Hornet's rocket (HRN-3, HRN-8) leaves and lands in the classic view, screen px: from its own pod; at a tracked
+ * target spread over it (`barrageOffset2D`), but an unguided rocket (`ground`, HRN-8) exactly at its point on the
+ * ground, hit or miss.
+ */
+export function barrageEnds2D(e: Pick<Extract<SimEvent, { t: 'shot' }>, 'x' | 'y' | 'tx' | 'ty' | 'volley' | 'ground'>): { from: { x: number; y: number }; to: { x: number; y: number } } {
+  const a = toScreen(e.x, e.y);
+  const b = toScreen(e.tx, e.ty);
+  const v = barrageOffset2D(e.volley ?? 0, Math.atan2(b.y - a.y, b.x - a.x));
+  a.x += v.from.x;
+  a.y += v.from.y;
+  if (!e.ground) {
+    b.x += v.to.x;
+    b.y += v.to.y;
+  }
+  return { from: a, to: b };
+}
+
+/**
  * The colour of a shot of `weapon` fired by a unit of `kind` in the classic view: the elite colour (BAL-7), the Paladin's
  * red (HERO-12), the Shardborn's crystal colours (SHB-20), else the weapon's own.
  */
@@ -157,17 +175,14 @@ export class Effects {
   private shot(e: Extract<SimEvent, { t: 'shot' }>, launched: number, kind?: string): void {
     // Later missiles of a salvo leave a few ticks after the first (HERO-7).
     let now = launched + (e.delay ?? 0) * TICK_MS;
-    const a = toScreen(e.x, e.y);
-    const b = toScreen(e.tx, e.ty);
-    // The Hornet's barrage (HRN-3): each rocket leaves its own pod, the sides in turn, and lands a little apart from the rest.
+    // The Hornet's barrage (HRN-3): each rocket leaves its own pod, the sides in turn, and lands a little apart from the
+    // rest; an unguided one (HRN-8) exactly where it falls on the ground.
     const barrage = kind === 'hum_hornet';
-    if (barrage) {
-      const v = barrageOffset2D(e.volley ?? 0, Math.atan2(b.y - a.y, b.x - a.x));
-      a.x += v.from.x;
-      a.y += v.from.y;
-      b.x += v.to.x;
-      b.y += v.to.y;
-    }
+    const ends = barrage ? barrageEnds2D(e) : null;
+    const a = ends ? ends.from : toScreen(e.x, e.y);
+    const b = ends ? ends.to : toScreen(e.tx, e.ty);
+    // An unguided shot (HRN-8) bursts on the ground, not at a body's height.
+    const burstUp = e.ground ? 0 : 6;
     const color = shotColor2D(e.weapon, kind, e.elite === true);
     const aY = a.y - (e.air ? 0 : 10);
     // A Shardborn beam gathers a glow at its muzzle first (SHB-45); the flash and beam follow when it is full.
@@ -223,7 +238,9 @@ export class Effects {
         g.clear();
         if (t <= 0) return;
         if (!blob) {
-          g.circle(b.x, b.y - 6, barrage ? BARRAGE_2D.burst * (0.5 + t) : 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+          g.circle(b.x, b.y - burstUp, barrage ? BARRAGE_2D.burst * (0.5 + t) : 6 + t * 10).fill({ color, alpha: (1 - t) * 0.8 });
+          // A ground burst (HRN-8): a puff of dirt spreading low on the ground.
+          if (e.ground) g.ellipse(b.x, b.y, 4 + t * 8, 2 + t * 4).fill({ color: 0x8a7a62, alpha: (1 - t) * 0.6 });
           return;
         }
         // A green splat: a spreading pool and droplets thrown out round it.

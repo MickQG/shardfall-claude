@@ -1,11 +1,11 @@
-import { buildingDef, unitDef } from '../data/defs';
+import { buildingDef, isInfantry, unitDef } from '../data/defs';
 import { FP } from './fixed';
 import type { Building, State, Unit } from './state';
 import { maxHpOf } from './units';
 
 /**
  * Mending units in the field: the Shardborn Choir regrows its owner's damaged units around it (SHB-15), and the Aegis
- * Motor Pool's repair drones mend up to three of its owner's units near it (DRN-1), once a second. Integer arithmetic and
+ * Motor Pool's repair drones mend up to three of its owner's non-infantry units near it (DRN-1), once a second. Integer arithmetic and
  * a fixed iteration order only.
  */
 
@@ -42,9 +42,12 @@ function nearFootprint(b: Building, v: Unit, reach: number): boolean {
   return dx <= reach && dy <= reach && dx * dx + dy * dy <= reach * reach;
 }
 
-/** Whether `v` is a unit building `b`'s drones may mend now (DRN-1): its owner's, alive, damaged and in reach. */
+/**
+ * Whether `v` is a unit building `b`'s drones may mend now (DRN-1): its owner's, alive, damaged and in reach, and not
+ * infantry-class (`isInfantry`: the drones do not fix infantry squads or heavy infantry; owner, 2026-12-13).
+ */
 function droneMay(b: Building, v: Unit | undefined, reach: number): v is Unit {
-  return !!v && v.owner === b.owner && v.hp > 0 && v.hp < maxHpOf(v.kind, v.rank) && nearFootprint(b, v, reach);
+  return !!v && v.owner === b.owner && v.hp > 0 && v.hp < maxHpOf(v.kind, v.rank) && !isInfantry(v.kind) && nearFootprint(b, v, reach);
 }
 
 /**

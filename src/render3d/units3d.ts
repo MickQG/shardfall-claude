@@ -139,8 +139,12 @@ export const CHROME = 0xd5dbe0;
 export const CHROME2 = 0xa2abb2;
 const CHROME_DARK = 0x4f575d;
 export const BASTION_EYE = 0xff2a1a;
-/** Where the Bastion's arm blasters fire from, model units from its hips: the tip of each forearm, right and left (`z` is ±). */
-export const BASTION_ARM: V3 = [0.26, 0.075, 0.105];
+/**
+ * Where the Bastion's arm blasters fire from, model units from its hips: the tip of each forearm, right and left (`z` is
+ * ±). Forearm and blaster together reach a little over twice the upper arm's length (owner, round 9: the arms were too
+ * long at 0.26).
+ */
+export const BASTION_ARM: V3 = [0.175, 0.075, 0.105];
 /** The visor slot the Bastion's eye sweeps along: its centre's height over the hips, and how far either way the eye swings, radians. */
 export const BASTION_EYE_AT: V3 = [0, 0.228, 0];
 export const BASTION_EYE_SWEEP = 0.6;
@@ -178,10 +182,10 @@ function bastionBody(): Shape {
     // The upper arm down to a dark elbow, and the forearm held forward with its blaster.
     s.box(0.038, 0.075, 0.04, CHROME2, { at: [0, 0.11, z * 0.105], bevel: 0.3 });
     s.box(0.042, 0.03, 0.044, DARK, { at: [0.004, 0.072, z * 0.105] });
-    s.box(0.13, 0.044, 0.048, CHROME, { at: [0.07, 0.075, z * 0.105], bevel: 0.3 });
-    s.box(0.06, 0.018, 0.05, CHROME_DARK, { at: [0.09, 0.1, z * 0.105], bevel: 0.2, shadow: false });
-    s.box(0.05, 0.036, 0.04, CHROME_DARK, { at: [0.16, BASTION_ARM[1], z * BASTION_ARM[2]], bevel: 0.3 }); // blaster housing
-    s.tube(0.015, 0.07, GUN, { at: [0.215, BASTION_ARM[1], z * BASTION_ARM[2]], seg: 8 });
+    s.box(0.085, 0.044, 0.048, CHROME, { at: [0.047, 0.075, z * 0.105], bevel: 0.3 });
+    s.box(0.05, 0.018, 0.05, CHROME_DARK, { at: [0.055, 0.1, z * 0.105], bevel: 0.2, shadow: false });
+    s.box(0.045, 0.036, 0.04, CHROME_DARK, { at: [0.11, BASTION_ARM[1], z * BASTION_ARM[2]], bevel: 0.3 }); // blaster housing
+    s.tube(0.015, 0.035, GUN, { at: [0.1475, BASTION_ARM[1], z * BASTION_ARM[2]], seg: 8 });
     s.tube(0.018, 0.014, BASTION_EYE, { at: [BASTION_ARM[0] - 0.012, BASTION_ARM[1], z * BASTION_ARM[2]], seg: 8, glow: true });
   }
   return s;
@@ -377,104 +381,165 @@ function tank(): RigDef {
 }
 
 /**
- * Hornet (HRN-3): a fast hit-and-run rocket tank, an original design in the grounded style of R3D-35. A long, low,
- * wedge-shaped hull on two narrow tracks: a long shallow glacis to a sharp nose, sloped armour plates leaning in over
- * the tracks with team-coloured panels, and a lit power vent at the tail. On a low, flat turret, two box rocket pods,
- * one each side on short pylons, each with three tubes; its rockets leave one tube at a time, the sides taking turns.
- * Slate panels, a team plate on the turret and a team chevron on the glacis, cyan-lit details. Drawn longer and lower
- * than the Bulwark Tank, so the two read apart at a glance.
+ * Hornet (HRN-3): a fast hit-and-run rocket tank, an original design in the sealed, faceted Aegis style of R3D-35. A very
+ * low, flat, wedge-shaped hull of sharp flat facets on two narrow tracks: a long, steeply raked glacis to a sharp nose,
+ * side facets that lean in above the tracks and are undercut below them, a flat deck with a lit power vent and a small
+ * sensor dome but no turret. Two big box rocket pods, one on each shoulder, angled nose up, each on its own swivel
+ * mount, so both turn toward the target; three tubes across each pod's face, its rockets leaving one tube at a time,
+ * the pods taking turns. Slate facets, team-coloured panels on the side facets, the pods and the glacis, cyan-lit
+ * details. About the Bulwark Tank's length or a little less, and far lower (owner, round 9: "hornet length shorter and
+ * missile pods larger. hornet unit should look more similar to nod stealth tank").
  */
 /** The Hornet's paint (HRN-3): a cool slate with a darker trim, and the dark of its pods. */
 const HORNET_SLATE = 0x5d6a74;
 const HORNET_SLATE2 = 0x4a555e;
 const HORNET_TRIM = 0x323a41;
-/** The turret's place on the hull, body frame, and where each pod sits on the turret: `z` either side (HRN-3). */
-export const HORNET_TURRET: V3 = [-0.06, 0.226, 0];
-export const HORNET_POD: V3 = [0.02, 0.085, 0.235];
-/** The pod tubes' mouths, in a pod's frame: three side by side across its front (HRN-3). */
+/** Where each pod's swivel mount sits on the hull's shoulders, body frame, `z` either side (HRN-3). */
+export const HORNET_MOUNT: V3 = [-0.1, 0.19, 0.245];
+/** Where a pod sits on its mount, and how far its nose is raised, radians (HRN-3). */
+export const HORNET_POD: V3 = [0, 0.15, 0];
+export const HORNET_POD_PITCH = 0.18;
+/** A pod's size, tiles: length, height and width (HRN-3; owner, round 9: "missile pods larger"). */
+export const HORNET_POD_SIZE: V3 = [0.44, 0.14, 0.17];
+/** The pod tubes' mouths, in a pod's frame: three side by side across its face (HRN-3). */
 export const HORNET_TUBES: readonly V3[] = [
-  [0.215, 0, 0.038],
-  [0.215, 0, 0],
-  [0.215, 0, -0.038],
+  [0.232, 0, 0.053],
+  [0.232, 0, 0],
+  [0.232, 0, -0.053],
 ];
-/**
- * The six muzzles in volley order (HRN-3), turret frame: the sides take turns, left (+z) then right, outer tube first,
- * so a barrage ripples across both pods.
- */
-export const HORNET_MUZZLES: readonly V3[] = [0, 1, 2].flatMap((i) =>
-  [1, -1].map((side): V3 => {
-    const t = HORNET_TUBES[side > 0 ? i : 2 - i]!;
-    return [HORNET_POD[0] + t[0], HORNET_POD[1] + t[1], side * HORNET_POD[2] + t[2]];
-  }),
-);
+/** The tubes' bore radius, tiles. */
+export const HORNET_TUBE_R = 0.025;
+/** Muzzle `i` of a barrage (HRN-3): its pod's side (+1 left, +z) and its tube. The sides take turns, outer tube first. */
+export const hornetMuzzle = (i: number): { side: 1 | -1; tube: number } => {
+  const side = i % 2 === 0 ? 1 : -1;
+  const k = Math.floor(i / 2);
+  return { side, tube: side > 0 ? k : 2 - k };
+};
+/** The six muzzles in volley order (HRN-3), body frame with the pods facing ahead: left, right, left... */
+export const HORNET_MUZZLES: readonly V3[] = [0, 1, 2, 3, 4, 5].map((i): V3 => {
+  const { side, tube } = hornetMuzzle(i);
+  const [tx, ty, tz] = HORNET_TUBES[tube]!;
+  const c = Math.cos(HORNET_POD_PITCH);
+  const s = Math.sin(HORNET_POD_PITCH);
+  return [HORNET_MOUNT[0] + HORNET_POD[0] + tx * c - ty * s, HORNET_MOUNT[1] + HORNET_POD[1] + tx * s + ty * c, side * HORNET_MOUNT[2] + tz];
+});
+
+/** The hull's facets (HRN-3): corner points of one convex, sharp-edged solid. Deck at 0.225, shoulders at 0.17. */
+const HORNET_HULL: readonly V3[] = [
+  // The belly between the tracks.
+  ...([-0.54, 0.46] as const).flatMap((x): V3[] => [[x, 0.09, 0.14], [x, 0.09, -0.14]]),
+  // The sharp nose.
+  [0.64, 0.12, 0.07],
+  [0.64, 0.12, -0.07],
+  [0.6, 0.095, 0.08],
+  [0.6, 0.095, -0.08],
+  // The shoulders over the tracks, where the side facets meet.
+  ...([-0.56, 0.36] as const).flatMap((x): V3[] => [[x, 0.17, 0.3], [x, 0.17, -0.3]]),
+  // The flat deck.
+  ...([-0.46, 0.14] as const).flatMap((x): V3[] => [[x, 0.225, 0.16], [x, 0.225, -0.16]]),
+];
+/** The slope of the upper side facets (shoulder up to the deck's edge), radians. */
+const HORNET_SIDE = Math.atan2(0.225 - 0.17, 0.3 - 0.16);
+/** The slope of the glacis (deck front down to the nose), radians. */
+const HORNET_GLACIS = Math.atan2(0.225 - 0.12, 0.64 - 0.14);
 
 function hornet(): RigDef {
+  const [pl, ph, pw] = HORNET_POD_SIZE;
   return {
     move: 'tracked',
     // Light and quick: it swings round faster than the Bulwark Tank.
     turn: 7.5,
-    radius: 0.7,
+    radius: 0.62,
     height: 0.36,
     weapon: 'barrage',
     shapes: {
-      track: () => trackShape(1.36, 0.12, 0.12),
-      roadwheel: () => roadWheel(0.05, 0.035),
+      track: () => trackShape(1.02, 0.11, 0.11),
+      roadwheel: () => roadWheel(0.045, 0.035),
       hull: () => {
         const s = shape();
-        // The belly between the tracks.
-        s.box(1.26, 0.06, 0.3, GUN, { at: [0, 0.1, 0], bevel: 0.2 });
-        // A long, low wedge: a long shallow glacis to a sharp nose, a flat deck and an angled tail.
-        s.slab([[-0.74, 0.12], [0.66, 0.12], [0.86, 0.14], [0.5, 0.204], [-0.66, 0.212], [-0.76, 0.16]], 0.56, HORNET_SLATE, { bevel: 0.012 });
-        // A darker chin under the nose, and a lighter deck plate over the middle.
-        s.slab([[0.62, 0.12], [0.86, 0.14], [0.8, 0.15], [0.62, 0.14]], 0.5, HORNET_TRIM, { bevel: 0 });
-        s.hull([[-0.5, -0.2], [0.3, -0.2], [0.38, -0.1], [0.38, 0.1], [0.3, 0.2], [-0.5, 0.2], [-0.56, 0.12], [-0.56, -0.12]], 0.008, HORNET_SLATE2, { at: [0, 0.219, 0], bevel: 0.003 });
-        // A team chevron on the glacis, lying along its slope.
-        for (const z of [1, -1]) s.box(0.24, 0.008, 0.07, 'team', { at: [0.66, 0.188, z * 0.1], rot: [0, z * 0.45, -0.177], bevel: 0, shadow: false });
-        // Sloped armour plates over the tracks, leaning in, with a team-coloured panel along each and a dark lower edge.
+        s.facets(HORNET_HULL, HORNET_SLATE);
+        // A darker chin under the nose.
+        s.facets([[0.6, 0.095, 0.08], [0.6, 0.095, -0.08], [0.645, 0.12, 0.072], [0.645, 0.12, -0.072], [0.5, 0.093, 0.12], [0.5, 0.093, -0.12], [0.52, 0.12, 0.13], [0.52, 0.12, -0.13]], HORNET_TRIM);
         for (const z of [1, -1]) {
-          s.slab([[-0.72, 0.112], [0.64, 0.112], [0.78, 0.14], [0.56, 0.196], [-0.64, 0.2], [-0.74, 0.16]], 0.04, HORNET_SLATE2, { at: [0, 0, z * 0.34], rot: [-z * 0.32, 0, 0], bevel: 0.006 });
-          s.slab([[-0.5, 0.14], [0.5, 0.14], [0.6, 0.16], [0.46, 0.178], [-0.5, 0.178]], 0.012, 'team', { at: [0, 0, z * 0.366], rot: [-z * 0.32, 0, 0], bevel: 0 });
-          s.box(1.2, 0.012, 0.03, HORNET_TRIM, { at: [-0.02, 0.118, z * 0.322], bevel: 0, shadow: false });
-          s.box(0.012, 0.02, 0.05, CYAN, { at: [0.8, 0.138, z * 0.16], glow: true, bevel: 0 }); // running lights in the nose
-          s.box(0.012, 0.022, 0.06, RED, { at: [-0.762, 0.17, z * 0.17], glow: true, bevel: 0 }); // tail lights
+          // A faceted armour skirt down each flank over the tracks, leaning in, its lower run of track left showing.
+          s.facets(
+            [
+              [-0.56, 0.17, z * 0.3],
+              [0.4, 0.17, z * 0.3],
+              [-0.56, 0.17, z * 0.272],
+              [0.4, 0.17, z * 0.272],
+              [-0.5, 0.075, z * 0.335],
+              [0.46, 0.075, z * 0.335],
+              [-0.5, 0.075, z * 0.31],
+              [0.46, 0.075, z * 0.31],
+            ],
+            HORNET_SLATE2,
+          );
+          s.box(0.84, 0.01, 0.008, CYAN, { at: [-0.04, 0.1, z * 0.329], rot: [z * 0.35, 0, 0], glow: true, bevel: 0, shadow: false });
+          // A team panel on each upper side facet, lying along its slope, and a dark seam along the shoulder.
+          const mz = 0.235;
+          const my = 0.225 - (mz - 0.16) * Math.tan(HORNET_SIDE);
+          s.box(0.5, 0.006, 0.07, 'team', { at: [-0.15, my + 0.004 * Math.cos(HORNET_SIDE), z * (mz + 0.004 * Math.sin(HORNET_SIDE))], rot: [z * HORNET_SIDE, 0, 0], bevel: 0, shadow: false });
+          s.box(0.9, 0.008, 0.012, HORNET_TRIM, { at: [-0.1, 0.171, z * 0.298], bevel: 0, shadow: false });
+          // A team chevron on the glacis, lying along its slope.
+          const cx = 0.36;
+          s.box(0.18, 0.006, 0.04, 'team', { at: [cx, 0.225 - (cx - 0.14) * Math.tan(HORNET_GLACIS) + 0.004, z * 0.055], rot: [0, z * 0.45, -HORNET_GLACIS], bevel: 0, shadow: false });
+          s.box(0.012, 0.014, 0.04, CYAN, { at: [0.62, 0.113, z * 0.05], glow: true, bevel: 0 }); // running lights in the nose
+          s.box(0.012, 0.02, 0.05, RED, { at: [-0.555, 0.15, z * 0.2], glow: true, bevel: 0 }); // tail lights
         }
-        // The rear power vent: a low louvred housing with a lit core.
-        s.box(0.16, 0.024, 0.3, HORNET_TRIM, { at: [-0.58, 0.222, 0], bevel: 0.2 });
-        for (let i = 0; i < 3; i++) s.box(0.01, 0.008, 0.26, GUN, { at: [-0.63 + i * 0.05, 0.236, 0], bevel: 0 });
-        s.box(0.13, 0.003, 0.24, CYAN, { at: [-0.58, 0.2345, 0], glow: true, bevel: 0 });
-        // A driver's sensor slit on the glacis.
-        s.box(0.06, 0.012, 0.16, CANOPY, { at: [0.46, 0.21, 0], bevel: 0.2 });
-        s.box(0.012, 0.008, 0.12, CYAN, { at: [0.49, 0.218, 0], glow: true, bevel: 0 });
+        // A driver's sensor slit across the glacis.
+        s.box(0.05, 0.008, 0.14, CANOPY, { at: [0.2, 0.214, 0], rot: [0, 0, -HORNET_GLACIS], bevel: 0.2, shadow: false });
+        s.box(0.01, 0.006, 0.1, CYAN, { at: [0.215, 0.215, 0], rot: [0, 0, -HORNET_GLACIS], glow: true, bevel: 0 });
+        // A small sensor dome on the deck, where a turret would be: no turret.
+        s.ball(0.04, CANOPY, { at: [0.06, 0.222, 0], scale: [1.4, 0.7, 1], cut: 0.5, seg: 8, shadow: false });
+        s.box(0.012, 0.008, 0.03, CYAN, { at: [0.11, 0.236, 0], glow: true, bevel: 0 });
+        // The rear power vent: a flush louvred plate with a lit core.
+        s.box(0.14, 0.01, 0.2, HORNET_TRIM, { at: [-0.38, 0.229, 0], bevel: 0 });
+        s.box(0.12, 0.003, 0.16, CYAN, { at: [-0.38, 0.2345, 0], glow: true, bevel: 0 });
+        for (let i = 0; i < 3; i++) s.box(0.01, 0.006, 0.18, GUN, { at: [-0.43 + i * 0.05, 0.238, 0], bevel: 0 });
         return s;
       },
-      turret: () => {
+      mount: () => {
         const s = shape();
-        // A turret ring, then a low, flat, faceted turret with a team plate and a sensor blister at the front.
-        s.cyl(0.19, 0.03, STEEL2, { at: [0, 0.008, 0], seg: 14 });
-        s.hull([[0.26, -0.08], [0.26, 0.08], [0.14, 0.16], [-0.18, 0.16], [-0.25, 0.1], [-0.25, -0.1], [-0.18, -0.16], [0.14, -0.16]], 0.06, HORNET_SLATE, { at: [0, 0.01, 0], bevel: 0.015 });
-        s.hull([[0.22, -0.06], [0.22, 0.06], [0.12, 0.13], [-0.15, 0.13], [-0.21, 0.08], [-0.21, -0.08], [-0.15, -0.13], [0.12, -0.13]], 0.01, 'team', { at: [0, 0.07, 0], bevel: 0 });
-        s.ball(0.035, CANOPY, { at: [0.15, 0.075, 0], scale: [1.4, 0.7, 1], cut: 0.55, seg: 8 });
-        s.box(0.01, 0.01, 0.04, CYAN, { at: [0.196, 0.078, 0], glow: true, bevel: 0 });
-        // Short pylons out to the pods, each with a lit seam.
-        for (const z of [1, -1]) {
-          s.box(0.16, 0.04, 0.08, HORNET_TRIM, { at: [0.0, 0.06, z * 0.17], bevel: 0.2 });
-          s.box(0.1, 0.006, 0.006, CYAN, { at: [0.0, 0.08, z * 0.17], glow: true, bevel: 0 });
-        }
+        // A swivel ring on the shoulder and a short faceted pylon up to the pod's belly, with a lit seam.
+        s.cyl(0.07, 0.02, STEEL2, { at: [0, 0.01, 0], seg: 12 });
+        s.facets([[-0.07, 0.02, 0.045], [-0.07, 0.02, -0.045], [0.07, 0.02, 0.045], [0.07, 0.02, -0.045], [-0.05, 0.1, 0.035], [-0.05, 0.1, -0.035], [0.05, 0.1, 0.035], [0.05, 0.1, -0.035]], HORNET_TRIM);
+        s.box(0.09, 0.006, 0.006, CYAN, { at: [0, 0.06, 0.042], glow: true, bevel: 0 });
+        s.box(0.09, 0.006, 0.006, CYAN, { at: [0, 0.06, -0.042], glow: true, bevel: 0 });
         return s;
       },
       pod: () => {
         const s = shape();
-        // A box pod with a chamfered top front, three tubes across its face, a team stripe along its side and a lit tab.
-        s.slab([[-0.19, -0.05], [0.2, -0.05], [0.2, 0.035], [0.16, 0.05], [-0.17, 0.05], [-0.19, 0.03]], 0.12, HORNET_SLATE2, { bevel: 0.01 });
-        s.box(0.3, 0.012, 0.004, 'team', { at: [-0.02, 0.01, 0.061], bevel: 0, shadow: false });
-        s.box(0.3, 0.012, 0.004, 'team', { at: [-0.02, 0.01, -0.061], bevel: 0, shadow: false });
-        s.box(0.01, 0.06, 0.124, HORNET_TRIM, { at: [0.2, 0, 0], bevel: 0 }); // the face plate
+        const [h, w, x0, x1] = [ph / 2, pw / 2, -pl / 2, pl / 2];
+        // A big faceted box pod: chamfered along its top edges, a little slimmer at the back.
+        s.facets(
+          [
+            [x0, -h * 0.8, w * 0.85],
+            [x0, -h * 0.8, -w * 0.85],
+            [x0, h * 0.6, w * 0.6],
+            [x0, h * 0.6, -w * 0.6],
+            [x1, -h, w],
+            [x1, -h, -w],
+            [x1, h * 0.6, w],
+            [x1, h * 0.6, -w],
+            [x1, h, w * 0.65],
+            [x1, h, -w * 0.65],
+            [x0 + 0.02, h * 0.85, w * 0.5],
+            [x0 + 0.02, h * 0.85, -w * 0.5],
+          ],
+          HORNET_SLATE2,
+        );
+        // Team panels on both sides and a team stripe along the top.
+        for (const z of [1, -1]) s.box(pl * 0.7, ph * 0.45, 0.004, 'team', { at: [0.01, -0.01, z * (w + 0.002)], bevel: 0, shadow: false });
+        s.box(pl * 0.65, 0.004, w * 0.5, 'team', { at: [0.02, h + 0.001, 0], bevel: 0, shadow: false });
+        // The dark face plate and three big tubes across it, amber-rimmed.
+        s.box(0.012, ph * 0.94, pw * 0.96, HORNET_TRIM, { at: [x1 + 0.004, 0, 0], bevel: 0 });
         for (const [x, y, z] of HORNET_TUBES) {
-          s.tube(0.016, 0.03, GUN, { at: [x - 0.012, y, z], seg: 10 });
-          s.tube(0.011, 0.004, DARK, { at: [x + 0.003, y, z], seg: 8, shadow: false });
-          s.ring(0.0165, 0.003, AMBER, { at: [x + 0.002, y, z], rot: [0, 0, Math.PI / 2], seg: 10, glow: true });
+          s.tube(HORNET_TUBE_R, 0.03, GUN, { at: [x - 0.014, y, z], seg: 10 });
+          s.tube(HORNET_TUBE_R * 0.7, 0.004, DARK, { at: [x + 0.001, y, z], seg: 8, shadow: false });
+          s.ring(HORNET_TUBE_R + 0.001, 0.003, AMBER, { at: [x, y, z], rot: [0, 0, Math.PI / 2], seg: 10, glow: true });
         }
-        s.box(0.04, 0.008, 0.03, CYAN, { at: [-0.12, 0.054, 0], glow: true, bevel: 0 });
+        s.box(0.04, 0.006, 0.03, CYAN, { at: [-0.13, h * 0.88, 0], glow: true, bevel: 0 });
         return s;
       },
     },
@@ -483,18 +548,24 @@ function hornet(): RigDef {
         {
           anim: { k: 'body' },
           kids: [
-            ...runningGear(1.36, 0.22, 0.05, 6, 0.06),
+            ...runningGear(1.02, 0.22, 0.045, 5, 0.06),
             { geo: 'hull' },
-            {
-              anim: { k: 'turret' },
-              at: HORNET_TURRET,
-              geo: 'turret',
-              kids: [
-                { geo: 'pod', at: HORNET_POD },
-                { geo: 'pod', at: [HORNET_POD[0], HORNET_POD[1], -HORNET_POD[2]] },
-                ...HORNET_MUZZLES.map((at): RigNode => ({ muzzle: true, at })),
-              ],
-            },
+            // Each pod on its own swivel, both turning toward the target; the muzzles fire in volley order across both.
+            ...([1, -1] as const).map(
+              (side): RigNode => ({
+                anim: { k: 'turret' },
+                at: [HORNET_MOUNT[0], HORNET_MOUNT[1], side * HORNET_MOUNT[2]],
+                geo: 'mount',
+                kids: [
+                  {
+                    geo: 'pod',
+                    at: HORNET_POD,
+                    rot: [0, 0, HORNET_POD_PITCH],
+                    kids: [0, 1, 2, 3, 4, 5].filter((i) => hornetMuzzle(i).side === side).map((i): RigNode => ({ muzzle: true, order: i, at: HORNET_TUBES[hornetMuzzle(i).tube]! })),
+                  },
+                ],
+              }),
+            ),
           ],
         },
       ],

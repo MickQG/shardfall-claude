@@ -26,9 +26,11 @@ import { createGame, snapshot } from '../../src/sim';
  * the AI counted its defences when judging harassers and held its units to the leash while answering them (AI-50, AI-51),
  * which HAR-9's pass mark needed with those ranges. Owner's round 8 (issue #233): 1225611170 until the Field Mender gave way to the
  * Hornet (HRN-1, HRN-5), the Motor Pool's repair drones (DRN-1) and the Bulwark Tank's range 6 (BAL-18); the round's 1.25 s
- * artillery shells (CMB-18) left it as it was.
+ * artillery shells (CMB-18) left it as it was. Owner's round 9 (issue #235): 3335252105 until the Hornet's unguided rockets at
+ * infantry (HRN-8), drones that skip infantry (DRN-1) and the AI's hauler guard and counter (AI-52, AI-53); 3954687389 once AI-52's
+ * haulers flee only while threatened, for 15 s at most (the economy series, AI-18).
  */
-const AEGIS_VRAX_HASH = 3335252105;
+const AEGIS_VRAX_HASH = 3954687389;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

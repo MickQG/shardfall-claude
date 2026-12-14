@@ -103,6 +103,17 @@ export interface Projectile {
   hero?: boolean;
   /** Fired by a `highReach` weapon, which passes a high flyer's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */
   high?: boolean;
+  /**
+   * Unguided (HRN-8): it lands on the point (x, y), fixed when it launched, and hurts only an enemy infantry-class unit
+   * standing within UNGUIDED_HIT_RADIUS of it then. (x, y) are part of the state hash for such a shot.
+   */
+  ground?: true;
+  /**
+   * An unguided volley shot still to launch (HRN-8): on tick `at` it takes the target's position then as its point and
+   * its `shot` event goes out, from its shooter `src` (an entity id) where it stands then, else from (x, y); `volley` is
+   * its place in the volley. Removed once launched. Not part of the state hash.
+   */
+  launch?: { at: number; src: number; x: number; y: number; volley: number; elite?: boolean };
 }
 
 export interface Strike {

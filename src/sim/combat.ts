@@ -1,11 +1,11 @@
-import { buildingDef, DAMAGE_PCT, mayHit, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
+import { buildingDef, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
 import { isLowPower } from './economy';
 import { faces } from './facing';
 import { removeBuilding } from './production';
-import type { Building, GroupRoute, State, Strike, Unit } from './state';
+import type { Building, GroupRoute, Projectile, State, Strike, Unit } from './state';
 import { centreDist, FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
 import { ELITE_REPAIR, gainXp, MAX_RANK, maxHpOf, missileDamage, unitDamage } from './units';
 
@@ -200,9 +200,13 @@ function bounce(s: State, first: Unit, owner: number, src: number, w: Pick<Weapo
 /** Extra fields of a shot event (SHB-13, SHB-14). */
 type ShotExtra = { hold?: number; focus?: number };
 
+/** Whether `w`'s shots at `t` fly unguided (HRN-8): an `unguidedVs: 'infantry'` weapon fired at an infantry-class unit. */
+const unguidedAt = (w: WeaponDef, t: Entity): boolean => w.unguidedVs === 'infantry' && !isBuilding(t) && isInfantry(t.kind);
+
 /**
  * Fire `w` at `t`. A unit shooter fires its squad- and rank-adjusted damage, raised by a hero's aura it stands in
- * (HERO-9), and is credited with what it deals.
+ * (HERO-9), and is credited with what it deals. Shots that fly unguided (HRN-8) land on a point, not on `t`: each takes
+ * the point `t` stands on as it launches, a volley's later shots on their own launch ticks (`launch`).
  */
 function fire(s: State, shooter: { x: number; y: number; owner: number; id: number }, w: WeaponDef, t: Entity, unit?: Unit, dmg?: number, extra?: ShotExtra): void {
   const tp = pos(t);
@@ -212,20 +216,29 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
   const prism = w.type === 'prism' ? { hits: { antiAir: w.antiAir, antiGround: w.antiGround } } : {};
   // A hero's shot, and a `highReach` weapon's, pass the `hitOnlyBy` limit wherever they land (SHB-40).
   const hero = { ...(heroic(unit) ? { hero: true } : {}), ...(w.highReach ? { high: true } : {}) };
+  const ground = unguidedAt(w, t);
   // A volley (SHB-12): `count` shots `gap` ticks apart, each hitting or landing on its own tick.
   if (w.salvo) {
     const { count, gap } = w.salvo;
     for (let i = 0; i < count; i++) {
       const delay = i * gap;
+      if (ground) {
+        const p: Projectile = { hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ground: true, ...hero };
+        if (delay === 0) s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, volley: i, ground: true, ...elite });
+        else p.launch = { at: s.tick + delay, src: shooter.id, x: shooter.x, y: shooter.y, volley: i, ...elite };
+        s.projectiles.push(p);
+        continue;
+      }
       s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
       if (delay === 0 && (w.flight ?? 0) === 0) strike(s, t, shooter, w, damage, unit);
       else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
     }
     return;
   }
-  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra });
-  if ((w.flight ?? 0) > 0) {
-    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
+  const flies = (w.flight ?? 0) > 0;
+  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra, ...(ground && flies ? { ground: true as const } : {}) });
+  if (flies) {
+    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero, ...(ground ? { ground: true as const } : {}) });
   } else {
     strike(s, t, shooter, w, damage, unit);
   }
@@ -297,7 +310,49 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   u.cooldown2 = w.cooldown;
 }
 
-function land(s: State, p: { x: number; y: number; targetId: number; owner: number; damage: number; type: string; splash: number; shooter: number; hits?: { antiAir: boolean; antiGround: boolean }; hero?: boolean; high?: boolean }, byId: Map<number, Entity>): void {
+/**
+ * An unguided volley shot launching now (HRN-8): it takes the point its target stands on now (where it was last aimed, if
+ * the target is gone), and its `shot` event goes out, from its shooter where it stands now.
+ */
+function launchShot(s: State, p: Projectile, l: NonNullable<Projectile['launch']>, byId: Map<number, Entity>): void {
+  const t = byId.get(p.targetId);
+  if (t && t.hp > 0) {
+    const tp = pos(t);
+    p.x = tp.x;
+    p.y = tp.y;
+  }
+  const src = byId.get(l.src);
+  const from = src ? pos(src) : l;
+  s.events.push({ t: 'shot', x: from.x, y: from.y, tx: p.x, ty: p.y, weapon: p.type, owner: p.owner, air: p.air, flight: p.hit - s.tick, src: l.src, volley: l.volley, ground: true, ...(l.elite ? { elite: true } : {}) });
+  delete p.launch;
+}
+
+/**
+ * Where an unguided shot lands (HRN-8): the enemy infantry-class unit it hurts, if any, of those alive whose centre is
+ * within UNGUIDED_HIT_RADIUS of its point and that its weapon may hurt (SHB-40): its own target when that is one of them,
+ * else the nearest, ties to the lowest id.
+ */
+function groundHit(p: Projectile, byId: Map<number, Entity>, by: By): Unit | undefined {
+  const R = UNGUIDED_HIT_RADIUS;
+  let best: Unit | undefined;
+  let bd = Infinity;
+  for (const e of byId.values()) {
+    if (isBuilding(e) || e.owner === p.owner || e.hp <= 0 || !isInfantry(e.kind) || !mayHurt(e, by)) continue;
+    const dx = e.x - p.x;
+    const dy = e.y - p.y;
+    if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+    const d = dx * dx + dy * dy;
+    if (d > R * R) continue;
+    if (e.id === p.targetId) return e;
+    if (d < bd || (d === bd && best && e.id < best.id)) {
+      best = e;
+      bd = d;
+    }
+  }
+  return best;
+}
+
+function land(s: State, p: Projectile, byId: Map<number, Entity>): void {
   const credit = p.shooter >= 0 ? byId.get(p.shooter) : undefined;
   const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
   // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
@@ -317,7 +372,8 @@ function land(s: State, p: { x: number; y: number; targetId: number; owner: numb
     if (aimed && armorOf(aimed) === 'air') hurt(s, aimed, damageAgainst(w, 'air'), -1, credit, p.owner, by);
     return;
   }
-  const t = byId.get(p.targetId);
+  // An unguided shot hurts only infantry standing where it lands (HRN-8), with no splash and no falloff.
+  const t = p.ground ? groundHit(p, byId, by) : byId.get(p.targetId);
   if (!t) return;
   hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner, by);
   // A prism shot landing on a unit bounces (SHB-8).
@@ -661,6 +717,8 @@ export function tickCombat(s: State): void {
   for (const u of s.units) byId.set(u.id, u);
   for (const b of s.buildings) byId.set(b.id, b);
 
+  // Unguided volley shots launching this tick take their aim first (HRN-8).
+  for (const p of s.projectiles) if (p.launch && p.launch.at <= s.tick) launchShot(s, p, p.launch, byId);
   const occ = buildingTiles(s);
   for (const u of s.units) tickUnit(s, u, byId, occ);
   for (const b of s.buildings) tickBuilding(s, b, byId);

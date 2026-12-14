@@ -63,9 +63,11 @@ export type SimEvent =
    * A shot; `elite` when a top-rank unit fired it (BAL-7). Shardborn extras (spec 035): `volley` is the shot's index in
    * its volley (SHB-12); `hold` the ticks a channelled laser's beam holds (SHB-13); `focus` how many lenses a Focus beam
    * joins (SHB-14); `bounce` marks a prism bounce from the first unit hit to the second (SHB-8). Weapon `prism` is a
-   * prism beam (SHB-8), `lensFeed` a feeding lens's beam into the lead lens (SHB-14).
+   * prism beam (SHB-8), `lensFeed` a feeding lens's beam into the lead lens (SHB-14). `ground` marks an unguided shot
+   * (HRN-8): it goes out on its own launch tick (no `delay`) and flies to the point (tx, ty) on the ground, where it lands
+   * whether or not anyone still stands there.
    */
-  | { t: 'shot'; x: number; y: number; tx: number; ty: number; weapon: string; owner: number; air: boolean; flight: number; src: number; elite?: boolean; delay?: number; volley?: number; hold?: number; focus?: number; bounce?: true }
+  | { t: 'shot'; x: number; y: number; tx: number; ty: number; weapon: string; owner: number; air: boolean; flight: number; src: number; elite?: boolean; delay?: number; volley?: number; hold?: number; focus?: number; bounce?: true; ground?: true }
   | { t: 'boom'; x: number; y: number; r: number }
   /** A death; `crushed` when a heavy vehicle ran the squad over (BAL-1). */
   | { t: 'die'; x: number; y: number; big: boolean; owner: number; id: number; kind: string; crushed?: boolean }

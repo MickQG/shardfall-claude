@@ -5,7 +5,8 @@ import { BUILDING_DEFS, UNIT_DEFS } from '../../src/data/defs';
 import { ACK_KINDS, ackRecipe, MOVE_CLASSES, MOVE_LOOPS, moveClass, moveLoopSamples, recipeFor, WORLD_SOUNDS, DRONE_SOUND_KIND } from '../../src/audio/recipes';
 import { DRONE_MEND_GAIN, SHOT_BY_KIND, soundFor, worldSoundFor, type SoundWho } from '../../src/audio/plan';
 import { LaterStarts } from '../../src/audio/startQueue';
-import { BARRAGE_2D, barrageOffset2D } from '../../src/render/effects';
+import { BARRAGE_2D, barrageEnds2D, barrageOffset2D } from '../../src/render/effects';
+import { tileToScreen } from '../../src/render/iso';
 import { assignDrones, DRONE_CLEAR, DRONE_NEAR, DRONE_SPEED, homeSpot, mendSpot, newDrones, stepDrone } from '../../src/render/drones';
 import { buildingRings, MEND_RING, selectedRings } from '../../src/render/rings';
 import { UNIT_MODELS } from '../../src/render/voxel/models';
@@ -13,9 +14,9 @@ import { voxelCount } from '../../src/render/voxel/model';
 import { bakeModel } from '../../src/render/voxel/bake';
 import { BARRAGE_ARC, BARRAGE_BURST, CombatFx, LOOKS, REPAIR_COLOR, WELD_SPARKS_PER_S } from '../../src/render3d/fx3d';
 import { droneShape } from '../../src/render3d/drones3d';
-import { planShot } from '../../src/render3d/shotPlan';
-import { muzzleCount, rigTree, walk, type RigDef } from '../../src/render3d/rig';
-import { HORNET_MUZZLES, UNIT_RIGS } from '../../src/render3d/units3d';
+import { groundLanding, planShot } from '../../src/render3d/shotPlan';
+import { muzzleCount, poseRig, rigTree, walk, type RigDef, type RigNode } from '../../src/render3d/rig';
+import { HORNET_MUZZLES, HORNET_POD_SIZE, HORNET_TUBE_R, UNIT_RIGS } from '../../src/render3d/units3d';
 import { CONTROLS } from '../../src/ui/controlsHelp';
 import { cursorFor } from '../../src/ui/cursor';
 import { combatUnitIds } from '../../src/ui/controls';
@@ -49,19 +50,26 @@ const loud = (c: (typeof MOVE_CLASSES)[number]): number => {
 const level = (name: Parameters<typeof recipeFor>[0], faction: 'human' | 'alien' | 'crystal'): number => recipeFor(name, faction)!.layers.reduce((n, l) => n + l.gain, 0);
 
 describe('HRN-3: the Hornet\'s look', () => {
-  it('HRN-3: a tracked 3D model with a turret carrying two pods, six muzzles three to a side, taking turns left and right', () => {
+  it('HRN-3: a tracked 3D model with two pods, each on its own swivel, six muzzles three to a side at the pods\' tube ends, taking turns left and right', () => {
     const def = UNIT_RIGS.hum_hornet!();
     expect(def.move).toBe('tracked');
     expect(muzzleCount(def)).toBe(6);
     expect(def.shapes.pod).toBeDefined();
-    // Both pods and every muzzle hang from the turret, so they turn with it.
-    let turret: { kids?: unknown[] } | null = null;
+    // No turret on the hull (owner, round 9): two swivel mounts, one each side, each carrying a pod and its three muzzles.
+    const swivels: RigNode[] = [];
     walk(def.root, (n) => {
-      if (n.anim?.k === 'turret') turret = n;
+      if (n.anim?.k === 'turret') swivels.push(n);
     });
-    const kids = ((turret as { kids?: { geo?: string; muzzle?: boolean }[] } | null)?.kids ?? []);
-    expect(kids.filter((k) => k.geo === 'pod')).toHaveLength(2);
-    expect(kids.filter((k) => k.muzzle)).toHaveLength(6);
+    expect(swivels).toHaveLength(2);
+    expect(swivels.map((n) => Math.sign(n.at![2]))).toEqual([1, -1]);
+    for (const s of swivels) {
+      expect(s.geo).not.toBe('turret');
+      const pods = (s.kids ?? []).filter((k) => k.geo === 'pod');
+      expect(pods).toHaveLength(1);
+      expect(pods[0]!.kids!.filter((k) => k.muzzle)).toHaveLength(3);
+      // Angled nose up.
+      expect(pods[0]!.rot![2]).toBeGreaterThan(0.1);
+    }
     // Three tubes a side, and shot i of a barrage (planShot sends it to muzzle i) alternates sides.
     expect(HORNET_MUZZLES.filter((m) => m[2] > 0)).toHaveLength(3);
     expect(HORNET_MUZZLES.filter((m) => m[2] < 0)).toHaveLength(3);
@@ -69,13 +77,49 @@ describe('HRN-3: the Hornet\'s look', () => {
     const shot = (i: number): Extract<SimEvent, { t: 'shot' }> => ({ t: 'shot', x: 0, y: 0, tx: FP, ty: 0, weapon: 'rocket', owner: 0, air: false, flight: 6, src: 1, delay: i * 2, volley: i });
     expect([0, 1, 2, 3, 4, 5].map((i) => planShot(shot(i), 'barrage', 50).muzzle)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(planShot(shot(5), 'barrage', 50).delayMs).toBe(500);
+    // The rig's muzzles come in that volley order, each where HORNET_MUZZLES says, at the mouth of one of its pod's tubes
+    // (the pod's front face), and they stay at the tube ends as the pods swivel.
+    const tree = rigTree(def);
+    tree.root.updateMatrixWorld(true);
+    const at = tree.muzzles.map((m) => m.getWorldPosition(new THREE.Vector3()));
+    at.forEach((p, i) => expect(p.distanceTo(new THREE.Vector3(...HORNET_MUZZLES[i]!)), `muzzle ${i}`).toBeLessThan(1e-6));
+    const pods = tree.drawn.filter((d) => d.geo === 'pod');
+    const front = (turret: number): void => {
+      poseRig(tree, { turret, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: false });
+      tree.root.updateMatrixWorld(true);
+      for (const m of tree.muzzles) {
+        const pod = pods.find((d) => d.obj === m.parent)!;
+        const local = m.getWorldPosition(new THREE.Vector3()).applyMatrix4(pod.obj.matrixWorld.clone().invert());
+        let x1 = -Infinity;
+        for (const p of def.shapes.pod!().pieces) {
+          const pos = p.geo.getAttribute('position');
+          for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getZ(i) - local.z) < HORNET_TUBE_R && Math.abs(pos.getY(i) - local.y) < HORNET_TUBE_R) x1 = Math.max(x1, pos.getX(i));
+        }
+        expect(Math.abs(local.x - x1), `turret ${turret}`).toBeLessThan(0.01);
+      }
+    };
+    for (const turret of [0, 1, -2]) front(turret);
   });
 
-  it('HRN-3: drawn longer and lower than the Bulwark Tank', () => {
+  it('HRN-3: about the Bulwark Tank\'s length or a little less, far lower, with clearly larger pods than the first Hornet\'s (owner, round 9)', () => {
     const hornet = bounds(UNIT_RIGS.hum_hornet!());
     const tank = bounds(UNIT_RIGS.hum_tank!());
-    expect(hornet.x).toBeGreaterThan(tank.x);
+    // The first Hornet was 1.65 tiles long, longer than the Bulwark (1.49 with its gun).
+    expect(hornet.x).toBeLessThanOrEqual(tank.x);
+    expect(hornet.x).toBeGreaterThan(tank.x * 0.75);
     expect(hornet.y).toBeLessThan(tank.y * 0.75);
+    // The pods: bigger than the first Hornet's 0.39 x 0.1 x 0.124 tile boxes, over twice the volume, with wider tubes.
+    const [l, h, w] = HORNET_POD_SIZE;
+    expect(l * h * w).toBeGreaterThan(2 * 0.39 * 0.1 * 0.124);
+    expect(HORNET_TUBE_R).toBeGreaterThan(0.016 * 1.4);
+    const pod = new THREE.Box3();
+    for (const p of UNIT_RIGS.hum_hornet!().shapes.pod!().pieces) pod.expandByObject(new THREE.Mesh(p.geo));
+    const size = pod.getSize(new THREE.Vector3());
+    expect(size.x).toBeGreaterThan(0.4);
+    expect(size.y).toBeGreaterThan(0.12);
+    expect(size.z).toBeGreaterThan(0.15);
+    // Long and low: over two and a half times as long as it stands tall.
+    expect(hornet.x / hornet.y).toBeGreaterThan(2.5);
   });
 
   it('HRN-3: Aegis style (R3D-35): team-coloured panels, cyan-lit details, no crew colours', () => {
@@ -114,16 +158,37 @@ describe('HRN-3: the Hornet\'s look', () => {
     expect(smoke('barrage')).toBeLessThanOrEqual(smoke('rocket'));
   });
 
-  it('HRN-3: the classic view has a voxel model (a low wedge with two pods as a turret) that bakes with team colour, longer and flatter than the tank\'s', () => {
+  it('HRN-3: the classic view has a voxel model (a low wedge with two pods as a turret) that bakes with team colour, no longer than the tank\'s and far flatter (owner, round 9)', () => {
     const m = UNIT_MODELS.hum_hornet!();
     const tank = UNIT_MODELS.hum_tank!();
     expect(m.turret).toBeDefined();
-    expect(m.hull.sx).toBeGreaterThan(tank.hull.sx);
+    expect(m.hull.sx).toBeLessThanOrEqual(tank.hull.sx);
+    expect(m.hull.sx).toBeGreaterThan(tank.hull.sx * 0.8);
     expect(m.hull.sz + m.turret!.model.sz).toBeLessThan(tank.hull.sz + tank.turret!.model.sz);
     expect(voxelCount(m.hull)).toBeGreaterThan(100);
     const red = bakeModel(m.hull, { team: 0xff0000, facing: 0, facings: 1 });
     const blue = bakeModel(m.hull, { team: 0x0000ff, facing: 0, facings: 1 });
     expect(Buffer.from(red.pixels).equals(Buffer.from(blue.pixels))).toBe(false);
+  });
+
+  it('HRN-8: an unguided rocket (`ground`) ends exactly at its target point on the ground in both views, hit or miss; a tracked one still spreads over its target', () => {
+    const rocket = (i: number, ground: boolean): Extract<SimEvent, { t: 'shot' }> => ({ t: 'shot', x: 10 * FP, y: 12 * FP, tx: 14 * FP + 37, ty: 9 * FP + 101, weapon: 'rocket', owner: 0, air: false, flight: 6, src: 1, volley: i, ...(ground ? { ground: true as const } : {}) });
+    const at = tileToScreen((14 * FP + 37) / FP, (9 * FP + 101) / FP);
+    for (let i = 0; i < 6; i++) {
+      // 3D: the planner lands it on its point; no muzzle change, no delay (it went out on its own launch tick).
+      expect(groundLanding(rocket(i, true))).toEqual({ x: (14 * FP + 37) / FP, z: (9 * FP + 101) / FP });
+      expect(groundLanding(rocket(i, false))).toBeNull();
+      const plan = planShot(rocket(i, true), 'barrage', 50);
+      expect(plan.muzzle).toBe(i);
+      expect(plan.delayMs).toBe(0);
+      // Classic: it still leaves its own pod, but lands on the point itself, not spread over a target.
+      const ends = barrageEnds2D(rocket(i, true));
+      expect(ends.to.x).toBeCloseTo(at.x, 6);
+      expect(ends.to.y).toBeCloseTo(at.y, 6);
+      expect(ends.from).toEqual(barrageEnds2D(rocket(i, false)).from);
+    }
+    // A tracked rocket keeps its spread over the target, so the six bursts do not stack.
+    expect(new Set([0, 1, 2, 3, 4, 5].map((i) => barrageEnds2D(rocket(i, false)).to.x.toFixed(2))).size).toBeGreaterThan(2);
   });
 
   it('HRN-3: the classic view draws each rocket from alternating pods, landing apart, on a small arc with a small burst', () => {

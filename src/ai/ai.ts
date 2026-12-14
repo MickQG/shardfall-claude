@@ -3,7 +3,8 @@ import { BUILD_RANGE, canPlace, EXPLORED, FOCUS_RANGE, FP, QUEUE_MAX, Rng, VISIB
 import { buildingGap, CRAWL_FILLER_BANK, CRAWL_SAFE, CRAWL_SAFE_R, crawlTarget, HAULERS_IN_PRODUCTION, inReach, minedFields, RAMP_PER_REFINERY, SERVE_R, wantsCrawl, type MinedField } from './expand';
 import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
-import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
+import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, catchers, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
+import { COUNTER_MEMORY, counterCandidates, counterFloor, counterPick } from './counter';
 import { SupportPlan, choirsWanted, countsForChoir, supportOf } from './support';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
@@ -614,6 +615,25 @@ export const DETACH_RATIO = 2;
 export const DETACH_RETURN = 20 * 8;
 
 /**
+ * Raiders on its haulers (AI-52; owner, round 9). An armed enemy unit within its reach and HAULER_HIT_SLACK tiles of a
+ * hauler that lost health, or within HAULER_NEAR_R tiles of any hauler, is a raider; haulers it hits or comes that near
+ * go somewhere HAULER_SAFE tiles from them all, and back to work once none is within HAULER_FLEE_R tiles of where they
+ * stood, or after HAULER_FLEE_MAX ticks at most. A detachment worth GUARD_RATIO times the raiders attack-moves at
+ * them, held within GUARD_LEASH tiles of where the raid began (watching GUARD_WATCH tiles round it), its order renewed
+ * every GUARD_STEP ticks; with no raider seen for GUARD_RETURN ticks it comes home.
+ */
+export const HAULER_HIT_SLACK = 2;
+export const HAULER_NEAR_R = 5;
+export const HAULER_FLEE_R = 8;
+export const HAULER_SAFE = 10;
+export const HAULER_FLEE_MAX = 20 * 15;
+export const GUARD_RATIO = 2;
+export const GUARD_LEASH = 10;
+export const GUARD_WATCH = 14;
+export const GUARD_STEP = 40;
+export const GUARD_RETURN = 20 * 4;
+
+/**
  * Standing units answer an attack as a group (AI-34). Its units not out on a wave, raid or strike group that lost health
  * since its last decision, with the armed enemy units it sees within RESPONSE_R tiles of them, call in its other such
  * units within RESPONSE_R tiles. A counter-attack goes no farther than RESPONSE_LEASH tiles from where the group stood and
@@ -758,6 +778,12 @@ export interface AiStats {
   /** Small threats to its base answered by a detachment (AI-49), and the units sent, summed. */
   detachments: number;
   detached: number;
+  /** Raids on its haulers answered by a detachment (AI-52), the units sent, summed, and haulers sent away from raiders. */
+  haulerGuards: number;
+  haulerGuarded: number;
+  haulerFlights: number;
+  /** Units ordered as the counter to what raided its haulers (AI-53). */
+  counterOrders: number;
 }
 
 /** Options of an AI beyond difficulty and personality. */
@@ -852,6 +878,10 @@ export interface AiRules {
   groupResponse: boolean;
   /** (AI-49) A small threat to the base draws a detachment worth twice it; off: the whole standing army, and the wave comes home (AI-7). */
   proportionate: boolean;
+  /** (AI-52) Raiders on its haulers draw a leashed detachment, and the haulers they endanger move away; off: neither. */
+  haulerGuard: boolean;
+  /** (AI-53) Its production keeps a few of the counter to what raided its haulers lately; off: no such floor. */
+  haulerCounter: boolean;
   /** (AI-43, AI-44) Ideal hauler counts per mined field and the building crawl to new fields; off: three haulers a refinery, at most eight, and a third refinery at most (AI-18). */
   expand: boolean;
 }
@@ -895,6 +925,8 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   picketAlong: PICKET_ALONG,
   groupResponse: true,
   proportionate: true,
+  haulerGuard: true,
+  haulerCounter: true,
   expand: true,
 };
 
@@ -968,7 +1000,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0 };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0 };
   /** Its support units (the Shardborn Choir, SHB-15, SHB-28): following, escorting and the tanks' fallback. */
   protected readonly support: SupportPlan;
   /** Tanks (heroes aside, Hornets included) it has ordered, for its Hornet share (HRN-5); its Hornets are stats.hornets. */
@@ -1096,6 +1128,12 @@ export class AI {
   /** Its units' health at its last decision, and its groups answering an attack (AI-34). */
   private lastHp = new Map<number, number>();
   private responses: Response[] = [];
+  /** A raid on its haulers (AI-52): where they were hit, when a raider was last seen there, its detachment, its last order, and the haulers sent away. */
+  private raid: { at: { x: number; y: number }; last: number; ids: Set<number>; order: { tick: number; x: number; y: number } } | null = null;
+  /** Its haulers sent away from raiders (AI-52): until when at most, the field they worked, and where they stood. */
+  private fled = new Map<number, { until: number; field: number; from: { x: number; y: number } }>();
+  /** Enemy units that hit its haulers, by id: their kind and when (AI-53). */
+  private raiders = new Map<number, { kind: string; t: number }>();
 
   constructor(
     readonly player: number,
@@ -1159,6 +1197,8 @@ export class AI {
     this.holdLeash(c, out);
     this.placeReady(c, out);
     this.defendBase(c, out);
+    // Raiders on its haulers (AI-52): after the base defence, which takes precedence, and before AI-34 reads its units' health.
+    this.guardHaulers(c, out);
     // Its standing units answer an attack as a group (AI-34); the base defence above takes precedence.
     this.respond(c, out);
     // Scouting goes ahead of building and production in the command budget, or the scout is rarely sent (AI-6, AI-17).
@@ -1166,10 +1206,10 @@ export class AI {
     this.structures(c, out);
     this.production(c, out);
     this.economy(c, out);
-    // Units answering an attack (AI-34) take no wave, gathering or reinforcement orders meanwhile.
+    // Units answering an attack (AI-34), or guarding its haulers (AI-52), take no wave, gathering or reinforcement orders meanwhile.
     const whole = c.army;
-    if (this.responses.length > 0) {
-      const answering = new Set(this.responses.flatMap((r) => [...r.members]));
+    if (this.responses.length > 0 || this.guarding().size > 0) {
+      const answering = new Set([...this.responses.flatMap((r) => [...r.members]), ...this.guarding()]);
       c.army = c.army.filter((u) => !answering.has(u.id));
     }
     this.attackLogic(c, out);
@@ -1475,7 +1515,7 @@ export class AI {
     const order = (type: 'move' | 'attackmove', ids: readonly number[], p: { x: number; y: number }): void => {
       if (ids.length > 0) out.push({ type, player: this.player, units: [...ids], x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
     };
-    const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
+    const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members]), ...this.guarding()]);
     /** Carry out a judgement; false when the group retreats instead (and is no longer a response). */
     const act = (members: readonly UnitSnap[], j: Judgement, home: { x: number; y: number }, fresh: boolean): boolean => {
       // Driven onto its defences by proven harassers, its army gathers there, not back out at the staging point (AI-45).
@@ -1583,7 +1623,7 @@ export class AI {
       this.leaveConcaves(new Set(ids));
       out.push({ type: 'move', player: this.player, units: ids, x: Math.floor(home.x) * FP + FP / 2, y: Math.floor(home.y) * FP + FP / 2 });
     };
-    const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members])]);
+    const committed = new Set([...(this.wave ? [...this.wave.members] : []), ...this.squads.flatMap((s) => [...s.members]), ...this.guarding()]);
     recall(c.army.filter((u) => !committed.has(u.id)), this.anchor(c));
     // A unit that ran to its fallback point and stands there idle fights back, and chases what it fights (AI-37).
     for (const r of this.retreats) if (!r.fight) recall([...r.members].map((id) => byId.get(id)).filter((u): u is UnitSnap => u !== undefined), r.to);
@@ -2344,6 +2384,9 @@ export class AI {
     const every = hornetEvery(this.plan);
     let tanksSoFar = this.tanksOrdered;
     let hornetsSoFar = this.stats.hornets;
+    // The counter to what raided its haulers lately (AI-53): a few of it, alive and queued, while they are remembered.
+    const counter = this.raidCounter(c);
+    let counterHave = counter === null ? 0 : c.own.filter((u) => u.kind === counter.kind).length + (queued.get(counter.kind) ?? 0);
 
     for (const b of c.buildings) {
       // Shallow queues (AI-22): credits are not locked in orders that will not start soon. The steamroll opponent keeps
@@ -2370,6 +2413,8 @@ export class AI {
       // Artillery floor against enemy infantry (AI-19), when it is available here.
       const gun = counts.art < floor ? allowed.find((k) => roleOf(unitDef(k)) === 'art' && !unitDef(k).hero) : undefined;
       const scout = scoutWanted && scoutKind !== null && allowed.includes(scoutKind) ? scoutKind : undefined;
+      // The counter to its haulers' raiders (AI-53), below its floor, after the rifle and artillery floors (AI-15, AI-19).
+      const counterNow = counter !== null && counterHave < counter.floor && allowed.includes(counter.kind) ? counter.kind : undefined;
       // A support unit (the Choir) only when it is wanted, affordable now and not out of savings for the lab or a
       // superweapon (AI-22, SHB-28); otherwise the building trains what it would have.
       const helperKind = this.support.kind;
@@ -2410,6 +2455,7 @@ export class AI {
             hero ??
             rifle ??
             gun ??
+            counterNow ??
             helper ??
             walkerOr(walkerNow ?? heavyNow, skimFirst ? (screen ?? skimmer) : null, usual(), artValue < this.rules.walkerArt * armyValue));
       if (walkerNow !== null) {
@@ -2426,7 +2472,7 @@ export class AI {
         continue;
       }
       // Doomsday does not flood the field with cheap infantry beyond its rifle floor: tanks and artillery set the pace (AI-15).
-      if (doom && !rifle && pick !== skimmer && (roleOf(unitDef(pick)) === 'inf' || roleOf(unitDef(pick)) === 'at') && this.doomCaps(counts, rifles, urgent)) continue;
+      if (doom && !rifle && pick !== skimmer && pick !== counterNow && (roleOf(unitDef(pick)) === 'inf' || roleOf(unitDef(pick)) === 'at') && this.doomCaps(counts, rifles, urgent)) continue;
       const cost = unitDef(pick).cost;
       const reserve = pick === this.kit.hauler || pick === scout || urgent || (b.queue.length === 0 && !saving && !steamroll) ? 0 : hold;
       if (c.credits < cost + reserve) {
@@ -2442,6 +2488,10 @@ export class AI {
       if (pick === hornet) hornetsSoFar++;
       if (pick === this.kit.hauler || unitDef(pick).hero) queued.set(pick, (queued.get(pick) ?? 0) + 1);
       if (pick === scout) scoutWanted = false;
+      if (pick === counterNow) {
+        counterHave++;
+        this.stats.counterOrders++;
+      }
       if (raiderScouts && pick === scoutKind) {
         if (pick === scout) this.standingOrdered++;
         else extraScouts--;
@@ -2450,6 +2500,21 @@ export class AI {
       // Queued Skimmers and Brutes count toward the screen (AI-33).
       if (pick === skimmer || pick === screen) queued.set(pick, (queued.get(pick) ?? 0) + 1);
     }
+  }
+
+  /**
+   * The counter to the enemy units that hit its haulers in the last COUNTER_MEMORY ticks (AI-53), and how many of it to
+   * keep (counterFloor), or null: of its faction's armed kinds it can train now (heroes, haulers, support units and
+   * weapons with a minimum range apart: artillery cannot hit what is beside it, CMB-19), the best answer by the data
+   * (counterPick). The steamroll and tank-spam opponents train by their own rules (HAR-5, HAR-7).
+   */
+  private raidCounter(c: Ctx): { kind: string; floor: number } | null {
+    if (!this.rules.haulerCounter || this.doctrine.pick) return null;
+    const attackers = [...this.raiders.values()].filter((r) => c.tick - r.t <= COUNTER_MEMORY).map((r) => r.kind);
+    if (attackers.length === 0) return null;
+    const cands = counterCandidates(this.faction, (kind) => c.buildings.some((b) => b.kind === kind), (k) => this.doctrine.trains(k) && !(unitDef(k).walker && !this.rules.walkers) && !(unitDef(k).role === 'heavyinf' && !this.rules.heavies));
+    const kind = counterPick(cands, attackers);
+    return kind === null ? null : { kind, floor: counterFloor(attackers, kind) };
   }
 
   /**
@@ -2648,7 +2713,10 @@ export class AI {
     // The field furthest below the haulers it wants (AI-43; the fewest haulers with rules.expand off, AI-18), the nearer on a tie.
     const leastWorked = (h: UnitSnap): number | undefined =>
       [...open].sort((a, b) => surplus(a) - surplus(b) || dist(this.fields[a]!.cx, this.fields[a]!.cy, tileOf(h.x), tileOf(h.y)) - dist(this.fields[b]!.cx, this.fields[b]!.cy, tileOf(h.x), tileOf(h.y)) || a - b)[0];
+    // Haulers sent away from raiders (AI-52) are left alone until the raid is over.
+    const fled = this.fled;
     for (const h of c.haulers) {
+      if (fled.has(h.id)) continue;
       // A hauler already at work on a field we know counts for that field.
       if (!this.haulerField.has(h.id) && h.dest === null && h.load > 0) {
         const fi = this.fields.findIndex((f) => f.tiles.some((t) => dist(t % W, Math.floor(t / W), tileOf(h.x), tileOf(h.y)) <= 2));
@@ -2678,7 +2746,7 @@ export class AI {
       const low = byLoad[0]!;
       const high = byLoad[byLoad.length - 1]!;
       if (surplus(high) - surplus(low) >= 2) {
-        const h = c.haulers.filter((u) => this.haulerField.get(u.id) === high).sort((a, b) => a.load - b.load || a.id - b.id)[0];
+        const h = c.haulers.filter((u) => this.haulerField.get(u.id) === high && !fled.has(u.id)).sort((a, b) => a.load - b.load || a.id - b.id)[0];
         if (h && send(h, low)) this.lastRebalance = c.tick;
       }
     }
@@ -2796,7 +2864,7 @@ export class AI {
     const moved = dist(cx / FP, cy / FP, this.defend.x / FP, this.defend.y / FP) > 5;
     if (kept && c.tick - this.defend.tick < 40 && !moved) return;
     this.defend = { tick: c.tick, x: cx, y: cy };
-    const out_ = new Set([...(this.wave?.members ?? []), ...this.squads.flatMap((s) => [...s.members])]);
+    const out_ = new Set([...(this.wave?.members ?? []), ...this.squads.flatMap((s) => [...s.members]), ...this.guarding()]);
     const reaches = (u: UnitSnap): boolean => {
       const d = unitDef(u.kind);
       const w = d.weapon;
@@ -2835,6 +2903,229 @@ export class AI {
   /** Its detachment answering a small threat (AI-49): for tests only. */
   get detached(): ReadonlySet<number> {
     return this.detachment?.ids ?? new Set();
+  }
+
+  /** Its units guarding its haulers from a raid (AI-52). */
+  private guarding(): ReadonlySet<number> {
+    return this.raid?.ids ?? new Set();
+  }
+
+  /**
+   * Raiders on its haulers (AI-52; owner, round 9: "Ai should chase away units attacking it's harvesters"). The steamroll
+   * and tank-spam opponents keep the old play (HAR-5, HAR-7).
+   * - Raiders: the armed enemy units it sees that can hit ground units and stand within their reach, and
+   *   HAULER_HIT_SLACK tiles, of a hauler with less health than at its last decision (they hit it: remembered for the
+   *   counter, AI-53), or within HAULER_NEAR_R tiles of any of its haulers. The first raiders start a raid where its
+   *   haulers within HAULER_FLEE_R tiles of them stand; while it lasts, armed enemy units within GUARD_WATCH tiles of there
+   *   count too.
+   * - Its haulers hit by a raider, or with one within HAULER_NEAR_R tiles, not already on their way to a place
+   *   HAULER_SAFE tiles from every raider, go there: the nearest of its fields with a refinery whose centre is so far from
+   *   them (to harvest), else the nearest such refinery, else its HQ, else straight away from the raiders. The economy
+   *   leaves them alone until releaseHaulers lets them go: as soon as no raider is near where they stood, after
+   *   HAULER_FLEE_MAX ticks at most; not when the whole raid is over.
+   * - A detachment of its standing units (none on a wave, raid, strike group, retreat, group answer or AI-49 detachment)
+   *   that can hit a raider, worth GUARD_RATIO times the raiders it sees: the quickest to reach them first, of those that
+   *   can catch them (AI-40) when they are worth enough, else of all. None is sent unless its standing units can be worth
+   *   GUARD_RATIO times both the raiders and the enemy power seen lately within OVERWHELM_R tiles of them (AI-35): a
+   *   raiding party, not the head of an army. It attack-moves at the raiders' middle, no farther than GUARD_LEASH tiles
+   *   from where the raid began, the order renewed every GUARD_STEP ticks or when that point moves 5 tiles. Its units
+   *   more than GUARD_LEASH + 1 tiles from there and not on their way back within that (an attack-moving unit chases what
+   *   it fights) are called back with a plain move, as AI-51 does.
+   * - With no raider seen for GUARD_RETURN ticks the raid is over: the detachment moves back to where its army belongs
+   *   (AI-45) with a plain move.
+   * While the base defence (AI-7, AI-49) answers a threat, it has the units: the detachment is let go.
+   */
+  private guardHaulers(c: Ctx, out: Command[]): void {
+    if (!this.doctrine.retreats) return;
+    const before = this.lastHp;
+    const tileDist = (a: { x: number; y: number }, b: { x: number; y: number }): number => dist(a.x / FP, a.y / FP, b.x / FP, b.y / FP);
+    const armed = c.foes.filter((f) => {
+      const d = unitDef(f.kind);
+      return !!d.weapon?.antiGround && d.capacity === undefined;
+    });
+    const hurt = c.haulers.filter((h) => {
+      const was = before.get(h.id);
+      return was !== undefined && h.hp < was;
+    });
+    const hitters = armed.filter((f) => hurt.some((h) => tileDist(f, h) <= reachOf(f.kind) + HAULER_HIT_SLACK));
+    for (const f of hitters) this.raiders.set(f.id, { kind: f.kind, t: c.tick });
+    for (const [id, r] of this.raiders) if (c.tick - r.t > COUNTER_MEMORY) this.raiders.delete(id);
+    if (!this.rules.haulerGuard) return;
+    const fresh = [...hitters, ...armed.filter((f) => !hitters.includes(f) && c.haulers.some((h) => tileDist(f, h) <= HAULER_NEAR_R))];
+    if (fresh.length > 0 && !this.raid) {
+      const endangered = c.haulers.filter((h) => fresh.some((f) => tileDist(f, h) <= HAULER_FLEE_R));
+      this.raid = { at: this.middle(endangered.length > 0 ? endangered : fresh), last: c.tick, ids: new Set(), order: { tick: -Infinity, x: 0, y: 0 } };
+    }
+    // Haulers run only while they are threatened, and for HAULER_FLEE_MAX ticks at most.
+    this.releaseHaulers(c, armed, out);
+    if (fresh.length > 0) this.fleeHaulers(c, fresh, hurt, hitters, out);
+    const raid = this.raid;
+    if (!raid) return;
+    const foes = [...fresh, ...armed.filter((f) => !fresh.includes(f) && dist(f.x / FP, f.y / FP, raid.at.x, raid.at.y) <= GUARD_WATCH)];
+    if (foes.length > 0) raid.last = c.tick;
+    const busy = new Set([
+      ...(this.wave?.members ?? []),
+      ...this.squads.flatMap((s) => [...s.members]),
+      ...this.retreats.flatMap((r) => [...r.members]),
+      ...this.responses.flatMap((r) => [...r.members]),
+      ...(this.detachment?.ids ?? []),
+    ]);
+    const byId = new Map(c.army.map((u) => [u.id, u]));
+    const members = [...raid.ids].map((id) => byId.get(id)).filter((u): u is UnitSnap => u !== undefined && !busy.has(u.id));
+    raid.ids = new Set(members.map((u) => u.id));
+    const order = (type: 'move' | 'attackmove', ids: readonly number[], p: { x: number; y: number }): void => {
+      if (ids.length > 0) out.push({ type, player: this.player, units: [...ids], x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
+    };
+    if (foes.length === 0 && c.tick - raid.last >= GUARD_RETURN) {
+      // The raid is over: the detachment goes back where its army belongs.
+      order('move', members.map((u) => u.id), this.anchor(c));
+      this.raid = null;
+      return;
+    }
+    // Its units chasing beyond the leash are called back (as AI-51).
+    const far = (x: number, y: number): boolean => dist(x, y, raid.at.x, raid.at.y) > GUARD_LEASH + 1;
+    const strays = members.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5)));
+    order('move', strays.map((u) => u.id), raid.at);
+    if (foes.length === 0) return;
+    if (this.lastThreat === c.tick) {
+      raid.ids = new Set();
+      return;
+    }
+    const power = this.armyPower(foes);
+    const mid = this.middle(foes);
+    let worth = this.armyPower(members);
+    const added: UnitSnap[] = [];
+    if (worth < GUARD_RATIO * power) {
+      const reaches = (u: UnitSnap): boolean => {
+        const d = unitDef(u.kind);
+        const w = d.weapon;
+        return !!w && foes.some((f) => {
+          const fd = unitDef(f.kind);
+          return (fd.armor === 'air' ? w.antiAir : w.antiGround) && mayHit(w.type, !!d.hero, fd.hitOnlyBy, !!w.highReach);
+        });
+      };
+      const pool = c.army.filter((u) => !busy.has(u.id) && !raid.ids.has(u.id) && reaches(u));
+      const known = Math.max(power, freshEnemyPower(this.intel.values(), c.enemyBuildings, c.tick, mid.x, mid.y, OVERWHELM_R));
+      if (worth + this.armyPower(pool) >= GUARD_RATIO * known) {
+        const quick = catchers(pool, foes);
+        const from = worth + this.armyPower(quick) >= GUARD_RATIO * power ? quick : pool;
+        const eta = (u: UnitSnap): number => dist(u.x / FP, u.y / FP, mid.x, mid.y) / Math.max(1, unitDef(u.kind).speed);
+        for (const u of [...from].sort((a, b) => eta(a) - eta(b) || a.id - b.id)) {
+          if (worth >= GUARD_RATIO * power) break;
+          added.push(u);
+          worth += this.armyPower([u]);
+        }
+      }
+    }
+    if (added.length > 0) {
+      if (members.length === 0) this.stats.haulerGuards++;
+      this.stats.haulerGuarded += added.length;
+      for (const u of added) raid.ids.add(u.id);
+    }
+    const to = leashed(raid.at, mid, GUARD_LEASH);
+    const stray = new Set(strays.map((u) => u.id));
+    const going = [...members.filter((u) => !stray.has(u.id)), ...added];
+    if (going.length === 0) return;
+    const renew = added.length > 0 || c.tick - raid.order.tick >= GUARD_STEP || dist(to.x, to.y, raid.order.x, raid.order.y) > 5;
+    if (!renew) return;
+    raid.order = { tick: c.tick, x: to.x, y: to.y };
+    order('attackmove', going.map((u) => u.id), to);
+  }
+
+  /**
+   * Its haulers endangered by raiders move away from them (AI-52): those hit by one, and those with one within
+   * HAULER_NEAR_R tiles; to a safe field of its own, else a safe refinery, else its HQ, else straight away.
+   */
+  private fleeHaulers(c: Ctx, foes: readonly UnitSnap[], hurt: readonly UnitSnap[], hitters: readonly UnitSnap[], out: Command[]): void {
+    const safe = (x: number, y: number): boolean => foes.every((f) => dist(f.x / FP, f.y / FP, x, y) >= HAULER_SAFE);
+    const fm = this.middle(foes);
+    const fields = this.fields.map((f, i) => ({ f, i })).filter(({ f }) => this.served(c, f) && safe(f.cx, f.cy));
+    const refuges = c.buildings
+      .filter((b) => buildingDef(b.kind).refinery || buildingDef(b.kind).hq)
+      .map((b) => ({ b, x: b.tx + buildingDef(b.kind).w / 2, y: b.ty + buildingDef(b.kind).h / 2 }))
+      .filter((r) => safe(r.x, r.y));
+    const harvest = new Map<number, number[]>();
+    const moves = new Map<string, { x: number; y: number; ids: number[] }>();
+    for (const h of c.haulers) {
+      const hx = h.x / FP;
+      const hy = h.y / FP;
+      const hit = hurt.includes(h) && hitters.some((f) => dist(f.x / FP, f.y / FP, hx, hy) <= reachOf(f.kind) + HAULER_HIT_SLACK);
+      if (!hit && !foes.some((f) => dist(f.x / FP, f.y / FP, hx, hy) <= HAULER_NEAR_R)) continue;
+      if (h.dest && safe(h.dest[0] + 0.5, h.dest[1] + 0.5)) continue;
+      const was = this.fled.get(h.id);
+      this.fled.set(h.id, { until: was?.until ?? c.tick + HAULER_FLEE_MAX, field: was?.field ?? this.haulerField.get(h.id) ?? -1, from: was?.from ?? { x: hx, y: hy } });
+      this.stats.haulerFlights++;
+      const field = [...fields].sort((a, b) => dist(a.f.cx, a.f.cy, hx, hy) - dist(b.f.cx, b.f.cy, hx, hy) || a.i - b.i)[0];
+      if (field) {
+        this.haulerField.set(h.id, field.i);
+        harvest.set(field.i, [...(harvest.get(field.i) ?? []), h.id]);
+        continue;
+      }
+      // Refineries before its HQ, the nearest first.
+      const r = [...refuges].sort((a, b) => Number(!!buildingDef(a.b.kind).hq) - Number(!!buildingDef(b.b.kind).hq) || dist(a.x, a.y, hx, hy) - dist(b.x, b.y, hx, hy) || a.b.id - b.b.id)[0];
+      let to: { x: number; y: number };
+      if (r) to = { x: r.x, y: r.y };
+      else {
+        const away = Math.hypot(hx - fm.x, hy - fm.y) || 1;
+        to = { x: Math.max(0, Math.min(c.snap.mapWidth - 1, hx + ((hx - fm.x) / away) * HAULER_SAFE)), y: Math.max(0, Math.min(c.snap.mapHeight - 1, hy + ((hy - fm.y) / away) * HAULER_SAFE)) };
+      }
+      const key = `${Math.floor(to.x)},${Math.floor(to.y)}`;
+      const m = moves.get(key) ?? { x: to.x, y: to.y, ids: [] };
+      m.ids.push(h.id);
+      moves.set(key, m);
+    }
+    for (const [fi, ids] of harvest) {
+      const lead = c.haulers.find((h) => h.id === ids[0]) as UnitSnap;
+      const t = this.fieldTile(c, fi, tileOf(lead.x), tileOf(lead.y));
+      if (t) out.push({ type: 'harvest', player: this.player, units: ids, x: t.x * FP + FP / 2, y: t.y * FP + FP / 2 });
+    }
+    for (const m of moves.values()) out.push({ type: 'move', player: this.player, units: m.ids, x: Math.floor(m.x) * FP + FP / 2, y: Math.floor(m.y) * FP + FP / 2 });
+  }
+
+  /**
+   * Its haulers sent away from raiders go back to work (AI-52) once no armed enemy unit that can hit ground units is
+   * within HAULER_FLEE_R tiles of where they stood or of them, or after HAULER_FLEE_MAX ticks: back to the field they
+   * worked, when it still has its refinery and no such enemy within HAULER_FLEE_R tiles of its centre; else the economy
+   * sends them where it wants them.
+   */
+  private releaseHaulers(c: Ctx, armed: readonly UnitSnap[], out: Command[]): void {
+    const clear = (x: number, y: number): boolean => armed.every((f) => dist(f.x / FP, f.y / FP, x, y) > HAULER_FLEE_R);
+    const byId = new Map(c.haulers.map((h) => [h.id, h]));
+    const back = new Map<number, number[]>();
+    for (const [id, f] of [...this.fled]) {
+      const h = byId.get(id);
+      if (!h) {
+        this.fled.delete(id);
+        continue;
+      }
+      if (c.tick < f.until && !(clear(f.from.x, f.from.y) && clear(h.x / FP, h.y / FP))) continue;
+      this.fled.delete(id);
+      const field = this.fields[f.field];
+      if (!field || !this.served(c, field) || !clear(field.cx, field.cy)) continue;
+      this.haulerField.set(id, f.field);
+      back.set(f.field, [...(back.get(f.field) ?? []), id]);
+    }
+    for (const [fi, ids] of back) {
+      const lead = byId.get(ids[0]!) as UnitSnap;
+      const t = this.fieldTile(c, fi, tileOf(lead.x), tileOf(lead.y));
+      if (t) out.push({ type: 'harvest', player: this.player, units: ids, x: t.x * FP + FP / 2, y: t.y * FP + FP / 2 });
+    }
+  }
+
+  /** The raid on its haulers (AI-52): where it began, its detachment and the haulers sent away now; null when none. For tests only. */
+  get raidState(): { at: { x: number; y: number }; guards: number[]; fled: number[] } | null {
+    const r = this.raid;
+    return r ? { at: { ...r.at }, guards: [...r.ids], fled: [...this.fled.keys()] } : null;
+  }
+
+  /** Its haulers sent away from raiders now (AI-52). For tests only. */
+  get fledHaulers(): number[] {
+    return [...this.fled.keys()];
+  }
+
+  /** The kinds of the enemy units that hit its haulers in the last COUNTER_MEMORY ticks (AI-53), one per unit. For tests too. */
+  get raiderKinds(): string[] {
+    return [...this.raiders.values()].map((r) => r.kind);
   }
 
   private nearestEnemyBuilding(c: Ctx, tx: number, ty: number): BuildingSnap | null {
