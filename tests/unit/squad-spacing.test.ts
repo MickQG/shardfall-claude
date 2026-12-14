@@ -5,7 +5,7 @@ import { UNIT_DEFS } from '../../src/data/defs';
 import { FP } from '../../src/sim';
 import { angleDiff, bodyPose, follow, gaitPhase, SQUAD_SMOOTH_TIME, turretOnBody, type Follow } from '../../src/render3d/motion';
 import { previewSlot, spacedFootprint } from '../../src/render3d/preview3d';
-import { poseRig, rigFootprint, rigTree, type RigDef, type RigTree } from '../../src/render3d/rig';
+import { eachBodyPoint, poseRig, rigBodyFootprint, rigFootprint, rigPoints, rigTree, weaponParts, type RigDef, type RigTree } from '../../src/render3d/rig';
 import { CELL, FIGURE_GAP, figureRadius, MARCH_START, MARCH_STOP, MAX_FACING_OFFSET, newMember, overlap, slot, spacing, squadFigure, squadFootprint, squadMode, stepSquad, type Crowd, type Footprint, type Member, type Mode, type SquadFrame } from '../../src/render3d/squad3d';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
 
@@ -14,28 +14,25 @@ const HEAVY = ['hum_bastion', 'ali_carapace', 'shb_facetguard'] as const;
 const SQUADS = Object.keys(UNIT_DEFS).filter((k) => (UNIT_DEFS[k]!.squad ?? 1) > 1 && UNIT_RIGS[k]);
 const LIGHT = SQUADS.filter((k) => UNIT_DEFS[k]!.role !== 'heavyinf');
 
-/** A figure ready to be posed and measured: its rig and every drawn point, in each part's own frame. */
+/** A figure ready to be posed and measured: its rig, every drawn point in each part's own frame, and which parts are its weapon. */
 interface Figure {
   def: RigDef;
   tree: RigTree;
   pts: THREE.Vector3[][];
+  weapon: boolean[];
 }
 
 function figure(kind: string): Figure {
   const def = UNIT_RIGS[kind]!();
   const tree = rigTree(def);
-  const pts = tree.drawn.map((d) =>
-    def.shapes[d.geo]!().pieces.flatMap((p) => {
-      const pos = p.geo.getAttribute('position');
-      return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i));
-    }),
-  );
-  return { def, tree, pts };
+  const pts = rigPoints(def, tree);
+  return { def, tree, pts, weapon: weaponParts(tree, pts) };
 }
 
 /**
- * The bounding box a member's drawn figure covers on the ground, in its own frame (x forward, z right), tiles: its
- * parts posed as the match view poses them (stride, body sway, kneeling, recoil), measured from every drawn point.
+ * The bounding box a member's body covers on the ground, in its own frame (x forward, z right), tiles: its parts posed
+ * as the match view poses them (stride, body sway, kneeling, recoil), measured from every body point. Weapons (barrels,
+ * a muzzle-carrying part) are left out: they may brush past each other, bodies may not (SQD-9).
  */
 function measuredBox(f: Figure, m: Member, i: number, seed: number, t: number, kick: number): Footprint {
   const phase = gaitPhase(m.motion.dist, f.def.stride ?? 1) + i * 1.7 + seed;
@@ -44,9 +41,7 @@ function measuredBox(f: Figure, m: Member, i: number, seed: number, t: number, k
   f.tree.root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
-  f.tree.drawn.forEach((d, k) => {
-    for (const p of f.pts[k]!) box.expandByPoint(v.copy(p).applyMatrix4(d.obj.matrixWorld));
-  });
+  eachBodyPoint(f.tree, f.pts, f.weapon, (p) => box.expandByPoint(v.copy(p)));
   const s = f.def.scale ?? 1;
   return { x0: box.min.x * s, x1: box.max.x * s, z0: box.min.z * s, z1: box.max.z * s };
 }
@@ -123,15 +118,16 @@ const stand =
 describe('heavy infantry figures keep apart (HVY-8)', () => {
   it('HVY-8: each heavy infantry figure has a footprint that holds its drawn parts in every pose, wider than a rifle squad leaves room for', () => {
     for (const kind of HEAVY) {
-      const fp = rigFootprint(UNIT_RIGS[kind]!());
+      const fp = rigBodyFootprint(UNIT_RIGS[kind]!());
       expect(fp.x1 - fp.x0, kind).toBeGreaterThan(0.25);
       // Wider than the gap the rifle squads' formation leaves between neighbours (0.3 in a firing line, 0.2 in a wedge):
       // spacing them as riflemen is what made them stand in each other.
       expect(fp.z1 - fp.z0, kind).toBeGreaterThan(0.3);
       expect(spacedFootprint(kind, UNIT_RIGS[kind]!())).toEqual(fp);
+      expect(squadFootprint(kind, UNIT_RIGS[kind]!())).toEqual(fp);
     }
     // Every squad is spaced by its footprint now (SQD-9); a lone unit has none.
-    expect(spacedFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!())).toEqual(rigFootprint(UNIT_RIGS.hum_rifleman!()));
+    expect(spacedFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!())).toEqual(rigBodyFootprint(UNIT_RIGS.hum_rifleman!()));
     expect(spacedFootprint('hum_tank', UNIT_RIGS.hum_tank!())).toBeNull();
   });
 
@@ -191,12 +187,26 @@ const followed = (script: Script): Script => {
 };
 
 describe('infantry squads keep apart without twitching (SQD-9, SQD-10, SQD-11)', () => {
+  it('SQD-9: the keep-apart circle is the body\'s, not the weapon\'s, so squads stand about half a tile apart, not two', () => {
+    for (const kind of ['hum_rifleman', 'shb_shardling', 'shb_lancer', 'shb_facetguard']) {
+      const def = UNIT_RIGS[kind]!();
+      expect(figureRadius(squadFootprint(kind, def)), kind).toBeLessThan(figureRadius(rigFootprint(def)) - 0.03);
+    }
+    // Light squads' figures stand under 0.8 tiles apart (the long-bodied Skitterer and long-striding Lancer the widest) and heavy infantry under
+    // 0.85; riflemen about 0.4.
+    for (const kind of SQUADS) expect(spacing(squadFootprint(kind, UNIT_RIGS[kind]!())), kind).toBeLessThan(UNIT_DEFS[kind]!.role === 'heavyinf' ? 0.85 : 0.8);
+    expect(spacing(squadFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!()))).toBeLessThan(0.45);
+  });
+
   it('SQD-9: every squad formation spaces its figures by the circle round their footprint plus a gap, in every formation', () => {
     for (const kind of SQUADS) {
       const fp = squadFootprint(kind, UNIT_RIGS[kind]!());
       const r = figureRadius(fp);
-      // The circle holds the footprint whichever way the figure turns.
-      for (const [x, z] of [[fp.x0, fp.z0], [fp.x0, fp.z1], [fp.x1, fp.z0], [fp.x1, fp.z1]] as const) expect(Math.hypot(x, z), kind).toBeLessThanOrEqual(r + 1e-9);
+      // The circle is the body's, standing and walking, whichever way it turns; a kneeling figure counts by its width.
+      expect(r, kind).toBeGreaterThanOrEqual(Math.max(-fp.z0, fp.z1) - 1e-9);
+      // Weapons are not in it: it is never wider than the whole figure's, and the barrels and weapon parts of rifles,
+      // shard guns and splinters reach beyond it.
+      expect(r, kind).toBeLessThanOrEqual(figureRadius(rigFootprint(UNIT_RIGS[kind]!())) + 1e-9);
       expect(spacing(fp), kind).toBeGreaterThanOrEqual(2 * r + FIGURE_GAP + 2 * CELL - 1e-9);
       const n = UNIT_DEFS[kind]!.squad!;
       for (const mode of ['march', 'idle', 'fire'] as Mode[]) {
@@ -348,13 +358,13 @@ describe('infantry squads keep apart without twitching (SQD-9, SQD-10, SQD-11)',
 });
 
 describe('one squad step for the match, the preview and the menu (SQD-12)', () => {
-  it('SQD-12: the preview stands a squad in the match formation, spaced by the same footprint', () => {
+  it('SQD-12: the preview stands a squad in the match\'s firing line, spaced by the same footprint', () => {
     for (const kind of SQUADS) {
       const def = UNIT_RIGS[kind]!();
       const fp = spacedFootprint(kind, def);
       expect(fp, kind).toEqual(squadFootprint(kind, def));
       const n = UNIT_DEFS[kind]!.squad!;
-      for (let i = 0; i < n; i++) expect(previewSlot(i, n, fp), kind).toEqual(slot('idle', i, n, fp));
+      for (let i = 0; i < n; i++) expect(previewSlot(i, n, fp), kind).toEqual(slot('fire', i, n, fp));
     }
   });
 

@@ -646,9 +646,11 @@ export function rigFootprint(def: RigDef): { x0: number; x1: number; z0: number;
   const walker = def.move === 'walker';
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
-  for (const crouch of [0, 1]) {
+  // Standing, striding and kneeling, and half-way between (a figure kneels as it stops), leaning with its walk.
+  for (const [crouch, stride] of [[0, 0], [0, 1], [0.5, 0.5], [1, 0], [1, 0.5]] as const) {
     for (let k = 0; k < 16; k++) {
-      poseRig(tree, { turret: 0, kick: k % 4 === 0 ? 1 : 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: (k * Math.PI) / 8, stride: crouch ? 0 : 1, dist: k * 0.1, turnRate: 0, time: k * 311, reach: 0, walker, crouch });
+      const lean = (k % 3) - 1;
+      poseRig(tree, { turret: 0, kick: k % 4 === 0 ? 1 : 0, lunge: 0, pitch: 0.04 * lean, roll: 0.012 * lean, bob: 0, phase: (k * Math.PI) / 8, stride, dist: k * 0.1, turnRate: 0, time: k * 311, reach: 0, walker, crouch });
       tree.root.updateMatrixWorld(true);
       tree.drawn.forEach((d, i) => {
         for (const p of pts[i]!) box.expandByPoint(v.copy(p).applyMatrix4(d.obj.matrixWorld));
@@ -657,4 +659,110 @@ export function rigFootprint(def: RigDef): { x0: number; x1: number; z0: number;
   }
   const s = def.scale ?? 1;
   return { x0: box.min.x * s, x1: box.max.x * s, z0: box.min.z * s, z1: box.max.z * s };
+}
+
+/** How close to a barrel's line a point of a figure's shape counts as the barrel, model units (SQD-9). */
+export const BARREL_TUBE = 0.045;
+
+/**
+ * Which drawn parts of a figure are its weapon (SQD-9): a part that carries a muzzle, unless it is the figure's main
+ * part (the one with the most points, where a rifle is built into the soldier's body). `pts` are each part's points.
+ */
+export function weaponParts(tree: RigTree, pts: readonly (readonly THREE.Vector3[])[]): boolean[] {
+  let main = 0;
+  pts.forEach((p, i) => {
+    if (p.length > pts[main]!.length) main = i;
+  });
+  return tree.drawn.map((d, i) => i !== main && tree.muzzles.some((m) => m.parent === d.obj));
+}
+
+const BODY_V = new THREE.Vector3();
+const BODY_R = new THREE.Vector3();
+/** Each muzzle's point and aim, gathered once per call: [x, y, z, ax, ay, az, reach back]. */
+const BARRELS: number[][] = [];
+
+/**
+ * Call `each` with every point of a posed figure's body (SQD-9), in its root's frame (matrices up to date, root
+ * unturned): its drawn parts but its weapon parts, and no point within BARREL_TUBE of a barrel, the line running back
+ * from each muzzle along its aim to the figure's middle. Barrels may brush past each other; bodies may not.
+ */
+export function eachBodyPoint(tree: RigTree, pts: readonly (readonly THREE.Vector3[])[], weapon: readonly boolean[], each: (v: THREE.Vector3) => void): void {
+  const n = tree.muzzles.length;
+  for (let k = 0; k < n; k++) {
+    const m = tree.muzzles[k]!;
+    const b = (BARRELS[k] ??= [0, 0, 0, 0, 0, 0, 0]);
+    m.getWorldPosition(BODY_V);
+    b[0] = BODY_V.x;
+    b[1] = BODY_V.y;
+    b[2] = BODY_V.z;
+    b[6] = Math.hypot(BODY_V.x, BODY_V.z);
+    BODY_V.setFromMatrixColumn(m.matrixWorld, 0).normalize();
+    b[3] = BODY_V.x;
+    b[4] = BODY_V.y;
+    b[5] = BODY_V.z;
+  }
+  tree.drawn.forEach((d, i) => {
+    if (weapon[i]) return;
+    for (const p of pts[i]!) {
+      const v = BODY_V.copy(p).applyMatrix4(d.obj.matrixWorld);
+      let barrel = false;
+      for (let k = 0; k < n && !barrel; k++) {
+        const b = BARRELS[k]!;
+        BODY_R.set(v.x - b[0]!, v.y - b[1]!, v.z - b[2]!);
+        const along = BODY_R.x * b[3]! + BODY_R.y * b[4]! + BODY_R.z * b[5]!;
+        const off = Math.sqrt(Math.max(0, BODY_R.lengthSq() - along * along));
+        barrel = along <= 0.02 && along >= -b[6]! && off < BARREL_TUBE;
+      }
+      if (!barrel) each(v);
+    }
+  });
+}
+
+/** Each drawn part's points of a rig, in the part's own frame. Builds the shapes. */
+export function rigPoints(def: RigDef, tree: RigTree): THREE.Vector3[][] {
+  return tree.drawn.map((d) => {
+    const out: THREE.Vector3[] = [];
+    for (const p of def.shapes[d.geo]!().pieces) {
+      const pos = p.geo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(pos, i));
+    }
+    return out;
+  });
+}
+
+/**
+ * A squad figure's body footprint (SQD-9): the box its body (not its weapon, see `eachBodyPoint`) covers on the
+ * ground in its own frame, tiles at its scale, over the same poses as `rigFootprint`, and `r`, the radius of the circle
+ * round it centred where the figure stands: the farthest any body point reaches from there, whichever way it turns,
+ * standing or walking. A kneeling figure counts only by its width: it kneels only in a firing line, facing the squad's
+ * aim like its neighbours beside it (SQD-11), so its braced leg reaches forward, never into them; `rk` is how far it
+ * reaches kneeling (to the corners of its kneeling box), which a figure of another squad keeps clear of.
+ */
+export function rigBodyFootprint(def: RigDef): { x0: number; x1: number; z0: number; z1: number; r: number; rk: number } {
+  const tree = rigTree(def);
+  const pts = rigPoints(def, tree);
+  const weapon = weaponParts(tree, pts);
+  const walker = def.move === 'walker';
+  const box = new THREE.Box3();
+  let r = 0;
+  let kx = 0;
+  let kz = 0;
+  // Standing, striding and kneeling, and half-way between (a figure kneels as it stops), leaning with its walk.
+  for (const [crouch, stride] of [[0, 0], [0, 1], [0.5, 0.5], [1, 0], [1, 0.5]] as const) {
+    for (let k = 0; k < 16; k++) {
+      const lean = (k % 3) - 1;
+      poseRig(tree, { turret: 0, kick: k % 4 === 0 ? 1 : 0, lunge: 0, pitch: 0.04 * lean, roll: 0.012 * lean, bob: 0, phase: (k * Math.PI) / 8, stride, dist: k * 0.1, turnRate: 0, time: k * 311, reach: 0, walker, crouch });
+      tree.root.updateMatrixWorld(true);
+      eachBodyPoint(tree, pts, weapon, (v) => {
+        box.expandByPoint(v);
+        r = Math.max(r, crouch ? Math.abs(v.z) : Math.hypot(v.x, v.z));
+        if (crouch) {
+          kx = Math.max(kx, Math.abs(v.x));
+          kz = Math.max(kz, Math.abs(v.z));
+        }
+      });
+    }
+  }
+  const s = def.scale ?? 1;
+  return { x0: box.min.x * s, x1: box.max.x * s, z0: box.min.z * s, z1: box.max.z * s, r: r * s, rk: Math.max(r, Math.hypot(kx, kz)) * s };
 }

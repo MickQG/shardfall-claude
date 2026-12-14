@@ -8,7 +8,7 @@
  * members, `squadFigure` gives each figure its gait, `squadFootprint` the footprint the formation is spaced by.
  */
 import { angleDiff, approach, bodyPose, gaitPhase, restingMotion, stepMotion, turnToward, type MotionState } from './motion';
-import { rigFootprint, type RigDef } from './rig';
+import { rigBodyFootprint, type RigDef } from './rig';
 
 /** The furthest a member of a squad without a footprint strays from the squad's position, tiles. */
 export const SQUAD_SPREAD = 0.45;
@@ -22,13 +22,17 @@ export interface Footprint {
   x1: number;
   z0: number;
   z1: number;
+  /** The radius of the circle round it, centred where the figure stands, if measured from its points (SQD-9). */
+  r?: number;
+  /** How far the body reaches from there kneeling (it kneels facing the squad's aim, beside its squadmates). */
+  rk?: number;
 }
 
 /** The clear gap kept between two figures' footprints, tiles (HVY-8, SQD-9). */
 export const FIGURE_GAP = 0.03;
 
 /** How far a figure may wander from its formation slot, tiles: the room it has inside its own cell (SQD-9). */
-export const CELL = 0.05;
+export const CELL = 0.03;
 
 /** Side-by-side spacing of a squad whose figures have no footprint (tests, riflemen of old), tiles. */
 const BASE_SPACING = 0.3;
@@ -135,6 +139,7 @@ export type Mode = 'march' | 'idle' | 'fire';
  */
 export function figureRadius(fp: Footprint | null | undefined): number {
   if (!fp) return 0;
+  if (fp.r !== undefined) return fp.r;
   const x = Math.max(Math.abs(fp.x0), Math.abs(fp.x1));
   const z = Math.max(Math.abs(fp.z0), Math.abs(fp.z1));
   return Math.hypot(x, z);
@@ -284,9 +289,15 @@ export function stepSquad(members: Member[], f: SquadFrame): void {
     m.pz = 0;
     for (let j = 0; j < n; j++) if (j !== i) pushFrom(m, members[j]!.x, members[j]!.z, 2 * ra + FIGURE_GAP, 1, i - j);
     for (const o of f.others ?? NO_CROWDS) {
-      const dmin = ra + figureRadius(o.fp) + FIGURE_GAP;
+      // Another squad's figures face their own way: a kneeling figure's braced leg counts, as far as it kneels.
+      const rb = figureRadius(o.fp);
+      const rbk = o.fp?.rk ?? rb;
+      const reach = ra + ((fp?.rk ?? ra) - ra) * m.crouch + FIGURE_GAP;
       const k = Math.min(o.alive, o.members.length);
-      for (let j = 0; j < k; j++) pushFrom(m, o.members[j]!.x, o.members[j]!.z, dmin, 0.5, i + j + 7);
+      for (let j = 0; j < k; j++) {
+        const b = o.members[j]!;
+        pushFrom(m, b.x, b.z, reach + rb + (rbk - rb) * b.crouch, 0.5, i + j + 7);
+      }
     }
   }
   for (let i = 0; i < n; i++) {
@@ -390,11 +401,14 @@ export function squadFigure(def: Pick<RigDef, 'move' | 'stride'>, m: Member, i: 
 /** Each squad kind's figure footprint, measured from its model once. */
 const FOOTPRINTS = new Map<string, Footprint>();
 
-/** The footprint a squad kind's figures are spaced by (HVY-8, SQD-9: every squad, light or heavy), measured once. */
+/**
+ * The footprint a squad kind's figures are spaced by (HVY-8, SQD-9: every squad, light or heavy), measured once: its
+ * body's, so weapons may brush past each other but bodies never touch.
+ */
 export function squadFootprint(kind: string, def: RigDef): Footprint {
   let fp = FOOTPRINTS.get(kind);
   if (!fp) {
-    fp = rigFootprint(def);
+    fp = rigBodyFootprint(def);
     FOOTPRINTS.set(kind, fp);
   }
   return fp;

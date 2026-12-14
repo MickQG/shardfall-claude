@@ -99,8 +99,8 @@ const CRASH_CARRY = 0.8;
 
 /** How long a fallen squad member stays before it has sunk away, ms (R3D-15). */
 const FALLEN_MS = 2600;
-/** How far a squad's figures may stand from its centre, tiles, for culling: its spaced formation (SQD-9) and their size. */
-const SQUAD_VIEW_MARGIN = 1.5;
+/** How far beyond its own radius a squad's figures may stand from its centre, tiles, for culling: its formation (SQD-9). */
+const SQUAD_VIEW_MARGIN = 0.8;
 /** How long a dying hover hull takes to drop onto the ground, ms (SKM-4). */
 const HOVER_DROP_MS = 350;
 // How high air units fly (SHB-2): shared with picking, so a click lands on the body where it is drawn (CTL-23).

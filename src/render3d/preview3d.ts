@@ -97,11 +97,11 @@ export function focusLayout(): { lead: readonly [number, number]; feeders: reado
 }
 
 /**
- * Where figure `i` of a squad of `n` stands on the plinth, tiles: the squad's own idle formation as in a match (SQD-12),
- * spaced by its figures' footprint (`fp`) so no two touch (HVY-8, SQD-9).
+ * Where figure `i` of a squad of `n` stands on the plinth in its still pose, tiles: the squad's own firing line as in a
+ * match (SQD-12), where some kneel, spaced by its figures' body footprint (`fp`) so no two touch (HVY-8, SQD-9).
  */
 export function previewSlot(i: number, n: number, fp: Footprint | null): [number, number] {
-  return slot('idle', i, n, fp);
+  return slot('fire', i, n, fp);
 }
 
 /** The footprint a squad kind's figures keep apart by (HVY-8, SQD-9): every squad's, none for a lone unit. */
