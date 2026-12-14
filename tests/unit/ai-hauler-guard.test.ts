@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, DIFFICULTIES, GUARD_LEASH, GUARD_RATIO, GUARD_RETURN, HAULER_SAFE, type AiRules } from '../../src/ai/ai';
+import { AI, DIFFICULTIES, GUARD_LEASH, GUARD_RATIO, GUARD_RETURN, HAULER_FLEE_MAX, HAULER_SAFE, type AiRules } from '../../src/ai/ai';
 import { counterCandidates, counterFloor, counterPick, COUNTER_MAX } from '../../src/ai/counter';
 import { buildingDef, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
@@ -145,6 +145,27 @@ describe('raiders on its haulers draw a leashed detachment (AI-52)', () => {
     const to = away[away.length - 1]!;
     for (const r of raiders) expect(Math.hypot(tile(to.x) - (r.tx + 0.5), tile(to.y) - (r.ty + 0.5))).toBeGreaterThanOrEqual(HAULER_SAFE - 3);
     expect(who.stats.haulerFlights).toBeGreaterThan(0);
+  }, LONG);
+
+  it('AI-52: a hauler runs only while threatened: once the raider has gone it goes straight back to work, not when the raid is over', () => {
+    const { g, who } = raided();
+    const id = hauler(g).id;
+    expect(who.fledHaulers).toContain(id);
+    // The raiders are gone: at its next decisions the hauler is let go and sent back to harvest.
+    const log = run(g, who, 24, FOG);
+    expect(who.fledHaulers).not.toContain(id);
+    expect(log.some((c) => c.type === 'harvest' && c.units.includes(id))).toBe(true);
+  }, LONG);
+
+  it('AI-52: a hauler runs for HAULER_FLEE_MAX ticks at most, even with a raider still lingering where it was hit', () => {
+    const { g, who } = raided();
+    const id = hauler(g).id;
+    const stay = skitters()(g).slice(0, 1);
+    // One Skitterer stays where the raid was, hitting nothing more.
+    run(g, who, HAULER_FLEE_MAX - 40, () => with_(stay));
+    expect(who.fledHaulers).toContain(id);
+    run(g, who, 60, () => with_(stay));
+    expect(who.fledHaulers).not.toContain(id);
   }, LONG);
 
   it('AI-52: it does not chase beyond the leash: raiders past it are attack-moved at only up to the leash, and a straying guard is called back', () => {

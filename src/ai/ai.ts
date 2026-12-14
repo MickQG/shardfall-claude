@@ -616,8 +616,9 @@ export const DETACH_RETURN = 20 * 8;
 
 /**
  * Raiders on its haulers (AI-52; owner, round 9). An armed enemy unit within its reach and HAULER_HIT_SLACK tiles of a
- * hauler that lost health, or within HAULER_NEAR_R tiles of any hauler, is a raider; haulers within HAULER_FLEE_R tiles of
- * one go somewhere HAULER_SAFE tiles from them all. A detachment worth GUARD_RATIO times the raiders attack-moves at
+ * hauler that lost health, or within HAULER_NEAR_R tiles of any hauler, is a raider; haulers it hits or comes that near
+ * go somewhere HAULER_SAFE tiles from them all, and back to work once none is within HAULER_FLEE_R tiles of where they
+ * stood, or after HAULER_FLEE_MAX ticks at most. A detachment worth GUARD_RATIO times the raiders attack-moves at
  * them, held within GUARD_LEASH tiles of where the raid began (watching GUARD_WATCH tiles round it), its order renewed
  * every GUARD_STEP ticks; with no raider seen for GUARD_RETURN ticks it comes home.
  */
@@ -625,6 +626,7 @@ export const HAULER_HIT_SLACK = 2;
 export const HAULER_NEAR_R = 5;
 export const HAULER_FLEE_R = 8;
 export const HAULER_SAFE = 10;
+export const HAULER_FLEE_MAX = 20 * 15;
 export const GUARD_RATIO = 2;
 export const GUARD_LEASH = 10;
 export const GUARD_WATCH = 14;
@@ -1127,7 +1129,9 @@ export class AI {
   private lastHp = new Map<number, number>();
   private responses: Response[] = [];
   /** A raid on its haulers (AI-52): where they were hit, when a raider was last seen there, its detachment, its last order, and the haulers sent away. */
-  private raid: { at: { x: number; y: number }; last: number; ids: Set<number>; order: { tick: number; x: number; y: number }; fled: Set<number> } | null = null;
+  private raid: { at: { x: number; y: number }; last: number; ids: Set<number>; order: { tick: number; x: number; y: number } } | null = null;
+  /** Its haulers sent away from raiders (AI-52): until when at most, the field they worked, and where they stood. */
+  private fled = new Map<number, { until: number; field: number; from: { x: number; y: number } }>();
   /** Enemy units that hit its haulers, by id: their kind and when (AI-53). */
   private raiders = new Map<number, { kind: string; t: number }>();
 
@@ -2710,7 +2714,7 @@ export class AI {
     const leastWorked = (h: UnitSnap): number | undefined =>
       [...open].sort((a, b) => surplus(a) - surplus(b) || dist(this.fields[a]!.cx, this.fields[a]!.cy, tileOf(h.x), tileOf(h.y)) - dist(this.fields[b]!.cx, this.fields[b]!.cy, tileOf(h.x), tileOf(h.y)) || a - b)[0];
     // Haulers sent away from raiders (AI-52) are left alone until the raid is over.
-    const fled = this.raid?.fled ?? new Set<number>();
+    const fled = this.fled;
     for (const h of c.haulers) {
       if (fled.has(h.id)) continue;
       // A hauler already at work on a field we know counts for that field.
@@ -2914,10 +2918,11 @@ export class AI {
    *   counter, AI-53), or within HAULER_NEAR_R tiles of any of its haulers. The first raiders start a raid where its
    *   haulers within HAULER_FLEE_R tiles of them stand; while it lasts, armed enemy units within GUARD_WATCH tiles of there
    *   count too.
-   * - Its haulers within HAULER_FLEE_R tiles of a raider, not already on their way to a place HAULER_SAFE tiles from
-   *   every raider, go there: the nearest of its fields with a refinery whose centre is so far from them (to harvest),
-   *   else the nearest such refinery, else its HQ, else straight away from the raiders. They are left out of the economy's
-   *   orders until the raid is over.
+   * - Its haulers hit by a raider, or with one within HAULER_NEAR_R tiles, not already on their way to a place
+   *   HAULER_SAFE tiles from every raider, go there: the nearest of its fields with a refinery whose centre is so far from
+   *   them (to harvest), else the nearest such refinery, else its HQ, else straight away from the raiders. The economy
+   *   leaves them alone until releaseHaulers lets them go: as soon as no raider is near where they stood, after
+   *   HAULER_FLEE_MAX ticks at most; not when the whole raid is over.
    * - A detachment of its standing units (none on a wave, raid, strike group, retreat, group answer or AI-49 detachment)
    *   that can hit a raider, worth GUARD_RATIO times the raiders it sees: the quickest to reach them first, of those that
    *   can catch them (AI-40) when they are worth enough, else of all. None is sent unless its standing units can be worth
@@ -2927,7 +2932,7 @@ export class AI {
    *   more than GUARD_LEASH + 1 tiles from there and not on their way back within that (an attack-moving unit chases what
    *   it fights) are called back with a plain move, as AI-51 does.
    * - With no raider seen for GUARD_RETURN ticks the raid is over: the detachment moves back to where its army belongs
-   *   (AI-45) with a plain move, and its haulers go back to work.
+   *   (AI-45) with a plain move.
    * While the base defence (AI-7, AI-49) answers a threat, it has the units: the detachment is let go.
    */
   private guardHaulers(c: Ctx, out: Command[]): void {
@@ -2949,8 +2954,11 @@ export class AI {
     const fresh = [...hitters, ...armed.filter((f) => !hitters.includes(f) && c.haulers.some((h) => tileDist(f, h) <= HAULER_NEAR_R))];
     if (fresh.length > 0 && !this.raid) {
       const endangered = c.haulers.filter((h) => fresh.some((f) => tileDist(f, h) <= HAULER_FLEE_R));
-      this.raid = { at: this.middle(endangered.length > 0 ? endangered : fresh), last: c.tick, ids: new Set(), order: { tick: -Infinity, x: 0, y: 0 }, fled: new Set() };
+      this.raid = { at: this.middle(endangered.length > 0 ? endangered : fresh), last: c.tick, ids: new Set(), order: { tick: -Infinity, x: 0, y: 0 } };
     }
+    // Haulers run only while they are threatened, and for HAULER_FLEE_MAX ticks at most.
+    this.releaseHaulers(c, armed, out);
+    if (fresh.length > 0) this.fleeHaulers(c, fresh, hurt, hitters, out);
     const raid = this.raid;
     if (!raid) return;
     const foes = [...fresh, ...armed.filter((f) => !fresh.includes(f) && dist(f.x / FP, f.y / FP, raid.at.x, raid.at.y) <= GUARD_WATCH)];
@@ -2969,7 +2977,7 @@ export class AI {
       if (ids.length > 0) out.push({ type, player: this.player, units: [...ids], x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
     };
     if (foes.length === 0 && c.tick - raid.last >= GUARD_RETURN) {
-      // The raid is over: the detachment goes back where its army belongs, and its haulers back to work.
+      // The raid is over: the detachment goes back where its army belongs.
       order('move', members.map((u) => u.id), this.anchor(c));
       this.raid = null;
       return;
@@ -2979,7 +2987,6 @@ export class AI {
     const strays = members.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5)));
     order('move', strays.map((u) => u.id), raid.at);
     if (foes.length === 0) return;
-    this.fleeHaulers(c, foes, raid, out);
     if (this.lastThreat === c.tick) {
       raid.ids = new Set();
       return;
@@ -3025,8 +3032,11 @@ export class AI {
     order('attackmove', going.map((u) => u.id), to);
   }
 
-  /** Its haulers endangered by raiders move away from them (AI-52): to a safe field of its own, else a safe refinery, else its HQ, else straight away. */
-  private fleeHaulers(c: Ctx, foes: readonly UnitSnap[], raid: NonNullable<AI['raid']>, out: Command[]): void {
+  /**
+   * Its haulers endangered by raiders move away from them (AI-52): those hit by one, and those with one within
+   * HAULER_NEAR_R tiles; to a safe field of its own, else a safe refinery, else its HQ, else straight away.
+   */
+  private fleeHaulers(c: Ctx, foes: readonly UnitSnap[], hurt: readonly UnitSnap[], hitters: readonly UnitSnap[], out: Command[]): void {
     const safe = (x: number, y: number): boolean => foes.every((f) => dist(f.x / FP, f.y / FP, x, y) >= HAULER_SAFE);
     const fm = this.middle(foes);
     const fields = this.fields.map((f, i) => ({ f, i })).filter(({ f }) => this.served(c, f) && safe(f.cx, f.cy));
@@ -3039,9 +3049,11 @@ export class AI {
     for (const h of c.haulers) {
       const hx = h.x / FP;
       const hy = h.y / FP;
-      if (!foes.some((f) => dist(f.x / FP, f.y / FP, hx, hy) <= HAULER_FLEE_R)) continue;
+      const hit = hurt.includes(h) && hitters.some((f) => dist(f.x / FP, f.y / FP, hx, hy) <= reachOf(f.kind) + HAULER_HIT_SLACK);
+      if (!hit && !foes.some((f) => dist(f.x / FP, f.y / FP, hx, hy) <= HAULER_NEAR_R)) continue;
       if (h.dest && safe(h.dest[0] + 0.5, h.dest[1] + 0.5)) continue;
-      raid.fled.add(h.id);
+      const was = this.fled.get(h.id);
+      this.fled.set(h.id, { until: was?.until ?? c.tick + HAULER_FLEE_MAX, field: was?.field ?? this.haulerField.get(h.id) ?? -1, from: was?.from ?? { x: hx, y: hy } });
       this.stats.haulerFlights++;
       const field = [...fields].sort((a, b) => dist(a.f.cx, a.f.cy, hx, hy) - dist(b.f.cx, b.f.cy, hx, hy) || a.i - b.i)[0];
       if (field) {
@@ -3070,10 +3082,45 @@ export class AI {
     for (const m of moves.values()) out.push({ type: 'move', player: this.player, units: m.ids, x: Math.floor(m.x) * FP + FP / 2, y: Math.floor(m.y) * FP + FP / 2 });
   }
 
-  /** The raid on its haulers (AI-52): where it began, its detachment and the haulers sent away; null when none. For tests only. */
+  /**
+   * Its haulers sent away from raiders go back to work (AI-52) once no armed enemy unit that can hit ground units is
+   * within HAULER_FLEE_R tiles of where they stood or of them, or after HAULER_FLEE_MAX ticks: back to the field they
+   * worked, when it still has its refinery and no such enemy within HAULER_FLEE_R tiles of its centre; else the economy
+   * sends them where it wants them.
+   */
+  private releaseHaulers(c: Ctx, armed: readonly UnitSnap[], out: Command[]): void {
+    const clear = (x: number, y: number): boolean => armed.every((f) => dist(f.x / FP, f.y / FP, x, y) > HAULER_FLEE_R);
+    const byId = new Map(c.haulers.map((h) => [h.id, h]));
+    const back = new Map<number, number[]>();
+    for (const [id, f] of [...this.fled]) {
+      const h = byId.get(id);
+      if (!h) {
+        this.fled.delete(id);
+        continue;
+      }
+      if (c.tick < f.until && !(clear(f.from.x, f.from.y) && clear(h.x / FP, h.y / FP))) continue;
+      this.fled.delete(id);
+      const field = this.fields[f.field];
+      if (!field || !this.served(c, field) || !clear(field.cx, field.cy)) continue;
+      this.haulerField.set(id, f.field);
+      back.set(f.field, [...(back.get(f.field) ?? []), id]);
+    }
+    for (const [fi, ids] of back) {
+      const lead = byId.get(ids[0]!) as UnitSnap;
+      const t = this.fieldTile(c, fi, tileOf(lead.x), tileOf(lead.y));
+      if (t) out.push({ type: 'harvest', player: this.player, units: ids, x: t.x * FP + FP / 2, y: t.y * FP + FP / 2 });
+    }
+  }
+
+  /** The raid on its haulers (AI-52): where it began, its detachment and the haulers sent away now; null when none. For tests only. */
   get raidState(): { at: { x: number; y: number }; guards: number[]; fled: number[] } | null {
     const r = this.raid;
-    return r ? { at: { ...r.at }, guards: [...r.ids], fled: [...r.fled] } : null;
+    return r ? { at: { ...r.at }, guards: [...r.ids], fled: [...this.fled.keys()] } : null;
+  }
+
+  /** Its haulers sent away from raiders now (AI-52). For tests only. */
+  get fledHaulers(): number[] {
+    return [...this.fled.keys()];
   }
 
   /** The kinds of the enemy units that hit its haulers in the last COUNTER_MEMORY ticks (AI-53), one per unit. For tests too. */
