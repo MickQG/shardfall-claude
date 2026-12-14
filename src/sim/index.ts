@@ -107,6 +107,7 @@ function applyCommand(s: State, cmd: Command): void {
         u.target = -1;
         u.mode = 'idle';
         u.amove = -1;
+        u.siege = false;
         if (unitDef(u.kind).capacity !== undefined) {
           u.auto = false;
           u.dock = -1; // gives up its place at the pad (ECO-9)
@@ -122,8 +123,8 @@ function applyCommand(s: State, cmd: Command): void {
     case 'attack': {
       const target = s.units.find((q) => q.id === cmd.target && q.owner !== cmd.player) ?? s.buildings.find((q) => q.id === cmd.target && q.owner !== cmd.player);
       if (!target) return;
-      // An escort (the Choir) takes attack orders too and follows the target at its own range (SHB-15).
-      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && (unitDef(u.kind).weapon || unitDef(u.kind).escort !== undefined));
+      // Whether it is sieging stays as it was (CMB-20).
+      const attackers = s.units.filter((u) => u.owner === cmd.player && cmd.units.includes(u.id) && unitDef(u.kind).weapon);
       const group = groupRoute(s, attackers, chaseTile(s, target));
       for (const u of attackers) {
         u.auto = false;
@@ -143,6 +144,7 @@ function applyCommand(s: State, cmd: Command): void {
         u.auto = true;
         u.hv = Hv.Idle;
         u.dock = -1;
+        u.siege = false;
         const i = tileOf(cmd.y) * s.grid.width + tileOf(cmd.x);
         if ((s.shards[i] as number) > 0) {
           orderMove(s, u, i, true); // keeps rolling until its new route is ready (SIM-10)
@@ -215,6 +217,7 @@ function moveUnits(s: State, player: number, ids: number[], x: number, y: number
     const i = Math.max(0, Math.min(g.height - 1, tileOf(y))) * g.width + Math.max(0, Math.min(g.width - 1, tileOf(x)));
     u.auto = false;
     u.mode = mode;
+    u.siege = mode === 'amove';
     u.target = -1;
     u.amove = mode === 'amove' ? i : -1;
     orderMove(s, u, i, true);
@@ -226,6 +229,8 @@ function moveUnits(s: State, player: number, ids: number[], x: number, y: number
     u.hv = Hv.Idle;
     u.dock = -1;
     u.mode = mode;
+    // An attack-move starts a siege, a move (scatter too) ends it (CMB-20).
+    u.siege = mode === 'amove';
     u.target = -1;
     let bi = 0;
     let bd = Infinity;
@@ -371,7 +376,7 @@ export function hash(game: Game): number {
   const h = new Hasher().int(s.tick).int(s.rng.state).int(s.cfg.map.width).int(s.cfg.map.height);
   for (const v of s.cfg.map.heights) h.int(v);
   for (const v of s.grid.blocked) h.int(v);
-  for (const u of s.units) h.int(u.id).int(u.owner).int(u.x).int(u.y).int(u.hp).int(u.path.length).int(u.goal).int(u.waiting ? 1 : 0).int(u.load).int(u.hv).int(u.dock).int(u.queuedAt).int(u.dockTries).int(u.home).int(u.auto ? 1 : 0).int(u.target).int(u.cooldown).int(u.cooldown2).int(u.amove).int(u.sinceHurt > 100 ? 100 : u.sinceHurt).int(u.mode.length).int(u.xp).int(u.rank).int(u.facing);
+  for (const u of s.units) h.int(u.id).int(u.owner).int(u.x).int(u.y).int(u.hp).int(u.path.length).int(u.goal).int(u.waiting ? 1 : 0).int(u.load).int(u.hv).int(u.dock).int(u.queuedAt).int(u.dockTries).int(u.home).int(u.auto ? 1 : 0).int(u.target).int(u.cooldown).int(u.cooldown2).int(u.amove).int(u.siege ? 1 : 0).int(u.sinceHurt > 100 ? 100 : u.sinceHurt).int(u.mode.length).int(u.xp).int(u.rank).int(u.facing);
   // Shardborn state (SHB-10, SHB-13): only kinds that have it add to the hash, so games without them hash as before.
   for (const u of s.units) if (u.plant > 0 || u.unplant > 0 || u.fired >= 0) h.int(u.id).int(u.plant).int(u.unplant).int(u.fired);
   for (const b of s.buildings) if (b.mined > 0) h.int(b.id).int(b.mined);

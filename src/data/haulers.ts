@@ -2,7 +2,8 @@
  * Ideal hauler counts for one refinery (ECO-10): the largest number of haulers for which one more still raises income by
  * at least half a lone hauler's income. Measured by the deterministic bench in tests/unit/haulerBench.ts (npm run
  * bench:haulers): flat open ground, one refinery with its dock pad, a disc-shaped shard field east of it, income over
- * three minutes after a 30 second warm-up, shards per tile large enough that depletion never limits it.
+ * three minutes after a 30 second warm-up, shards per tile large enough that depletion never limits it. Re-measured for
+ * ECO-11 (round 10: haulers gather 2 shards a tick, was 4), which wants more haulers on every field.
  */
 
 /** Hauler kinds in the table: the Shard Hauler (humans), the Gorger (aliens) and the Tumbler (Shardborn, SHB-6). */
@@ -25,10 +26,10 @@ const SHARD_HAULER: IdealTable = {
   sizes: SIZES,
   distances: DISTANCES,
   counts: [
-    [6, 8, 10, 12, 14, 16], // 13 tiles
-    [5, 7, 9, 10, 12, 14], // 21 tiles
-    [5, 7, 9, 11, 12, 14], // 44 tiles
-    [6, 9, 11, 12, 14, 16], // 80 tiles
+    [6, 11, 13, 17, 19, 19], // 13 tiles (12 tiles out measured 18: held at 19, a farther pad never wants fewer)
+    [8, 9, 12, 13, 16, 17], // 21 tiles
+    [8, 9, 11, 13, 15, 16], // 44 tiles
+    [10, 11, 13, 15, 17, 18], // 80 tiles
   ],
 };
 
@@ -38,10 +39,10 @@ export const IDEAL_HAULERS: Record<HaulerKind, IdealTable> = {
     sizes: SIZES,
     distances: DISTANCES,
     counts: [
-      [6, 8, 11, 12, 13, 14], // 13 tiles
-      [5, 6, 8, 9, 11, 13], // 21 tiles
-      [5, 6, 8, 10, 11, 13], // 44 tiles
-      [7, 8, 9, 11, 12, 14], // 80 tiles
+      [10, 11, 12, 12, 16, 18], // 13 tiles
+      [8, 9, 11, 13, 13, 16], // 21 tiles
+      [8, 9, 11, 12, 14, 15], // 44 tiles
+      [9, 11, 13, 13, 15, 17], // 80 tiles
     ],
   },
   // The Tumbler's table (SHB-6, SHB-10) is the Shard Hauler's: the Root Spire now mines about half a hauler's worth

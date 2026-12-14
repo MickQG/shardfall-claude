@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildingDef, unitDef } from '../../src/data/defs';
 import { canPlace, createGame, FP, QUEUE_MAX, hash, snapshot, submit, tick, type Game, type GameConfig, type MapDef } from '../../src/sim';
+import { GATHER_PER_TICK, UNLOAD_PER_TICK } from '../../src/sim/economy';
 
 const W = 48;
 const open = (shards: Record<string, number> = {}, blocked: number[] = []): MapDef => {
@@ -72,6 +73,27 @@ describe('harvesting', () => {
     expect(delivered).toBeGreaterThanOrEqual(200);
     const hauler = snapshot(g).units.find((u) => u.kind === 'hum_hauler')!;
     expect(total0 - sum(g.state.shards)).toBe(delivered + hauler.load);
+  });
+
+  it('ECO-11: a hauler on a field takes 2 shards a tick (GATHER_PER_TICK, was 4), so a full load of 200 takes 100 ticks; unloading is unchanged', () => {
+    expect(GATHER_PER_TICK).toBe(2);
+    expect(UNLOAD_PER_TICK).toBe(10);
+    const g = createGame(base({ map: open(field(20, 8, 2000)), units: [{ owner: 0, kind: 'hum_hauler', tx: 20, ty: 8 }] }));
+    const u = g.state.units.find((x) => x.kind === 'hum_hauler')!;
+    let first = -1;
+    let full = -1;
+    for (let i = 0; i < 400 && full < 0; i++) {
+      const before = u.load;
+      tick(g);
+      if (u.load > before) {
+        expect(u.load - before).toBeLessThanOrEqual(GATHER_PER_TICK);
+        if (first < 0) first = g.state.tick;
+      }
+      if (u.load >= unitDef('hum_hauler').capacity!) full = g.state.tick;
+    }
+    expect(first).toBeGreaterThanOrEqual(0);
+    // From its first take to a full load: 100 ticks of 2 shards each.
+    expect(full - first + 1).toBe(100);
   });
 
   it('ECO-3: without a refinery the hauler waits full; it resumes once one exists; stop halts the loop until harvest', () => {

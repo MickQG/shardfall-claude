@@ -2,7 +2,8 @@ import { UNIT_DEFS, unitDef, type Faction } from '../data/defs';
 import { FP, maxHpOf, type Command, type UnitSnap } from '../sim';
 
 /**
- * How the AI uses its support unit, the Shardborn Choir (an area healer, `repair.area`; SHB-15, SHB-28): it trains one
+ * Since SHB-48 (round 10) no faction has a support unit, so this plan gives no orders; it is kept for a support kind that
+ * may come back. Before, it was how the AI used the Shardborn Choir (an area healer; SHB-15, SHB-28): it trained one
  * for every CHOIR_PER of its armed heavy-armour units, at most CHOIR_MAX, outside the fighting mix; each follows the group
  * of tanks nearest it and, with that group fighting, escorts it (SHB-15); a badly damaged tank falls back to its nearest
  * Choir until healed, and Choirs near a retreating group go back with it. The Aegis and Vrax have no support unit (the
@@ -22,15 +23,18 @@ export const SUPPORT_DONE = 0.9;
 export const TANK_GROUP_R = 6;
 /** A support unit follows when it is this many tiles from its group's middle. */
 export const SUPPORT_LEASH = 3;
-/** An escort with its group fighting is ordered at the enemy again only when its order and place are this many tiles from the fighting unit (SHB-15). */
-export const ESCORT_ORDER_R = 6;
 
-/** The faction's support kind (the Shardborn Choir, an area healer), or null (the Aegis and Vrax have none). */
-export const supportOf = (faction: Faction): string | null => Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === faction && unitDef(k).repair !== undefined) ?? null;
+/**
+ * Whether a kind is a support unit (role `support`), kept outside the fighting mix. Since SHB-48 (round 10) no kind is: the
+ * Choir is a fast attacker and the Monolith, which carries the old Choir's aura (SHB-47), is never treated as support.
+ */
+export const isSupport = (kind: string): boolean => unitDef(kind).role === 'support';
+
+/** The faction's support kind, or null: none since SHB-48 (round 10; it was the Shardborn Choir, an area healer). */
+export const supportOf = (faction: Faction): string | null => Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === faction && isSupport(k)) ?? null;
 
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const frac = (u: UnitSnap): number => u.hp / maxHpOf(u.kind, u.rank);
-const tile = (v: number): number => Math.floor(v / FP);
 
 /** Whether a unit counts as a tank for following and the fallback: a tank that is not a hero. */
 export const isTank = (kind: string): boolean => unitDef(kind).role === 'tank' && !unitDef(kind).hero;
@@ -64,7 +68,7 @@ export class SupportPlan {
    * One turn: `own` are the AI's units in its snapshot, `foes` the enemies it sees, `army` its army (units that can
    * fight, scouts excluded), `fallback` whether its tanks fall back to be healed (not for the steamroll opponent, HAR-5).
    */
-  turn(tick: number, own: readonly UnitSnap[], foes: readonly UnitSnap[], army: readonly UnitSnap[], fallback: boolean): SupportTurn {
+  turn(tick: number, own: readonly UnitSnap[], _foes: readonly UnitSnap[], army: readonly UnitSnap[], fallback: boolean): SupportTurn {
     const orders: Command[] = [];
     const busy = new Set<number>();
     const helpers = own.filter((u) => u.kind === this.kind);
@@ -107,16 +111,6 @@ export class SupportPlan {
         if (waited.has(m.id) || (tick + m.id) % 20 >= 10) continue;
         const near = rest.slice().sort((a, b) => d2(a, m) - d2(b, m) || a.id - b.id)[0]!;
         const group = lead.length > 0 ? rest.filter((u) => d2(u, near) <= (TANK_GROUP_R * FP) ** 2) : rest;
-        // An escort (the Choir, SHB-15) with a unit of its group fighting attack-moves at that unit's target, so the
-        // simulation's escort keeps it 2 tiles behind the front of the fight; it is given the order again only once it
-        // has neither such an order nor a place near the fighting unit.
-        const fighting = unitDef(m.kind).escort ? group.find((u) => u.target >= 0 && foes.some((f) => f.id === u.target)) : undefined;
-        if (fighting) {
-          const foe = foes.find((f) => f.id === fighting.target)!;
-          const placed = m.dest !== null ? Math.hypot(m.dest[0] - tile(fighting.x), m.dest[1] - tile(fighting.y)) <= ESCORT_ORDER_R : d2(m, fighting) <= (ESCORT_ORDER_R * FP) ** 2;
-          if (!placed) orders.push({ type: 'attackmove', player: this.player, units: [m.id], x: foe.x, y: foe.y });
-          continue;
-        }
         const centre = { x: Math.round(group.reduce((s, u) => s + u.x, 0) / group.length), y: Math.round(group.reduce((s, u) => s + u.y, 0) / group.length) };
         if (d2(m, centre) > (SUPPORT_LEASH * FP) ** 2) orders.push(this.move([m.id], centre));
       }

@@ -128,8 +128,9 @@ describe('picking only what is in view (CTL-23)', () => {
           const p = proj.toScreen(30, 30, lift);
           expect(pickUnit(su, p.x, p.y, 0), `${kind} at zoom ${zoom}, lift ${lift.toFixed(0)}`).toBe(1);
         }
-        // Picked as before with the old height, the top of the body at the closest zoom was out of reach.
-        if (zoom === MAX_ZOOM) {
+        // Picked as before with the old height, the top of the body at the closest zoom was out of reach (the Flicker; the
+        // flat Choir saucer of SHB-49 is low enough that its top was always in reach).
+        if (zoom === MAX_ZOOM && kind === 'shb_flicker') {
           const old = toScreenUnits([ru(1, kind, 30, 30)], { toScreen: proj.toScreen, toGround: proj.toGround });
           const p = proj.toScreen(30, 30, top * 0.98);
           expect(pickUnit(old, p.x, p.y, 0)).toBeNull();

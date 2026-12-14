@@ -34,7 +34,7 @@ const NAME: Record<Faction, string> = { human: 'Aegis', alien: 'Vrax', crystal: 
 const kindsWhere = (f: (d: UnitDef) => boolean): string[] => Object.entries(UNIT_DEFS).filter(([, d]) => d.faction === 'crystal' && f(d)).map(([k]) => k);
 const HERO = kindsWhere((d) => !!d.hero);
 const LENS = kindsWhere((d) => !!d.weapon?.channel);
-const CHOIR = kindsWhere((d) => d.escort !== undefined);
+const CHOIR = ['shb_choir'];
 const count = (r: MatchResult, p: number, kinds: readonly string[]): number => kinds.reduce((s, k) => s + (r.play[p]!.trained[k] ?? 0), 0);
 const MINUTE = 20 * 60;
 const median = (xs: readonly number[]): number => {

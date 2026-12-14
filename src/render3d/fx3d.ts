@@ -181,6 +181,12 @@ export const BARRAGE_BURST = 0.2;
 /** The Shardborn's pink prism beams (spec 035), and their white-pink core. */
 export const PRISM_PINK = 0xff5fd0;
 const PRISM_HOT = 0xffc2f0;
+/**
+ * The Choir's laser pulses (SHB-49): how fast each bolt crosses to its target, tiles per second (the damage is already done:
+ * fast enough to read as instant, slow enough to see it leave the emitter), and how long the bolt is drawn, tiles.
+ */
+export const PULSE_SPEED = 60;
+export const PULSE_LEN = 0.45;
 
 export const LOOKS: Record<WeaponLook, Look> = {
   rifle: { color: 0xffe2a0, intensity: 1.3, speed: 38, len: 0.26, width: 0.0065, arc: 0, flash: 0.09, flashColor: 0xffd27a, smokeTrail: false, hit: 'spark', shake: 0 },
@@ -237,6 +243,9 @@ export const LOOKS: Record<WeaponLook, Look> = {
   shardlets: { color: 0x8fb3ae, intensity: 0.8, speed: 0, len: 0.08, width: 0.012, arc: 0.04, flash: 0.06, flashColor: 0xa8d0ca, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.12 },
   // The Heartstone's crystal blasts: great glowing violet crystals hurled on an arc, each bursting where it lands in a
   // flash, a shock ring and a spray of crystal fragments over the splash area.
+  // The Choir's laser pulses (SHB-49): a short, bright pink bolt with a white-hot core, one for each pulse of a burst,
+  // crossing to the target in a blink, with a small pink flash at the emitter and a small spray of pink splinters where it hits.
+  crystalPulse: { color: PRISM_PINK, intensity: 2.4, speed: PULSE_SPEED, len: PULSE_LEN, width: 0.02, arc: 0, flash: 0.14, flashColor: PRISM_HOT, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, core: true },
   crystalBlast: { color: 0xd6b4ff, intensity: 2.4, speed: 0, len: 0.45, width: 0.06, arc: 0.16, flash: 0.5, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0.05, crystal: true, shard: 0.85 },
 };
 
@@ -1863,8 +1872,8 @@ export class CombatFx {
   }
 
   /**
-   * A unit healed by a Choir's regrowing light (SHB-15, SHB-19), at its middle `at`, `size` about its radius: a soft teal
-   * glow over it and two or three crystal motes rising off it. Cheap (three or four particles, no light), as a Choir heals
+   * A unit healed by a Monolith's regrowing light (SHB-51, SHB-19), at its middle `at`, `size` about its radius: a soft teal
+   * glow over it and two or three crystal motes rising off it. Cheap (three or four particles, no light), as a Monolith heals
    * many at once.
    */
   regrow(at: Vec, size: number, now: number): void {

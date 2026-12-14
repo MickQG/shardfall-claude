@@ -5,7 +5,7 @@ import { kitOf, type Kit } from './kit';
 import { CONCAVE_R, ballStragglers, concaveSlots, isFrontLine, middleOf, slotMoves, type FormUnit } from './formation';
 import { HARASS_LEASH, HARASS_PATIENCE, HARASS_R, KiteWatch, catchers, harassAnswer, isHarasser, leashed, reachOf, provenHarasser } from './harass';
 import { COUNTER_MEMORY, counterCandidates, counterFloor, counterPick } from './counter';
-import { SupportPlan, choirsWanted, countsForChoir, supportOf } from './support';
+import { SupportPlan, choirsWanted, countsForChoir, isSupport, supportOf } from './support';
 import { RETREAT_ARRIVED, RETREAT_CLEAR_R, RETREAT_HOLD, chooseFallback, retreatStep, toward, RETREAT_HOP, type FallbackKind, type FightingRetreat } from './retreat';
 import { armyPower as powerOf, canOutrun, defencePower, edgeDist, FRESH_SIGHT, freshEnemyPower, isMelee, isOverwhelmed, OVERWHELM_R } from './strength';
 
@@ -2236,11 +2236,16 @@ export class AI {
         // Never build on crystal; a building that mines goes over it, where its reach covers the most shards (SHB-23).
         if (mines) {
           const r = mines.reach;
+          let covers = 0;
           for (const t of cover) {
             const x = t % W;
             const y = Math.floor(t / W);
-            if (x >= tx - r && x < tx + d.w + r && y >= ty - r && y < ty + d.h + r) score -= ROOT_COVER;
+            if (x >= tx - r && x < tx + d.w + r && y >= ty - r && y < ty + d.h + r) covers++;
           }
+          // A spot whose reach holds none of the shards it is for mines nothing: never there (SHB-23). With slower
+          // gathering (ECO-11) a field out of build range otherwise drew a Root Spire to the nearest bare spot.
+          if (cover.length > 0 && covers === 0) continue;
+          score -= covers * ROOT_COVER;
           // Over the field rather than beside it, where its reach covers as much (SHB-23).
           for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score -= ROOT_OVER;
         } else for (let y = ty; y < ty + d.h; y++) for (let x = tx; x < tx + d.w; x++) if ((snap.shards[y * W + x] as number) > 0) score += 80;
@@ -2278,7 +2283,7 @@ export class AI {
     const queued = new Map<string, number>();
     for (const b of c.buildings) for (const q of b.queue) if (!BUILDING_DEFS[q.kind]) queued.set(q.kind, (queued.get(q.kind) ?? 0) + 1);
     // Support units (the Choir) are not part of the fighting mix (SHB-28).
-    for (const [kind, n] of queued) if (!unitDef(kind).repair) counts[roleOf(unitDef(kind))] += n;
+    for (const [kind, n] of queued) if (!isSupport(kind)) counts[roleOf(unitDef(kind))] += n;
     return { counts, queued };
   }
 
@@ -2359,7 +2364,7 @@ export class AI {
     let artValue = 0;
     const tally = (kind: string, n: number): void => {
       const d = unitDef(kind);
-      if (!d.weapon || d.capacity !== undefined || d.repair) return;
+      if (!d.weapon || d.capacity !== undefined || d.role === 'support') return;
       armyValue += d.cost * n;
       if (d.walker) walkerValue += d.cost * n;
       if (d.role === 'heavyinf') heavyValue += d.cost * n;
@@ -2444,11 +2449,11 @@ export class AI {
         hornetOr(
           wantsHornet(tanksSoFar, hornetsSoFar, every) ? hornet : null,
           extraScouts > 0
-            ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair), counts, intel, tilt, slots + RAIDER_SCOUTS)
-            : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !unitDef(k).repair && k !== scoutKind), counts, intel, tilt),
+            ? chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !isSupport(k)), counts, intel, tilt, slots + RAIDER_SCOUTS)
+            : chooseUnitKind(mix.filter((k) => k !== this.kit.hauler && !unitDef(k).hero && !isSupport(k) && k !== scoutKind), counts, intel, tilt),
         );
       const pick: string | null = this.doctrine.pick
-        ? this.doctrine.pick(b.kind, allowed.filter((k) => !unitDef(k).repair || k === helper), haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
+        ? this.doctrine.pick(b.kind, allowed.filter((k) => !isSupport(k) || k === helper), haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore))
         : b.kind === this.kit.factory && haulerWanted - ((queued.get(this.kit.hauler) ?? 0) - queuedBefore) > 0 && allowed.includes(this.kit.hauler)
           ? this.kit.hauler
           : (scout ??
@@ -2463,7 +2468,7 @@ export class AI {
         if (pick !== walkerNow) this.stats.walkerPasses.instead[pick ?? '-'] = (this.stats.walkerPasses.instead[pick ?? '-'] ?? 0) + 1;
       }
       if (!pick) continue;
-      if (unitDef(pick).repair) {
+      if (isSupport(pick)) {
         // A support unit: bought like any unit, but outside the fighting mix (SHB-28).
         if (c.credits < helperCost) continue;
         c.credits -= unitDef(pick).cost;
@@ -2726,7 +2731,10 @@ export class AI {
       const still = prev && prev.x === h.x && prev.y === h.y;
       const n = still ? prev.n + 1 : 0;
       this.idle.set(h.id, { x: h.x, y: h.y, n });
-      if (n >= 3 && h.dest === null) {
+      // Standing still and empty with no order, or at the end of a plain move (a hauler sent off by a move, AI-52, keeps
+      // that destination once it stands there): back to work.
+      const parked = h.dest === null || (h.load === 0 && h.dest[0] === tileOf(h.x) && h.dest[1] === tileOf(h.y));
+      if (n >= 3 && parked) {
         const fi = leastWorked(h);
         if (fi === undefined || !send(h, fi)) {
           const f = fieldsNear(tileOf(h.x), tileOf(h.y));

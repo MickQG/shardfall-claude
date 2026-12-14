@@ -198,21 +198,21 @@ export function playMatch(o: MatchOptions): MatchResult {
   const kits = [kitOf(o.factions[0]), kitOf(o.factions[1])];
   const play: [PlayLog, PlayLog] = [0, 1].map(() => ({ trained: {}, channelShots: 0, focusShots: 0, fightSamples: 0, fightLinks: 0 })) as [PlayLog, PlayLog];
   const seenUnits = new Set<number>();
-  /** Resonance links (SHB-9) of a player's fighting armed units, counted as the simulation links them: centres within RESONANCE_LINK tiles, or both near the same Choir. */
+  /** Resonance links (SHB-9) of a player's fighting armed units, counted as the simulation links them: centres within RESONANCE_LINK tiles, or both near the same Monolith (SHB-47). */
   const sampleLinks = (): void => {
     const res = s.units.filter((u) => u.hp > 0 && unitDef(u.kind).resonant);
     if (res.length === 0) return;
     const r2 = (RESONANCE_LINK * FP) ** 2;
     const d2 = (a: { x: number; y: number }, b: { x: number; y: number }): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
-    const choirs = res.filter((u) => unitDef(u.kind).choir);
+    const widen = res.filter((u) => unitDef(u.kind).link);
     for (const u of res) {
       if (u.target < 0 || !unitDef(u.kind).weapon) continue;
-      const near = (c: (typeof res)[number]): boolean => d2(u, c) <= (((unitDef(c.kind).choir ?? 0) * FP) ** 2);
-      const mine = choirs.filter((c) => c.owner === u.owner && near(c));
+      const near = (c: (typeof res)[number]): boolean => d2(u, c) <= (((unitDef(c.kind).link ?? 0) * FP) ** 2);
+      const mine = widen.filter((c) => c.owner === u.owner && near(c));
       let n = 0;
       for (const a of res) {
         if (a === u || a.owner !== u.owner) continue;
-        if (d2(u, a) <= r2 || mine.some((c) => a === c || d2(a, c) <= (((unitDef(c.kind).choir ?? 0) * FP) ** 2))) n++;
+        if (d2(u, a) <= r2 || mine.some((c) => a === c || d2(a, c) <= (((unitDef(c.kind).link ?? 0) * FP) ** 2))) n++;
       }
       const log = play[u.owner] as PlayLog;
       log.fightSamples++;

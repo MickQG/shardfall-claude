@@ -151,6 +151,22 @@ The owner, round 9: "Ai should chase away units attacking it's harvesters and pe
     | 44 | 5 | 6 | 8 | 10 | 11 | 13 |
     | 80 | 7 | 8 | 9 | 11 | 12 | 14 |
 
+    Re-measured in round 10 (ECO-11, spec 039: a hauler gathers 2 shards a tick, was 4); the tables above are history and src/data/haulers.ts holds these. The Shard Hauler's 13-tile row measured 18 at 12 tiles and is held at 19 so a farther pad never wants fewer.
+
+    | Shard Hauler | 2 | 4 | 6 | 8 | 10 | 12 |
+    |---|---|---|---|---|---|---|
+    | 13 | 6 | 11 | 13 | 17 | 19 | 19 |
+    | 21 | 8 | 9 | 12 | 13 | 16 | 17 |
+    | 44 | 8 | 9 | 11 | 13 | 15 | 16 |
+    | 80 | 10 | 11 | 13 | 15 | 17 | 18 |
+
+    | Gorger | 2 | 4 | 6 | 8 | 10 | 12 |
+    |---|---|---|---|---|---|---|
+    | 13 | 10 | 11 | 12 | 12 | 16 | 18 |
+    | 21 | 8 | 9 | 11 | 13 | 13 | 16 |
+    | 44 | 8 | 9 | 11 | 12 | 14 | 15 |
+    | 80 | 9 | 11 | 13 | 13 | 15 | 17 |
+
   - Between measured points the lookup interpolates and rounds down; outside them it takes the nearest edge. At the ideal count a refinery earns about 11,000 shards a minute, which empties a 3000 a tile field in roughly 0.3 minutes a tile: a 13 tile field in about 4 minutes, 21 in 6, 44 in 12, 80 in 22 to 25.
 - **AI-43**: The AI keeps the **ideal hauler count** (ECO-10) on each field it mines, for that field's size and pad distance. This replaces the old cap of three a refinery and at most eight (AI-18 amended). A field is not overfilled once its remaining shards would run out before a new hauler paid back its cost.
   - **Counting**: a field is mined when one of the AI's refineries stands within 9 tiles of its centre (AI-18). Its size is the tiles still holding shards; its distance runs from that refinery's dock pad to the nearest of them. The haulers it wants are the ideal count, but no more than its remaining shards divided by a hauler's cost (each hauler's share of what is left must pay for it). The AI's target is the sum over its mined fields.

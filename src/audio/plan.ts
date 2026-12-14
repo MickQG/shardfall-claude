@@ -12,7 +12,7 @@ const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocke
 /** Kinds whose shots have a sound of their own, whatever their weapon type: the Hornet's barrage, one short launch a rocket (HRN-4). */
 export const SHOT_BY_KIND: Readonly<Record<string, Sound['name']>> = { hum_hornet: 'barrage' };
 
-/** How loud a repair drone's crackle is against the Choir's heal (DRN-3): quieter, as three drones per Motor Pool crackle at once. */
+/** How loud a repair drone's crackle is against the Monolith's heal (DRN-3): quieter, as three drones per Motor Pool crackle at once. */
 export const DRONE_MEND_GAIN = 0.45;
 
 /** The sound an event should make for this viewer. Own fire is a little louder than distant enemy fire. */
@@ -30,7 +30,7 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
       return { name: 'sw_launch', gain: 0.8 };
     case 'strike':
       return { name: 'sw_strike', gain: 1 };
-    // The Choir regrowing its army (SHB-15, SHB-32): a soft glassy shimmer.
+    // The Monolith regrowing the army round it (SHB-47, SHB-50; the Choir's heal before round 10): a soft glassy shimmer.
     case 'mend':
       return { name: 'weld', gain: e.owner === viewer ? 0.45 : 0.3 };
     // Shatter (SHB-11): the shard patch forming tinkles faintly under the death's own shatter (SHB-32).
@@ -47,12 +47,13 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
 
 /**
  * The name of a Shardborn shot in the crystal palette (SHB-32): a prism beam and its bounce, the Lens Array's held laser and
- * the Focus beam its feeders join, the Geode's and Monolith's rail beams, the Heartstone's blasts (`beam`), the shard volleys.
+ * the Focus beam its feeders join, the Choir's laser pulses (a `laser` shot that does not hold, one sound each, SHB-50), the
+ * Geode's and Monolith's rail beams, the Heartstone's blasts (`beam`), the shard volleys.
  */
 function crystalShot(e: Extract<SimEvent, { t: 'shot' }>, base: WorldName): WorldName {
   if (e.bounce) return 'bounce';
   if (e.weapon === 'lensFeed' || (e.focus ?? 1) > 1) return 'focus';
-  if (e.weapon === 'laser') return 'lance';
+  if (e.weapon === 'laser') return (e.hold ?? 0) > 0 ? 'lance' : 'pulse';
   if (e.weapon === 'beam') return 'cannon';
   return base;
 }
@@ -104,7 +105,7 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
     case 'place':
       return { ...base, at, size: 1, faction: factionOfKind(e.kind) };
     case 'mend':
-      // A Motor Pool's drone (DRN-3) crackles softer than the Choir's heal (SHB-32), which mends an area at once.
+      // A Motor Pool's drone (DRN-3) crackles softer than the Monolith's heal (SHB-50), which mends an area at once.
       return { ...base, gain: e.area ? base.gain : base.gain * DRONE_MEND_GAIN, at, size: 1, faction: who.factionOf(e.owner) };
     case 'shatter':
     case 'mine':

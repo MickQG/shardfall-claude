@@ -104,6 +104,6 @@ export function counterFloor(attackers: readonly string[], counter: string): num
 export function counterCandidates(faction: Faction, has: (building: string) => boolean, trains: (kind: string) => boolean = () => true): string[] {
   return Object.keys(UNIT_DEFS).filter((k) => {
     const d = unitDef(k);
-    return d.faction === faction && !!d.weapon && !d.weapon.minRange && !d.hero && d.capacity === undefined && !d.repair && has(d.builtAt) && d.requires.every(has) && trains(k);
+    return d.faction === faction && !!d.weapon && !d.weapon.minRange && !d.hero && d.capacity === undefined && d.role !== 'support' && has(d.builtAt) && d.requires.every(has) && trains(k);
   });
 }

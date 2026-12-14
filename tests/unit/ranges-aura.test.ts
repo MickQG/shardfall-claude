@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { unitDef } from '../../src/data/defs';
-import { AURA_RING, MEND_RING, selectedRings } from '../../src/render/rings';
+import { AURA_RING, CRYSTAL_AURA_RING, selectedRings } from '../../src/render/rings';
 import { auraBonus, createGame, FP, submit, tick, unitDamage, type Game, type MapDef, type UnitSpawn } from '../../src/sim';
 import type { Unit } from '../../src/sim/state';
 import { auraOf, unitCards } from '../../src/ui/unitInfo';
@@ -103,10 +103,11 @@ describe('HERO-9: a hero leads', () => {
     expect(auraBonus(g.state, 0, m.x, m.y, 12345)).toBe(10);
   });
 
-  it('HERO-9: selecting a hero shows a gold ring at its aura range; the Choir keeps its heal ring', () => {
+  it('HERO-9 SHB-51: selecting a hero shows a gold ring at its aura range; the Monolith a pulsing crystal ring at its heal reach', () => {
     expect(selectedRings('hum_paladin')).toEqual([{ range: 5, color: AURA_RING }]);
     expect(selectedRings('ali_strider')).toEqual([{ range: 5, color: AURA_RING }]);
-    expect(selectedRings('shb_choir')).toEqual([{ range: unitDef('shb_choir').repair!.range, color: MEND_RING }]);
+    expect(selectedRings('shb_monolith')).toEqual([{ range: unitDef('shb_monolith').repair!.range, color: CRYSTAL_AURA_RING, pulse: true }]);
+    expect(selectedRings('shb_choir')).toEqual([]);
     expect(selectedRings('hum_tank')).toEqual([]);
   });
 

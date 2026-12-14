@@ -26,7 +26,7 @@ import { groundLanding, planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
-import { buildingRings, heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
+import { buildingRings, heroRingLevel, heroRingRadius, ringLevel, selectedRings } from '../render/rings';
 import { DRONE_SCALE, DRONE_TIP, droneShape } from './drones3d';
 import { assignDrones, DRONE_BOB, DRONE_BOB_RATE, DRONE_NEAR, homeSpot, mendSpot, newDrones, stepDrone, type Drone } from '../render/drones';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
@@ -933,7 +933,7 @@ export class View3D {
     if (e.t === 'mend') {
       const u = this.units.get(e.to);
       if (e.area) {
-        // The Choir heals all round it at once (SHB-15, SHB-19): a soft regrowth glint on each unit it heals, itself
+        // The Monolith heals all round it at once (SHB-47, SHB-51; the Choir's before round 10): a soft regrowth glint on each unit it heals, itself
         // included, not a beam to each; cheap, since many come on one tick.
         if (u && !u.dying && this.inView(u.x, u.groundY, u.z, 1)) this.fx.regrow(this.v.set(u.x, u.groundY + airY(u.def) + u.def.height * (u.def.scale ?? 1) * 0.5, u.z), u.def.radius * (u.def.scale ?? 1), now);
       }
@@ -1592,11 +1592,11 @@ export class View3D {
         // A hero always stands in its ring, dim until selected, in place of the selection ring (HERO-10); only units in the list are drawn, so a hero in the fog has none.
         if (heroR !== null) this.ringAt(o.x, o.groundY + 0.03, o.z, heroR * (1 + 0.35 * fl), o.team, fl, heroRingLevel(sel));
         else if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
-        // A selected hero shows how far its aura reaches (HERO-9).
+        // A selected hero shows how far its aura reaches (HERO-9); a Monolith its healing aura, faint and pulsing (SHB-51).
         if (sel) {
           for (const r of selectedRings(u.kind)) {
             this.uiM.compose(this.uiP.set(o.x, o.groundY + 0.035, o.z), this.uiQ, this.uiS.set(r.range, 1, r.range));
-            this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75), 3);
+            this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75 * ringLevel(r, t)), 3);
           }
         }
         this.barAt(o.x, o.groundY + def.height * (def.scale ?? 1) + airY(def) + 0.22, o.z, frac);

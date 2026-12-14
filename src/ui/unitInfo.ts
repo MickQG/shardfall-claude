@@ -13,12 +13,14 @@ export interface UnitCard {
   hitsAir: boolean;
   regenerates: boolean;
   canAttack: boolean;
-  /** What an unarmed support unit does instead of fighting (the Choir's healing), in plain words; null for others. */
+  /** What an unarmed support unit does instead of fighting (an unarmed healer's healing; none since SHB-46), in plain words; null for others. */
   work: string | null;
   /** It keeps firing while it moves (SKM-3, WLK-5, HRN-2, HRN-6). */
   firesMoving: boolean;
   /** A hero's aura (HERO-9) in plain words, or null. */
   aura: string | null;
+  /** An armed unit's healing and boosting aura (the Monolith, SHB-47, SHB-52) in plain words, or null. */
+  mends: string | null;
   /** What a crusher runs over (BAL-1, BAL-10, WLK-4), in plain words, or null for a unit that crushes nothing. */
   crushes: string | null;
   /** Heavy infantry's footing against crushers (HVY-6) in plain words, or null for a unit that can be crushed as usual. */
@@ -85,7 +87,7 @@ const toughness = (hp: number): UnitCard['toughness'] => (hp < 150 ? 'Fragile' :
 const speed = (s: number): UnitCard['speed'] => (s < 30 ? 'Slow' : s < 50 ? 'Average' : 'Fast');
 const range = (r: number): NonNullable<UnitCard['range']> => (r < 2 ? 'Melee' : r < 5 ? 'Short' : r < 8 ? 'Medium' : 'Long');
 
-/** What an unarmed unit does in place of fighting (INF-3): the Choir's healing (SHB-15), in plain words, or null. */
+/** What an unarmed unit does in place of fighting (INF-3), in plain words, or null: an unarmed healer's healing (the Choir's until SHB-46; none since). */
 export function workOf(d: UnitDef): string | null {
   if (d.weapon || !d.repair) return null;
   return `Heals friendly units within ${d.repair.range} tiles`;
@@ -99,6 +101,18 @@ export const FIRES_MOVING_TEXT = 'Fires on the move';
 
 /** A hero's aura (HERO-9) in plain words, or null. */
 export const auraOf = (d: UnitDef): string | null => (d.aura ? `Boosts the firepower of friendly units within ${d.aura.range} tiles by ${d.aura.pct}%` : null);
+
+/**
+ * An armed unit's area heal, damage boost and Resonance widening (the Monolith since SHB-47) in plain words (SHB-52), or
+ * null for a unit without them. An unarmed healer says what it does through `workOf` instead.
+ */
+export function mendsOf(d: UnitDef): string | null {
+  if (!d.weapon || !d.repair) return null;
+  const parts = [`Heals friendly units within ${d.repair.range} tiles by ${d.repair.rate} hit points a second`];
+  if (d.boost) parts.push(`lifts their damage by ${d.boost.pct}%`);
+  if (d.link) parts.push(`widens Resonance to every unit within ${d.link} tiles`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]!;
+}
 
 /** What a crusher runs over (BAL-1, BAL-10, WLK-4) in plain words, or null. */
 export function crushesOf(d: UnitDef): string | null {
@@ -142,6 +156,7 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         work: workOf(d),
         firesMoving: !!d.firesMoving && !!w,
         aura: auraOf(d),
+        mends: mendsOf(d),
         crushes: crushesOf(d),
         uncrushable: d.uncrushable ? UNCRUSHABLE_TEXT : null,
         // Unit armour classes the enemy fields no unit of (no aircraft, since the heroes replaced them) are left out.

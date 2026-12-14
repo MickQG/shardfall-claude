@@ -1,21 +1,46 @@
 import { buildingDef, unitDef } from '../data/defs';
 import { FP } from '../sim';
 
-/** A healer's reach ring (the Shardborn Choir's area heal, SHB-15; a Motor Pool's repair drones, DRN-2): green-blue. */
+/** A healer's reach ring (a mender that is not an area aura; a Motor Pool's repair drones, DRN-2): green-blue. */
 export const MEND_RING = 0x4fffd0;
 /** A hero's aura ring (HERO-9): gold. */
 export const AURA_RING = 0xffd34a;
+/** An area mender's aura ring (the Monolith's, SHB-51): crystal teal, faint and slowly pulsing. */
+export const CRYSTAL_AURA_RING = 0x5ff2e0;
+/** How long one pulse of a crystal aura ring takes, ms, and its faintest and brightest level, 0..1 (SHB-51). */
+export const AURA_PULSE_MS = 2600;
+export const AURA_PULSE_LOW = 0.3;
+export const AURA_PULSE_HIGH = 0.65;
+
+/** A ring on the ground round a selected unit: its radius in tiles from the unit's centre, its colour, and whether it pulses. */
+export interface GroundRing {
+  range: number;
+  color: number;
+  pulse?: true;
+}
 
 /**
- * The rings a selected unit of `kind` shows on the ground around it, both views: a healer's reach (the Choir's area
- * heal, SHB-15) and a hero's aura (HERO-9), each with its radius in tiles from the unit's centre. Empty for other units.
+ * The rings a selected unit of `kind` shows on the ground around it, both views: an area mender's aura (the Monolith's
+ * heal and boost, SHB-47, SHB-51: a faint, pulsing crystal ring at its reach), another mender's reach, and a hero's aura
+ * (HERO-9). Empty for other units.
  */
-export function selectedRings(kind: string): { range: number; color: number }[] {
+export function selectedRings(kind: string): GroundRing[] {
   const d = unitDef(kind);
-  const out: { range: number; color: number }[] = [];
-  if (d.repair) out.push({ range: d.repair.range, color: MEND_RING });
+  const out: GroundRing[] = [];
+  if (d.repair?.area) out.push({ range: d.repair.range, color: CRYSTAL_AURA_RING, pulse: true });
+  else if (d.repair) out.push({ range: d.repair.range, color: MEND_RING });
   if (d.aura) out.push({ range: d.aura.range, color: AURA_RING });
   return out;
+}
+
+/**
+ * How bright a ring is drawn at time `ms`, 0..1: a pulsing ring (SHB-51) swells slowly between AURA_PULSE_LOW and
+ * AURA_PULSE_HIGH once every AURA_PULSE_MS; any other is steady at 1.
+ */
+export function ringLevel(ring: Pick<GroundRing, 'pulse'>, ms: number): number {
+  if (!ring.pulse) return 1;
+  const k = 0.5 - 0.5 * Math.cos((2 * Math.PI * (((ms % AURA_PULSE_MS) + AURA_PULSE_MS) % AURA_PULSE_MS)) / AURA_PULSE_MS);
+  return AURA_PULSE_LOW + (AURA_PULSE_HIGH - AURA_PULSE_LOW) * k;
 }
 
 /**

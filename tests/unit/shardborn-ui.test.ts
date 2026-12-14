@@ -137,7 +137,7 @@ describe('Shardborn menus and online (SHB-17, SHB-18)', () => {
   });
 
   it('SHB-18: the network version went up past 15 (16 with heavy infantry, 17 with the Hornet, HRN-7; 18 with its unguided rockets, HRN-8)', () => {
-    expect(NET_VERSION).toBe(18);
+    expect(NET_VERSION).toBeGreaterThanOrEqual(18); // 19 since round 10 (CMB-20, SHB-46, SHB-47)
   });
 
   it('SHB-18: the guest\'s own faction pick reaches the host\'s MatchSetup, and the host keeps its own', async () => {
