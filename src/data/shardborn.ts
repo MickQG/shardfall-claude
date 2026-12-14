@@ -18,8 +18,8 @@ const f = SHARDBORN;
 export const SHATTER_PCT = 40;
 /** Rooted mining (SHB-10): a Root Spire takes shards every this many ticks... */
 export const ROOT_MINE_EVERY = 10;
-/** ...this many at a time: about half a Shard Hauler's income beside a field when set (24 until 2026-12-06), about 0.7 of it since haulers gather half as fast (ECO-11, round 10; measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10)... */
-export const ROOT_MINE_TAKE = 10;
+/** ...this many at a time: about half a Shard Hauler's income beside a field (measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10; 24 until 2026-12-06, 10 until haulers gathered half as fast in round 10, ECO-11: measured 0.50)... */
+export const ROOT_MINE_TAKE = 7;
 /** ...from one tile under it or within this many tiles of its footprint (Chebyshev). */
 export const ROOT_MINE_REACH = 3;
 /** Resonance (SHB-9): how far a Monolith widens the link, tiles (the Choir's until SHB-47, round 10). */

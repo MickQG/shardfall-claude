@@ -294,12 +294,12 @@ describe('Rooted mining (SHB-10)', () => {
   };
 
   // Measured 0.51 with take 10 (1.14 with the earlier take of 24, before 2026-12-06).
-  it(`SHB-10, ECO-11: a Root Spire beside a field earns 0.6 to 0.85 times what one Shard Hauler earns there from a refinery, over 3 minutes on Crossroads (take ${ROOT_MINE_TAKE} every 10 ticks; 0.4 to 0.65 until haulers gathered half as fast, ECO-11)`, () => {
+  it(`SHB-10, ECO-11: a Root Spire beside a field earns 0.4 to 0.65 times what one Shard Hauler earns there from a refinery, over 3 minutes on Crossroads (take ${ROOT_MINE_TAKE} every 10 ticks: 7 since haulers gather half as fast, ECO-11, measured 0.50)`, () => {
     const hauler = crossroads('human');
     const root = crossroads('crystal');
     expect(hauler).toBeGreaterThan(0);
-    expect(root / hauler).toBeGreaterThanOrEqual(0.6);
-    expect(root / hauler).toBeLessThanOrEqual(0.85);
+    expect(root / hauler).toBeGreaterThanOrEqual(0.4);
+    expect(root / hauler).toBeLessThanOrEqual(0.65);
   }, 60_000);
 
   it('SHB-10: every 10 ticks it takes from the first tile of its reach with shards, from the far end for player 1, and pays at the income bonus, exactly, as gathered shards', () => {
