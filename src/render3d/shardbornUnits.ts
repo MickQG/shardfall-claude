@@ -38,7 +38,7 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  *   with the load; `grow` grows a crystal out of its base) and `tip` (unloading).
  * - Weapons: armed units need at least one `{ muzzle: true }` node where the shot leaves, its +X along the shot; `weapon`
  *   picks the shot's look (`WeaponLook` in rig.ts, drawn by fx3d.ts): every Shardborn beam is 'prism' (pink), the Lens
- *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
+ *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's massive beam 'heartBeam' (LSR-3). A weapon with a `salvo` fires that many shots a
  *   gap apart, cycling through the muzzles (the Monolith's three spikes). Every beam (prism, lensBeam) also has a `charge`,
  *   `chargeSize` and `chargeLength`: a small glow gathers at its muzzle before each shot (SHB-45; `BEAM_CHARGE`).
  *   The Choir fires quick pink laser pulses from its emitter crystal ('crystalPulse', SHB-49); the Tumbler has no weapon (it gathers shards).
@@ -901,7 +901,11 @@ function heartstone(): RigDef {
     turn: 3,
     radius: 1.1,
     height: 2.8,
-    weapon: 'crystalBlast',
+    // One massive beam from its snout (LSR-3), after a great charge gathers along the snout.
+    weapon: 'heartBeam',
+    charge: 320,
+    chargeSize: 2.4,
+    chargeLength: 0.7,
     shapes: {
       thigh: crystalThigh(HEART.thigh, 0.19, HEART_KNEE),
       shin: crystalShin(HEART.shin, 0.18, HEART_KNEE),

@@ -29,7 +29,7 @@ export interface ShotPlan {
 }
 
 /**
- * The look for a simulation weapon type when the shooter is not drawn. A `laser` shot that holds (`held`) is the Lens
+ * The look for a simulation weapon type (or a weapon's own `look`) when the shooter is not drawn. A `laser` shot that holds (`held`) is the Lens
  * Array's channelled beam; one that does not is a laser pulse (the Choir's, SHB-49).
  */
 export function fallbackLook(weapon: string, held = true): WeaponLook {
@@ -47,6 +47,9 @@ export function fallbackLook(weapon: string, held = true): WeaponLook {
       return held ? 'lensBeam' : 'crystalPulse';
     case 'lensFeed':
       return 'lensBeam';
+    // The Heartstone's massive beam (LSR-3) keeps its own look wherever it is fired from.
+    case 'heartBeam':
+      return 'heartBeam';
     default:
       return 'rifle';
   }

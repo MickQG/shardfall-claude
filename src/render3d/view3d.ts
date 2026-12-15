@@ -14,7 +14,7 @@ import { BUILDING_RIGS, crystalShape, DOCK_RIGS, dockFrame, dockModelYaw, dockYa
 import { cameraPose, FAR, FOV, NEAR } from './camera3d';
 import { poseProjector } from './projector3d';
 import { AIR_Y, airY } from './air3d';
-import { chargeDelay, CombatFx, focusJunction, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
+import { chargeDelay, CombatFx, focusJunction, LOOKS, RAIL_CHARGE_MS, WALKER_BURST_MS } from './fx3d';
 import { Debris } from './debris3d';
 import { castFromStandIns, Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
@@ -948,6 +948,8 @@ export class View3D {
     }
     if (e.t === 'boom') {
       const [x, z] = P(e.x, e.y);
+      // A crystal beam still charging (the Heartstone's, LSR-3) draws its own burst when it lands: no fireball before it.
+      if (this.pending.some((p) => p.look && LOOKS[p.look].beam && LOOKS[p.look].crystal && Math.hypot(p.to.x - x, p.to.z - z) < 1.5)) return;
       this.fx.splash(new THREE.Vector3(x, this.groundAt(x, z), z), e.r, now);
       return;
     }
@@ -1160,6 +1162,9 @@ export class View3D {
         // The lead of a Focus drops its own laser as the joined beam takes over (SHB-14).
         if (look === 'focusBeam') this.fx.release(muzzle, 'lensBeam');
         this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true, muzzle, p.holdMs);
+        // A crystal beam with a splash (the Heartstone's, LSR-3) bursts over its splash as it lands, in its own colours.
+        const splash = p.src && isUnit(p.src) && LOOKS[look].beam && LOOKS[look].crystal ? unitDef(p.src.kind)?.weapon?.splash : undefined;
+        if (splash) this.fx.burst(look, p.to, splash, now);
       } else if (p.from) {
         // A prism bounce (SHB-8): from the first unit hit to the second.
         this.fx.shot(look, p.from, p.to, flight, now, p.e.elite === true);

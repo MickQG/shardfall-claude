@@ -59,6 +59,11 @@ interface Look {
    * flame at its tail, and a small burst where it lands.
    */
   thin?: boolean;
+  /**
+   * A massive held beam (the Heartstone's, LSR-3): a wide, pulsing halo round a thick beam with a white-hot core, a big
+   * crystal flash and ring at the muzzle, and a target that keeps burning while the beam is held.
+   */
+  heavy?: boolean;
 }
 
 /** A Vrax acid's colours: its glow, the deep colour it fades to, and its pale heart. */
@@ -126,6 +131,13 @@ export const ELITE_SHOT = 0xd36bff;
 
 /** How long a lance beam is held on its target, ms (SKM-4). */
 export const LANCE_BEAM_MS = 420;
+/** How long the Heartstone's massive beam is held on its target, ms (LSR-3). */
+export const HEART_BEAM_MS = 450;
+/** The Heartstone's beam (LSR-3): hot pink crystal light, and the pale pink-white of its flash and burning target. */
+export const HEART_PINK = 0xff4fc8;
+const HEART_HOT = 0xffd6f4;
+/** The deep violet a massive beam's burning ground fades to (LSR-3). */
+const SHARD_VIOLET_DEEP = 0x6a2a9a;
 /**
  * A rail shot (WLK-10): the coils gather a glow for RAIL_CHARGE_MS before the streak is drawn (drawing only: the
  * simulation's shot is instant), then the streak fades over RAIL_FADE_MS; the Thresher's bone spike crosses it in SPIKE_FLY_MS.
@@ -241,12 +253,13 @@ export const LOOKS: Record<WeaponLook, Look> = {
   // The Shardling's volleys (spec 035): three small, dull crystal chips, smaller and duller than the Splinter's shards,
   // with almost no glow: a faint wake and a few grey-teal chips where each strikes.
   shardlets: { color: 0x8fb3ae, intensity: 0.8, speed: 0, len: 0.08, width: 0.012, arc: 0.04, flash: 0.06, flashColor: 0xa8d0ca, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, shard: 0.12 },
-  // The Heartstone's crystal blasts: great glowing violet crystals hurled on an arc, each bursting where it lands in a
-  // flash, a shock ring and a spray of crystal fragments over the splash area.
   // The Choir's laser pulses (SHB-49): a short, bright pink bolt with a white-hot core, one for each pulse of a burst,
   // crossing to the target in a blink, with a small pink flash at the emitter and a small spray of pink splinters where it hits.
   crystalPulse: { color: PRISM_PINK, intensity: 2.4, speed: PULSE_SPEED, len: PULSE_LEN, width: 0.02, arc: 0, flash: 0.14, flashColor: PRISM_HOT, smokeTrail: false, hit: 'spark', shake: 0, crystal: true, core: true },
-  crystalBlast: { color: 0xd6b4ff, intensity: 2.4, speed: 0, len: 0.45, width: 0.06, arc: 0.16, flash: 0.5, flashColor: 0xff8ee0, smokeTrail: false, hit: 'spark', shake: 0.05, crystal: true, shard: 0.85 },
+  // The Heartstone's beam (LSR-3; owner, round 12: "a massive beam ... with laser damage type"): one massive pink beam
+  // with a white-hot core, several times the Skimmer's lance and the Lens laser in width, held a moment with a pulsing
+  // halo, after a great charge at its snout; it strikes in a burning crystal burst over its splash.
+  heartBeam: { color: HEART_PINK, intensity: 2.6, speed: 0, len: 0, width: 0.2, arc: 0, flash: 0.75, flashColor: HEART_HOT, smokeTrail: false, hit: 'spark', shake: 0.07, beam: HEART_BEAM_MS, crystal: true, heavy: true },
 };
 
 /** How long a weapon look gathers a charge before its shot is drawn, ms: only the rail does (WLK-10). */
@@ -777,6 +790,10 @@ export class CombatFx {
       this.railMuzzle(L, at, dir, now);
       return;
     }
+    if (L.heavy) {
+      this.heavyMuzzle(L, at, dir, now);
+      return;
+    }
     const r = this.rng;
     if (L.bio) {
       this.spit(L, at, dir, now);
@@ -800,6 +817,23 @@ export class CombatFx {
       this.shake = Math.max(this.shake, L.shake);
     }
     if (look === 'heroCannon') this.heroMuzzle(at, dir, now);
+  }
+
+  /**
+   * A massive beam leaving (the Heartstone's, LSR-3): a hard white flash swelling into its pink, a ring of light thrown out
+   * round the muzzle, crystal motes sprayed forward and a strong light; no smoke.
+   */
+  private heavyMuzzle(L: Look, at: Vec, dir: Vec, now: number): void {
+    const r = this.rng;
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 150, size0: L.flash * 1.6, size1: L.flash * 0.7, color0: 0xffffff, color1: L.flashColor, alpha: 1.6 }, now);
+    this.glow.emit({ x: at.x, y: at.y, z: at.z, life: 260, size0: L.flash * 0.9, size1: L.flash * 2.2, color0: L.color, color1: L.color, alpha: 0.7 }, now);
+    for (let i = 0; i < (this.quality.rich ? 10 : 5); i++) {
+      const sp = r.range(1.5, 4);
+      this.glow.emit({ x: at.x, y: at.y, z: at.z, vx: (dir.x + r.range(-0.5, 0.5)) * sp, vy: (dir.y + r.range(-0.2, 0.6)) * sp, vz: (dir.z + r.range(-0.5, 0.5)) * sp, life: r.range(120, 260), size0: 0.06, size1: 0.015, color0: L.flashColor, color1: L.color, alpha: 1.4, drag: 3 }, now);
+    }
+    this.ring(at, 1.1, 240, now, L.color);
+    this.light(at.x, at.y + 0.1, at.z, L.color, 12, 320, now);
+    this.shake = Math.max(this.shake, L.shake);
   }
 
   /**
@@ -971,6 +1005,16 @@ export class CombatFx {
 
   /** The simulation's splash explosion at `at`: drawn by a projectile landing there, else on its own. */
   splash(at: Vec, r: number, now: number): void {
+    // A held crystal beam with a splash (the Heartstone's, LSR-3) bursts once where it burns, in its own colours, not in fire.
+    for (const s of this.shots) {
+      if (s.beam && s.look.crystal && this.clock - s.born < s.dur && s.to.distanceTo(at) < 0.9) {
+        if (s.splash === 0) {
+          s.splash = Math.max(0.5, r);
+          this.impact(s.look, at, now, s.splash);
+        }
+        return;
+      }
+    }
     // Frame timing can put the explosion a little before or after the projectile's own arrival.
     for (const s of this.shots) {
       if (!s.straight && s.splash === 0 && s.born + s.dur - now < 250 && s.to.distanceTo(at) < 0.9) {
@@ -1271,7 +1315,20 @@ export class CombatFx {
       const sp = big ? r.range(1.5, 2.5) * splash : r.range(0.8, 2.2);
       this.glow.emit({ x: at.x, y: at.y + 0.05, z: at.z, vx: Math.cos(a) * sp, vy: r.range(0.8, 2.6), vz: Math.sin(a) * sp, life: r.range(220, 460), size0: 0.045, size1: 0.015, color0: i % 2 ? L.color : L.flashColor, color1: L.color, alpha: 1.3 * dim, gravity: 7, drag: 1 }, now);
     }
-    if (big) {
+    if (big && L.heavy) {
+      // A massive beam's burst (LSR-3): a ring of light rolling out to the edge of the splash, and the ground burning pink
+      // in a ring of flames rising all round it while the white-hot heart fades.
+      this.ring(at, splash, 420, now, L.color);
+      this.ring(at, splash * 0.6, 300, now, L.flashColor);
+      const m = this.quality.rich ? 16 : 8;
+      for (let i = 0; i < m; i++) {
+        const a = (i / m) * Math.PI * 2 + r.range(-0.15, 0.15);
+        const d = splash * r.range(0.35, 0.95);
+        this.glow.emit({ x: at.x + Math.cos(a) * d, y: at.y + 0.05, z: at.z + Math.sin(a) * d, vy: r.range(0.6, 1.6), life: r.range(380, 700), size0: 0.16, size1: 0.05, color0: i % 2 ? L.flashColor : L.color, color1: L.color, alpha: 1.1, drag: 1 }, now);
+      }
+      this.glow.emit({ x: at.x, y: at.y + 0.1, z: at.z, life: 520, size0: splash * 1.2, size1: splash * 0.4, color0: L.color, color1: SHARD_VIOLET_DEEP, alpha: 0.8 }, now);
+      this.shake = Math.max(this.shake, L.shake);
+    } else if (big) {
       this.ring(at, 1.2 + splash * 1.4, 460, now, L.color);
       this.shake = Math.max(this.shake, Math.max(0.04, L.shake));
     }
@@ -1299,6 +1356,9 @@ export class CombatFx {
   /** A Shardborn shot's area burst at `at` (spec 035), drawn by the preview where the simulation would report the splash. */
   burst(look: WeaponLook, at: Vec, radius: number, now: number): void {
     this.impact(LOOKS[look], at, now, radius);
+    // A beam that has burst so (the Heartstone's, LSR-3) does not burst again on the simulation's splash.
+    const held = this.shots.find((s) => s.beam && s.look === LOOKS[look] && s.splash === 0 && s.to.distanceTo(at) < 0.9);
+    if (held) held.splash = radius;
   }
 
   private flashes: { tail: Vec; head: Vec; born: number }[] = [];
@@ -2060,8 +2120,21 @@ export class CombatFx {
           else s.source.getWorldPosition(s.from);
         }
         const flicker = 0.85 + 0.15 * Math.sin(now / 18 + s.born);
+        if (L.heavy) {
+          // A massive beam (LSR-3): a wide halo pulsing round it, swelling as it lands, and the target burning while held.
+          const pulse = 0.75 + 0.25 * Math.sin((now - s.born) / 38);
+          const swell = Math.min(1, (now - s.born) / 60);
+          this.streaks.add(s.from, s.to, L.width * 2.4 * pulse * fade * swell, s.color, L.intensity * 0.3 * fade);
+          if (now - s.lastTrail > 45) {
+            const r = this.rng;
+            this.glow.emit({ x: s.to.x, y: s.to.y + 0.05, z: s.to.z, life: 120, size0: 0.5 * pulse, size1: 0.3, color0: 0xffffff, color1: L.color, alpha: 1.2 * fade }, now);
+            this.v.lerpVectors(s.from, s.to, r.next());
+            this.glow.emit({ x: this.v.x, y: this.v.y, z: this.v.z, vx: r.range(-0.4, 0.4), vy: r.range(0.2, 0.8), vz: r.range(-0.4, 0.4), life: r.range(140, 260), size0: 0.08, size1: 0.02, color0: L.flashColor, color1: L.color, alpha: 1.2 * fade }, now);
+            if (now - s.born < 60 || Math.floor((now - s.born) / 120) !== Math.floor((s.lastTrail - s.born) / 120)) this.light(s.to.x, s.to.y + 0.3, s.to.z, L.color, 8 * fade, 160, now);
+          }
+        }
         this.streaks.add(s.from, s.to, L.width * flicker * fade, s.color, L.intensity * fade);
-        this.streaks.add(s.from, s.to, L.width * 0.35 * fade, 0xffffff, L.intensity * fade * (L.hold ? HELD_CORE : 1));
+        this.streaks.add(s.from, s.to, L.width * (L.heavy ? 0.45 : 0.35) * fade, 0xffffff, L.intensity * fade * (L.hold ? HELD_CORE : 1));
         if (now - s.lastTrail > 45) {
           s.lastTrail = now;
           const r = this.rng;

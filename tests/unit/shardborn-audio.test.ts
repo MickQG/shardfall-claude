@@ -39,7 +39,7 @@ function shardbornEvents(): SimEvent[] {
     const id = 100 + i;
     const w = (UNIT_DEFS[kind] ?? BUILDING_DEFS[kind])?.weapon;
     // A channelled laser always holds (SHB-13); a laser that does not is a pulse (the Choir's, SHB-50).
-    if (w) ev.push(shot(id, w.type, w.channel ? { hold: 10 } : {}), shot(id, w.type, { volley: 1, delay: 3, ...(w.channel ? { hold: 10 } : {}) }));
+    if (w) ev.push(shot(id, w.look ?? w.type, w.channel ? { hold: 10 } : {}), shot(id, w.look ?? w.type, { volley: 1, delay: 3, ...(w.channel ? { hold: 10 } : {}) }));
     if (w?.type === 'prism') ev.push(shot(id, 'prism', { bounce: true }));
     if (w?.channel) ev.push(shot(id, 'laser', { hold: 10 }), shot(id, 'laser', { hold: 10, focus: 3 }), shot(id, 'lensFeed', { hold: 10 }));
     ev.push({ t: 'die', x: 0, y: 0, big: true, owner: OWNER, id, kind }, { t: 'die', x: 0, y: 0, big: false, owner: OWNER, id, kind }, { t: 'die', x: 0, y: 0, big: false, owner: OWNER, id, kind, crushed: true });
@@ -67,15 +67,15 @@ describe('the crystal palette (SHB-32)', () => {
       expect(r).not.toEqual(recipeFor(s.name, 'alien'));
       names.add(s.name);
     }
-    // Each listed sound has its own: shard volleys, prism beam and bounce, held laser and Focus, rail beams, Heartstone
-    // blasts, deaths, the shard patch, growing, mining, the Choir's heal and the Starfall Engine's charge and strike.
-    for (const n of ['zap', 'rocket', 'laser', 'bounce', 'lance', 'focus', 'pulse', 'rail', 'cannon', 'boom', 'pop', 'bigboom', 'crunch', 'shatter', 'grow', 'mine', 'weld', 'sw_launch', 'sw_strike'] as const) expect(names, n).toContain(n);
+    // Each listed sound has its own: shard volleys, prism beam and bounce, held laser and Focus, rail beams, the Heartstone's
+    // beam (LSR-3), deaths, the shard patch, growing, mining, the Choir's heal and the Starfall Engine's charge and strike.
+    for (const n of ['zap', 'rocket', 'laser', 'bounce', 'lance', 'focus', 'pulse', 'rail', 'heartBeam', 'boom', 'pop', 'bigboom', 'crunch', 'shatter', 'grow', 'mine', 'weld', 'sw_launch', 'sw_strike'] as const) expect(names, n).toContain(n);
     // The Shardborn's own sounds stay silent in the Aegis and Vrax palettes; their shared sounds are unchanged.
     for (const n of CRYSTAL_ONLY) for (const f of ['human', 'alien'] as const) expect(recipeFor(n, f), `${f} ${n}`).toBeUndefined();
     expect(worldSoundFor({ t: 'place', x: 0, y: 0, owner: 0, id: 1, kind: 'hum_reactor' }, 0, who).faction).toBe('human');
   });
 
-  it('SHB-32: the shot names follow the weapon: the Splinter\'s rockets are a shard volley, Lens lasers held, joined lasers Focus, the Heartstone\'s beam a blast', () => {
+  it('SHB-32: the shot names follow the weapon: the Splinter\'s rockets are a shard volley, Lens lasers held, joined lasers Focus, the Heartstone\'s beam its own (LSR-3)', () => {
     const id = (k: string): number => 100 + KINDS.indexOf(k);
     expect(worldSoundFor(shot(id('shb_shardling'), 'pierce'), 0, who).name).toBe('zap');
     expect(worldSoundFor(shot(id('shb_lancer'), 'rocket'), 0, who).name).toBe('rocket');
@@ -87,7 +87,7 @@ describe('the crystal palette (SHB-32)', () => {
     expect(feed.name).toBe('focus');
     expect(feed.gain).toBeLessThan(worldSoundFor(shot(id('shb_lens'), 'laser', { focus: 2 }), 0, who).gain);
     expect(worldSoundFor(shot(id('shb_geode'), 'rail'), 0, who).name).toBe('rail');
-    expect(worldSoundFor(shot(id('shb_heartstone'), 'beam'), 0, who).name).toBe('cannon');
+    expect(worldSoundFor(shot(id('shb_heartstone'), 'heartBeam'), 0, who).name).toBe('heartBeam');
     // The Splinter's rocket is glass, not the Aegis rocket's noise whoosh.
     expect(recipeFor('rocket', 'crystal')!.layers.some((l) => l.src === 'noise')).toBe(false);
   });
