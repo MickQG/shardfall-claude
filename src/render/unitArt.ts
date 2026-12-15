@@ -30,6 +30,12 @@ export interface UnitArt {
 
 const PX_Z = 4;
 
+/**
+ * How large a squad's figures are drawn in the classic view against a lone unit's voxel scale: 0.8 before round 11, now
+ * 1.3 times that (SQD-13; owner: "unit icons larger"). Their places round the squad's spot scale with them.
+ */
+export const SQUAD_FIGURE_SCALE_2D = 0.8 * 1.3;
+
 /** Builds the sprites for a unit. Textures are baked lazily as facings are first shown. */
 export function drawUnit(kind: string, owner: number): UnitArt {
   const model = sprites.model(kind);
@@ -47,7 +53,8 @@ export function drawUnit(kind: string, owner: number): UnitArt {
   hull.position.set(offsets[0]?.x ?? 0, offsets[0]?.y ?? 0);
   body.addChild(hull);
   for (const m of mates.filter((m) => m.y >= 0)) body.addChild(m);
-  if (mates.length > 0) body.scale.set(0.8);
+  const figureScale = mates.length > 0 ? SQUAD_FIGURE_SCALE_2D : 1;
+  body.scale.set(figureScale);
   let turret: Sprite | null = null;
   if (model.turret) {
     turret = new Sprite();
@@ -77,7 +84,7 @@ export function drawUnit(kind: string, owner: number): UnitArt {
     owner,
     kind,
     ringR: Math.max(10, Math.min(26, rad * 3.2 * s * 2)),
-    topY: top * PX_Z * s + 8,
+    topY: top * PX_Z * s * Math.max(1, figureScale) + 8,
     hullFacing: -1,
     aimFacing: -1,
   };

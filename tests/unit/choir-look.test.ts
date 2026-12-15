@@ -7,11 +7,11 @@ import { CRYSTAL_ATTACK, CRYSTAL_ONLY, CRYSTAL_TOP, MOVE_LOOPS, moveClass, moveL
 import { isPulse, PULSE_2D } from '../../src/render/effects';
 import { AURA_PULSE_HIGH, AURA_PULSE_LOW, AURA_PULSE_MS, CRYSTAL_AURA_RING, ringLevel, selectedRings } from '../../src/render/rings';
 import { UNIT_MODELS } from '../../src/render/voxel/models';
-import { voxelCount } from '../../src/render/voxel/model';
+import { getVoxel, voxelCount } from '../../src/render/voxel/model';
 import { bakeModel } from '../../src/render/voxel/bake';
 import { CombatFx, LOOKS, PRISM_PINK, shotDuration } from '../../src/render3d/fx3d';
 import { muzzleCount, poseRig, rigTree, walk, type RigDef, type RigNode, type RigPose } from '../../src/render3d/rig';
-import { CHOIR_EMITTER, CHOIR_RIM, SHB_FLY } from '../../src/render3d/shardbornUnits';
+import { CHOIR_BOTTOM, CHOIR_EMITTER, CHOIR_RIM, SHB_FLY } from '../../src/render3d/shardbornUnits';
 import { fallbackLook, planShot, type ShotEvent } from '../../src/render3d/shotPlan';
 import { PINK } from '../../src/render3d/shardbornPalette';
 import { UNIT_RIGS } from '../../src/render3d/units3d';
@@ -70,7 +70,7 @@ describe('SHB-49: the Choir\'s look', () => {
     expect(animated).toBeLessThanOrEqual(3);
   });
 
-  it('SHB-49: crystal style with a team band round the rim, a glowing underside and a pink emitter crystal', () => {
+  it('SHB-49 SHB-55: crystal style with a team band round the rim, a glowing underside and a pink emitter', () => {
     const hull = def.shapes.hull!().pieces;
     expect(hull.some((p) => p.paint === 'team')).toBe(true);
     const glow = def.shapes.glow!().pieces;
@@ -83,19 +83,56 @@ describe('SHB-49: the Choir\'s look', () => {
     expect(def.shapes.emitter!().pieces.some((p) => p.paint === PINK)).toBe(true);
   });
 
-  it('SHB-49: one muzzle, at the point of the forward emitter crystal past the rim, on a mount that turns to the target', () => {
-    expect(muzzleCount(def)).toBe(1);
-    expect(def.weapon).toBe('crystalPulse');
+  it('SHB-55: no beak: nothing sticks out past the rim, the saucer is as wide to the front as to the back', () => {
     const tree = rigTree(def);
+    for (const d of tree.drawn) {
+      const b = def.shapes[d.geo]!().build(0x3fa0ff);
+      for (const g of [b.lit, b.glow]) if (g) d.obj.add(new THREE.Mesh(g));
+    }
     poseRig(tree, STILL);
     tree.root.updateMatrixWorld(true);
-    const at = tree.muzzles[0]!.getWorldPosition(new THREE.Vector3());
-    expect(at.distanceTo(new THREE.Vector3(...CHOIR_EMITTER))).toBeLessThan(1e-6);
-    expect(at.x).toBeGreaterThan(CHOIR_RIM);
-    expect(Math.abs(at.z)).toBeLessThan(1e-6);
-    // Under the saucer's middle line: it hangs below the rim.
-    expect(at.y).toBeLessThan(0);
-    // The emitter's mount is a turret: posed to aim to the side, the muzzle swings round with it.
+    const box = new THREE.Box3().setFromObject(tree.root);
+    // The rim is the widest point every way round (its team band a little proud of it).
+    expect(box.max.x).toBeLessThan(CHOIR_RIM + 0.05);
+    expect(Math.abs(box.max.x + box.min.x)).toBeLessThan(0.02);
+    expect(Math.abs(box.max.z + box.min.z)).toBeLessThan(0.02);
+    // The emitter is small and round, under the middle of the disk.
+    const em = new THREE.Box3();
+    for (const p of def.shapes.emitter!().pieces) em.expandByObject(new THREE.Mesh(p.geo));
+    expect(Math.max(em.max.x, -em.min.x, em.max.z, -em.min.z)).toBeLessThan(0.1);
+    expect(em.max.y).toBeLessThanOrEqual(CHOIR_BOTTOM + 0.005);
+  });
+
+  it('SHB-55: one muzzle, at the lowest point of a glowing emitter in the middle of the disk\'s underside, wherever its mount turns', () => {
+    expect(muzzleCount(def)).toBe(1);
+    expect(def.weapon).toBe('crystalPulse');
+    // The emitter glows: its crystal and its bead, pink and white-hot.
+    const em = def.shapes.emitter!().pieces;
+    expect(em.some((p) => p.paint === PINK && p.glow)).toBe(true);
+    expect(em.filter((p) => p.glow).length).toBeGreaterThanOrEqual(2);
+    const tree = rigTree(def);
+    for (const turret of [0, Math.PI / 2, -2]) {
+      poseRig(tree, { ...STILL, turret });
+      tree.root.updateMatrixWorld(true);
+      const at = tree.muzzles[0]!.getWorldPosition(new THREE.Vector3());
+      expect(at.distanceTo(new THREE.Vector3(...CHOIR_EMITTER))).toBeLessThan(1e-6);
+      // In the middle of the disk, below its underside.
+      expect(Math.hypot(at.x, at.z)).toBeLessThan(1e-6);
+      expect(at.y).toBeLessThan(CHOIR_BOTTOM);
+    }
+    // The lowest point of the whole saucer: the pulse comes straight out of the bottom.
+    let low = Infinity;
+    poseRig(tree, STILL);
+    tree.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    for (const d of tree.drawn) {
+      for (const p of def.shapes[d.geo]!().pieces) {
+        const pos = p.geo.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) low = Math.min(low, v.fromBufferAttribute(pos, i).applyMatrix4(d.obj.matrixWorld).y);
+      }
+    }
+    expect(Math.abs(low - CHOIR_EMITTER[1])).toBeLessThan(1e-3);
+    // The mount turns to the target, so each pulse's flash points along its line.
     let mount: RigNode | undefined;
     walk(def.root, (n) => {
       if (n.geo === 'emitter') mount = n;
@@ -103,9 +140,16 @@ describe('SHB-49: the Choir\'s look', () => {
     expect(mount?.anim?.k).toBe('turret');
     poseRig(tree, { ...STILL, turret: Math.PI / 2 });
     tree.root.updateMatrixWorld(true);
-    const side = tree.muzzles[0]!.getWorldPosition(new THREE.Vector3());
-    expect(Math.abs(side.z)).toBeGreaterThan(CHOIR_RIM);
-    expect(Math.abs(side.x)).toBeLessThan(0.01);
+    const dir = new THREE.Vector3().setFromMatrixColumn(tree.muzzles[0]!.matrixWorld, 0).normalize();
+    expect(Math.abs(dir.z)).toBeGreaterThan(0.99);
+  });
+
+  it('SHB-55: each pulse is drawn from the emitter\'s point straight to its target: the match view starts every shot at its muzzle', () => {
+    const view = readFileSync('src/render3d/view3d.ts', 'utf8');
+    expect(view).toContain('else muzzle.getWorldPosition(this.v);');
+    expect(view).toContain('this.fx.shot(look, this.v, p.to, flight, now, p.e.elite === true, muzzle, p.holdMs);');
+    // A pulse bolt runs on a straight line (no arc) from where it starts to where it hits.
+    expect(LOOKS.crystalPulse.arc).toBe(0);
   });
 
   it('SHB-49: each pulse of a burst is planned from the emitter as a pulse bolt, a few ticks after the last; the Lens Array\'s held laser stays a beam', () => {
@@ -168,6 +212,34 @@ describe('SHB-49: the Choir\'s look', () => {
     expect(PULSE_2D.color).toBe(0xff7ad9);
     expect(PULSE_2D.ms).toBeLessThan(120);
     expect(readFileSync('src/render/effects.ts', 'utf8')).toContain('if (isPulse(e)) return this.pulseBolt(e, now);');
+  });
+
+  it('SHB-55: the classic view\'s Choir has no beak, a glowing pink emitter in the middle of its underside, and its pulses leave from there', () => {
+    const m = UNIT_MODELS.shb_choir!().hull;
+    // No beak: the model is the same to the front as to the back and side to side, every layer.
+    for (let z = 0; z < m.sz; z++) {
+      for (let y = 0; y < m.sy; y++) {
+        for (let x = 0; x < m.sx; x++) {
+          expect(getVoxel(m, x, y, z) !== 0, `${x} ${y} ${z}`).toBe(getVoxel(m, m.sx - 1 - x, y, z) !== 0);
+          expect(getVoxel(m, x, y, z) !== 0, `${x} ${y} ${z}`).toBe(getVoxel(m, x, m.sy - 1 - y, z) !== 0);
+        }
+      }
+    }
+    // The lowest layer is the emitter: glowing pink, small, in the middle.
+    const low: [number, number][] = [];
+    for (let y = 0; y < m.sy; y++) for (let x = 0; x < m.sx; x++) if (getVoxel(m, x, y, 0)) low.push([x, y]);
+    expect(low.length).toBeGreaterThan(0);
+    expect(low.length).toBeLessThanOrEqual(16);
+    for (const [x, y] of low) {
+      const mat = m.materials[getVoxel(m, x, y, 0) - 1]!;
+      expect(mat.color).toBe(PULSE_2D.color);
+      expect(mat.glow).toBe(true);
+      expect(Math.hypot(x + 0.5 - m.sx / 2, y + 0.5 - m.sy / 2)).toBeLessThan(2);
+    }
+    // A pulse leaves the middle of that layer: half a voxel up (4 px a layer at the model's scale).
+    expect(PULSE_2D.rise).toBe(0.5 * 4 * m.scale);
+    const fx = readFileSync('src/render/effects.ts', 'utf8');
+    expect(fx).toContain('const aY = a.y - PULSE_2D.rise;');
   });
 });
 

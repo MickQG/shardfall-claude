@@ -59,10 +59,11 @@ export const LASER_BOLT_MS_2D = 140;
 export const LASER_BOLT_LEN_2D = 16;
 export const CARAPACE_BLOB_2D = 7;
 /**
- * The Choir's laser pulses in the classic view (SHB-49): a short, bright pink bolt with a white core for each pulse of a
- * burst, crossing in `ms`, `len` px long, with a small pink flash of radius `flash` px where it hits.
+ * The Choir's laser pulses in the classic view (SHB-49, SHB-55): a short, bright pink bolt with a white core for each pulse
+ * of a burst, crossing in `ms`, `len` px long, with a small pink flash of radius `flash` px where it hits. Each leaves the
+ * emitter in the middle of the disc's underside, `rise` px above the unit's ground point (the voxel model's lowest layer).
  */
-export const PULSE_2D = { color: 0xff7ad9, ms: 70, len: 12, flash: 4 } as const;
+export const PULSE_2D = { color: 0xff7ad9, ms: 70, len: 12, flash: 4, rise: 1 } as const;
 /** Whether a shot is a laser pulse (SHB-49): a `laser` shot that does not hold, as the Lens Array's channelled beam does (SHB-13). */
 export const isPulse = (e: Pick<Extract<SimEvent, { t: 'shot' }>, 'weapon' | 'hold'>): boolean => e.weapon === 'laser' && !((e.hold ?? 0) > 0);
 /**
@@ -305,14 +306,15 @@ export class Effects {
   }
 
   /**
-   * A laser pulse (the Choir's, SHB-49): a small pink flash at the emitter, a short, bright pink bolt with a white core
-   * crossing to the target in a blink, and a small pink flash where it hits; a burst's later pulses a few ticks after the first.
+   * A laser pulse (the Choir's, SHB-49, SHB-55): a small pink flash at the emitter under the middle of the disc, a short,
+   * bright pink bolt with a white core crossing straight from there to the target in a blink, and a small pink flash where
+   * it hits; a burst's later pulses a few ticks after the first.
    */
   private pulseBolt(e: Extract<SimEvent, { t: 'shot' }>, launched: number): void {
     const now = launched + (e.delay ?? 0) * TICK_MS;
     const a = toScreen(e.x, e.y);
     const b = toScreen(e.tx, e.ty);
-    const aY = a.y - 10;
+    const aY = a.y - PULSE_2D.rise;
     const bY = b.y - (e.air ? 0 : 8);
     const color = e.elite ? ELITE_SHOT_2D : PULSE_2D.color;
     this.add(70, now, (k, g) => g.clear().circle(a.x, aY, 3 * (1 - k) + 1).fill({ color, alpha: 1 - k }), a.y);

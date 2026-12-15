@@ -186,19 +186,21 @@ function lens(): UnitModel {
 }
 
 /**
- * Choir (SHB-49): a flat crystal disc, far wider than tall, with a team-coloured rim at its widest, a glowing teal
- * underside, a low pale canopy, and a pink emitter crystal under the front of the rim.
+ * Choir (SHB-49, SHB-55): a flat crystal disc, far wider than tall, with a team-coloured rim at its widest, a glowing teal
+ * underside, a low pale canopy, and a small glowing pink emitter in the middle of the underside, where its pulses leave
+ * (PULSE_2D.rise). No beak: the model is round, nothing sticks out to the front.
  */
 function choir(): UnitModel {
   const m = unit(22, 22, 9);
   const c = 11;
+  cylinder(m, c, c, 0, 1, 1, PINK); // the emitter's point, in the middle of the underside
+  cylinder(m, c, c, 1, 1.6, 1, PINK); // the emitter
   cylinder(m, c, c, 2, 4.5, 1, TEAL); // the glowing underside
   cylinder(m, c, c, 3, 8.5, 1, DUSK);
   cylinder(m, c, c, 4, 10.5, 1, TEAM); // the team rim
   cylinder(m, c, c, 5, 8.5, 1, MID_TEAL);
   cylinder(m, c, c, 6, 5.5, 1, VIO);
   cylinder(m, c, c, 7, 3, 1, PALE); // canopy
-  box(m, c + 6, c - 1, 2, 5, 2, 1, PINK); // the emitter crystal, pointing forward
   return { hull: m };
 }
 
