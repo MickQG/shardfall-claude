@@ -668,7 +668,9 @@ export const GUARD_RETURN = 20 * 4;
  * within GUARD_LEASH tiles of its economy (a building's footprint or a hauler), standing units that can hit it, worth
  * CHASE_RATIO times the raiders (all it has when fewer), attack-move at the raiders, renewed every GUARD_STEP ticks or when
  * they move CHASE_MOVED tiles. A hauler or building that lost health with no enemy in sight that could have hit it marks
- * the spot for CHASE_BLIND ticks, and the chase goes there, as a player sends units to see what shoots at his hauler.
+ * the spot for CHASE_BLIND ticks, and a few units go there (worth CHASE_RATIO times CHASE_BLIND_WORTH at most), as a player
+ * sends units to see what shoots at his hauler; not when more than HARASSERS_MAX armed enemy units are in sight within
+ * GUARD_LEASH tiles of the spot, which is an attack.
  * Chasers more than GUARD_LEASH + 1 tiles from its economy come home; with nothing to chase for GUARD_RETURN ticks they all
  * do. At most HARASSERS_MAX raiders, worth less than its standing army, are chased; more is an attack (AI-7, AI-54).
  */
@@ -676,8 +678,12 @@ export const CHASE_MEMORY = 20 * 20;
 export const CHASE_RATIO = 2;
 export const CHASE_MOVED = 3;
 export const CHASE_BLIND = 20 * 5;
-/** What a raider it has not seen is taken to be worth, when it has no raider in memory to judge by (AI-60): a fast attacker and a half. */
-export const CHASE_BLIND_WORTH = 1600;
+/**
+ * The most a blind chase is sized for (AI-60): what the raiders it remembers are worth, but no more than this, about two
+ * Buggies. A blind chase goes to look: once the shooters are in sight, the chase grows to CHASE_RATIO times their worth.
+ * At 1600 (and the whole memory) one unseen Buggy drew 16 of Doomsday's units on the eve of its first wave (AI-15).
+ */
+export const CHASE_BLIND_WORTH = 500;
 
 /**
  * Standing units answer an attack as a group (AI-34). Its units not out on a wave, raid or strike group that lost health
@@ -3140,10 +3146,11 @@ export class AI {
   /**
    * Raiders on its economy are chased away (AI-60). The raiders: the enemy units that fired at its haulers or buildings
    * within CHASE_MEMORY ticks (noteEconomyHits) and that it sees within GUARD_LEASH tiles of its economy; with none in
-   * sight, the newest blind spot (a hauler or building hit by something it cannot see). Its standing units (none out on a
+   * sight, the newest blind spot (a hauler or building hit by something it cannot see) with no more than HARASSERS_MAX
+ * armed enemy units in sight within GUARD_LEASH tiles of it. Its standing units (none out on a
    * wave, raid, strike group, retreat or harass squad, nor detached against a small threat, AI-49) that can hit them,
    * quickest to reach them first, are sent until worth CHASE_RATIO times the raiders (all it has when fewer; against a
-   * blind spot, the raiders it remembers, or CHASE_BLIND_WORTH), slower units too: a raider that keeps firing has to stand
+   * blind spot, the raiders it remembers up to CHASE_BLIND_WORTH), slower units too: a raider that keeps firing has to stand
    * within their reach. They attack-move at the raiders' middle (or the blind spot), the order renewed every GUARD_STEP
    * ticks or when that point moves CHASE_MOVED tiles. Chasers more than GUARD_LEASH + 1 tiles from its economy, and not on
    * their way back within it, come back where its army belongs; with nothing to chase for GUARD_RETURN ticks the chase is
@@ -3172,7 +3179,10 @@ export class AI {
     const members = ch ? [...ch.ids].map((id) => byId.get(id)).filter((u): u is UnitSnap => u !== undefined && !busy.has(u.id)) : [];
     if (ch) ch.ids = new Set(members.map((u) => u.id));
     const marks = c.foes.filter((f) => unitDef(f.kind).weapon && this.raiderOnEconomy(c, f) && this.economyDist(c, f.x / FP, f.y / FP) <= GUARD_LEASH);
-    const spot = marks.length === 0 ? this.blind.filter((b) => this.economyDist(c, b.x, b.y) <= GUARD_LEASH).sort((a, b) => b.t - a.t)[0] : undefined;
+    // A blind spot with more armed enemy units in sight near it than a few raiders is an attack, not a raid: the base
+    // defence and the group answers meet that (AI-7, AI-34), and a siege's unseen guns are no raiders to look for.
+    const siege = (b: { x: number; y: number }): boolean => c.foes.filter((f) => unitDef(f.kind).weapon && dist(f.x / FP, f.y / FP, b.x, b.y) <= GUARD_LEASH).length > HARASSERS_MAX;
+    const spot = marks.length === 0 ? this.blind.filter((b) => this.economyDist(c, b.x, b.y) <= GUARD_LEASH && !siege(b)).sort((a, b) => b.t - a.t)[0] : undefined;
     if (marks.length === 0 && !spot) {
       if (ch && c.tick - ch.last >= GUARD_RETURN) {
         order('move', members.map((u) => u.id), this.anchor(c));
@@ -3185,7 +3195,7 @@ export class AI {
     if (marks.length > 0) power = this.armyPower(marks);
     else {
       const remembered = [...this.ecoHits.values()].filter((h) => c.tick - h.t <= CHASE_MEMORY).reduce((sum, h) => sum + unitDef(h.kind).cost, 0);
-      power = remembered > 0 ? remembered : CHASE_BLIND_WORTH;
+      power = Math.min(remembered > 0 ? remembered : CHASE_BLIND_WORTH, CHASE_BLIND_WORTH);
     }
     const reaches = (u: UnitSnap): boolean => {
       const d = unitDef(u.kind);

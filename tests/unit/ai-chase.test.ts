@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AI, CHASE_BLIND, DIFFICULTIES, GUARD_LEASH, GUARD_RETURN, type AiRules } from '../../src/ai/ai';
+import { AI, CHASE_BLIND, CHASE_BLIND_WORTH, CHASE_RATIO, DIFFICULTIES, GUARD_LEASH, GUARD_RETURN, type AiRules } from '../../src/ai/ai';
 import { buildingDef, mayHit, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, FP, snapshot, submit, tick, type BuildingSnap, type Command, type Game, type UnitSnap } from '../../src/sim';
 import { addUnit } from '../../src/sim/state';
-import { edgeDist } from '../../src/ai/strength';
+import { armyPower, edgeDist } from '../../src/ai/strength';
 
 /**
  * Raiders on its economy are chased away (AI-60; owner, round 11: "ai still not fully responding to harassing units. it's
@@ -196,6 +196,26 @@ describe('raiders on its economy are chased away (AI-60)', () => {
     const off = bench('human', 'alien', army, 'ali_skimmer', 3, { tx: 47, ty: 12 }, { chase: false });
     const q = play(off, 10 * SECONDS, 'hauler');
     expect(q.log.some((l) => l.cmd.type === 'attackmove' && l.cmd.units.some((id) => off.army.includes(id)))).toBe(false);
+  }, LONG);
+
+  it('AI-60: a blind chase sends a few units to look, worth no more than twice CHASE_BLIND_WORTH and one unit more, however big the standing army; the chase grows once the shooters are seen', () => {
+    // A big army, mostly tanks, the quickest to reach the hauler.
+    const army = [...many('hum_tank', 10), ...many('hum_rocketeer', 6)];
+    const b = bench('human', 'alien', army, 'ali_skimmer', 3, { tx: 47, ty: 12 });
+    expect(CHASE_BLIND_WORTH).toBe(500);
+    const step = b.who.diff.thinkEvery;
+    let blindSent = -1;
+    for (let t = 0; t < 20 * 20 && blindSent < 0; t += step) {
+      play(b, step, 'hauler');
+      if (b.who.stats.blindChases > 0) blindSent = armyPower(b.g.state.units.filter((u) => b.who.chasers.includes(u.id)));
+    }
+    expect(blindSent).toBeGreaterThan(0);
+    // Two tanks (1600) at most: twice 500, and the one that took it past that. The old sizing sent four (3200).
+    expect(blindSent).toBeLessThanOrEqual(CHASE_RATIO * 500 + unitDef('hum_tank').cost);
+    // Once the Skimmers are seen, more go: twice their worth (all it has when fewer).
+    play(b, 20 * 20, 'hauler');
+    expect(b.who.stats.chasers).toBeGreaterThan(2);
+    expect(stillRaiding(b)).toBe(0);
   }, LONG);
 
   it('AI-60: raiders that drive off are chased no farther than the guard leash, and the chasers come home once nothing is left to chase', () => {

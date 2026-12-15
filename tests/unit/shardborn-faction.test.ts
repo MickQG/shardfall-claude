@@ -35,11 +35,12 @@ import { createGame, snapshot } from '../../src/sim';
  * no Choir support code; 954297051 until the AI topped every field it mines up to two haulers by its rebalance (AI-18,
  * FIELD_FLOOR); 3471208870 until the round's faction tuning made every fourth Aegis tank a Hornet (AI-59, HORNET_EVERY).
  * Owner's round 11 (issue #239): 1761499558, running all 9000 ticks, until defences hit air (CMB-22), walkers crush all
- * infantry and do half damage to it (WLK-16, WLK-17) and the AI chases raiders away (AI-60); since then the Aegis win at
- * tick 8192 (AEGIS_VRAX_TICKS).
+ * infantry and do half damage to it (WLK-16, WLK-17) and the AI chases raiders away (AI-60); 3076243761, an Aegis win at
+ * tick 8192, until AI-60's blind chase was sized for 500 at most and none starts in a siege; since then the Aegis win at
+ * tick 8259 (AEGIS_VRAX_TICKS).
  */
-const AEGIS_VRAX_HASH = 3076243761;
-const AEGIS_VRAX_TICKS = 8192;
+const AEGIS_VRAX_HASH = 383180539;
+const AEGIS_VRAX_TICKS = 8259;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
