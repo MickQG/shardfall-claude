@@ -159,7 +159,16 @@ describe('AI personalities in full matches', () => {
     // with no wave closing in (seed 3 as Aegis with the AI-18 field floor: the Lance stood at tick 12 481 and the game
     // was won at 18 983, before the earliest strike at 19 081).
     const charge = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.superweapon?.charge ?? 0;
-    const tooSoon = (m: MatchResult, i: number): boolean => m.winner === 0 && m.ai[0].superweaponAt >= 0 && m.ai[0].strikeAt < 0 && m.ticks < m.ai[0].superweaponAt + charge(SIDES[i]![1][0]) + STRIKE_HOLD;
+    // Round 12 (spec 041): nor does a game it won before a weapon it ordered could be built, charged and held (seed 4 as
+    // Vrax: ordered with an army of 55 680, won at tick 18 207 before the Rift Maw stood).
+    const build = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.buildTime ?? 0;
+    const tooSoon = (m: MatchResult, i: number): boolean => {
+      if (m.winner !== 0 || m.ai[0].strikeAt >= 0) return false;
+      const f = SIDES[i]![1][0];
+      if (m.ai[0].superweaponAt >= 0) return m.ticks < m.ai[0].superweaponAt + charge(f) + STRIKE_HOLD;
+      const o = m.ai[0].superweaponOrder;
+      return o !== null && m.ticks < o.tick + build(f) + charge(f) + STRIKE_HOLD;
+    };
     const long = d.filter((m, i) => m.ticks >= STRIKE_TIME && m.winner !== 1 && !tooSoon(m, i));
     expect(long.filter((m) => m.ai[0].strikeAt >= 0).length).toBeGreaterThanOrEqual(Math.min(2, long.length));
     if (arrivals.length > 0) expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);

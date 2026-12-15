@@ -767,7 +767,7 @@ export interface AiStats {
   /** Combat units ordered, by role, heroes apart (AI-15). */
   produced: Record<Role | 'hero', number>;
   /** Haulers and army value when it ordered its first superweapon, or null (AI-15). */
-  superweaponOrder: { haulers: number; army: number } | null;
+  superweaponOrder: { haulers: number; army: number; tick: number } | null;
   /** The steamroll opponent only (HAR-5). */
   steamroll?: {
     /** Each attack it launched: tick, army value (credits) and crushers in the army. */
@@ -2250,7 +2250,7 @@ export class AI {
     const kind = this.wantedStructure(c);
     if (kind && this.can(c, kind)) {
       if (kind === this.kit.lab && this.stats.labAt < 0) this.stats.labAt = c.tick;
-      if (kind === this.kit.superweapon && !this.stats.superweaponOrder) this.stats.superweaponOrder = { haulers: c.haulers.length, army: this.armyPower(this.strengthOf(c)) };
+      if (kind === this.kit.superweapon && !this.stats.superweaponOrder) this.stats.superweaponOrder = { haulers: c.haulers.length, army: this.armyPower(this.strengthOf(c)), tick: c.tick };
       out.push({ type: 'produce', player: this.player, source: c.hq.id, kind });
       // Spent now, so units ordered in the same turn cannot count on it (AI-3).
       c.credits -= buildingDef(kind).cost;
