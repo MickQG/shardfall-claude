@@ -294,7 +294,7 @@ describe('Rooted mining (SHB-10)', () => {
   };
 
   // Measured 0.51 with take 10 (1.14 with the earlier take of 24, before 2026-12-06).
-  it(`SHB-10, ECO-11: a Root Spire beside a field earns 0.4 to 0.65 times what one Shard Hauler earns there from a refinery, over 3 minutes on Crossroads (take ${ROOT_MINE_TAKE} every 10 ticks: 7 since haulers gather half as fast, ECO-11, measured 0.50)`, () => {
+  it(`SHB-10, ECO-11: a Root Spire beside a field earns 0.4 to 0.65 times what one Shard Hauler earns there from a refinery, over 3 minutes on Crossroads (take ${ROOT_MINE_TAKE} every 10 ticks: 6 since round 10's faction tuning, 7 when haulers began to gather half as fast, ECO-11; measured 0.43)`, () => {
     const hauler = crossroads('human');
     const root = crossroads('crystal');
     expect(hauler).toBeGreaterThan(0);
@@ -303,7 +303,7 @@ describe('Rooted mining (SHB-10)', () => {
   }, 60_000);
 
   it('SHB-10: every 10 ticks it takes from the first tile of its reach with shards, from the far end for player 1, and pays at the income bonus, exactly, as gathered shards', () => {
-    const map = open((x, y) => ((x === 6 || x === 12) && y >= 8 && y <= 12 ? 150 : x === 30 && y === 30 ? 1000 : 0));
+    const map = open((x, y) => ((x === 6 || x === 12) && y >= 8 && y <= 12 ? 120 : x === 30 && y === 30 ? 1000 : 0));
     const g = createGame({
       seed: 1,
       map,
@@ -321,10 +321,10 @@ describe('Rooted mining (SHB-10)', () => {
     expect(take).toBe(ROOT_MINE_TAKE);
     expect(buildingDef('shb_root').mines!.every).toBe(10);
     tick(g); // tick 0 mines
-    expect(tile(g, 6, 8)).toBe(150 - take);
-    expect(tile(g, 12, 12)).toBe(150);
+    expect(tile(g, 6, 8)).toBe(120 - take);
+    expect(tile(g, 12, 12)).toBe(120);
     run(g, 9);
-    expect(tile(g, 6, 8)).toBe(150 - take); // nothing more until tick 10
+    expect(tile(g, 6, 8)).toBe(120 - take); // nothing more until tick 10
     run(g, 200);
     // 21 takes so far (ticks 0..200): the first tile emptied (then took its regrowth), then the next in order. Paid
     // exactly over all of it at +15%, as one delivery would be (AI-28).
@@ -945,8 +945,8 @@ describe('The Monolith carries the old Choir\'s aura (SHB-47)', () => {
 describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
   const choirDef = unitDef('shb_choir');
 
-  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 900, 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 5, ground and air, 60 ticks to reload; it fires on the move', () => {
-    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 900, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
+  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 800 (900 in the first draft), 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 5, ground and air, 60 ticks to reload; it fires on the move', () => {
+    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 800, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
     expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });

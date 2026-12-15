@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, DIFFICULTIES, artilleryInProduction, GROWTH_BANK, GROWTH_MAX, HORNET_EVERY, hornetOf, hornetOr, LAB_FROM, PERSONALITIES, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, TURRETS_FROM, wantsHornet, type AiRules, type Personality } from '../../src/ai/ai';
+import { AI, ARTILLERY_IN_PRODUCTION, ARTILLERY_PER_ARMY, CHOIR_EVERY, DIFFICULTIES, artilleryInProduction, fastEvery, GROWTH_BANK, GROWTH_MAX, HORNET_EVERY, hornetOf, hornetOr, LAB_FROM, PERSONALITIES, QUEUE_DEEP, QUEUE_DEEP_BANK, QUEUE_SHALLOW, TURRETS_FROM, wantsHornet, type AiRules, type Personality } from '../../src/ai/ai';
 import { fastAttacker, fastAttackerOf } from '../../src/ai/raid';
 import { STEAMROLL_TUNING, SteamrollAI, TANKSPAM } from '../../src/ai/steamroll';
 import { UNIT_DEFS, unitDef } from '../../src/data/defs';
@@ -265,6 +265,22 @@ describe('Hornets in the Aegis tank share (HRN-5, AI-59)', () => {
       expect(hornets).toBe(30 / every);
       expect(seq.slice(0, 2 * every).join('')).toBe('BBHBBH');
     }
+  });
+
+  it('AI-59: the Shardborn AI trains its Choir as one tank in eight, the Aegis its Hornet as one in three (round 10\'s faction tuning): the Geodes first, then the Choir', () => {
+    expect(CHOIR_EVERY).toBe(8);
+    expect([fastEvery('human'), fastEvery('crystal'), fastEvery('alien')]).toEqual([HORNET_EVERY, CHOIR_EVERY, HORNET_EVERY]);
+    let tanks = 0;
+    let choirs = 0;
+    const seq: string[] = [];
+    for (let i = 0; i < 32; i++) {
+      const c = wantsHornet(tanks, choirs, fastEvery('crystal'));
+      seq.push(c ? 'C' : 'G');
+      tanks++;
+      if (c) choirs++;
+    }
+    expect(choirs).toBe(4);
+    expect(seq.slice(0, 8).join('')).toBe('GGGGGGGC');
   });
 
   it('HRN-5: the Hornet is the Motor Pool tank that does not crush, and it takes the place only of a tank the mix picked, never of a hero, artillery or anything else', () => {

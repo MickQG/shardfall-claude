@@ -380,6 +380,14 @@ export const skimOr = (skim: string | null, usual: string | null): string | null
  * attackers count toward this share.
  */
 export const HORNET_EVERY = 3;
+/**
+ * The Shardborn AI's share for its Choir (AI-59, amended in round 10's tuning): one tank in this many. Its laser does
+ * little to infantry, so with every third Shardborn tank a Choir the Geodes were too few against the Vrax swarms (the
+ * Vrax won 77% of their games against the Shardborn, Balance run 49409553557).
+ */
+export const CHOIR_EVERY = 8;
+/** One tank in this many that a faction's AI trains is its fast attacker (HRN-5, AI-59). */
+export const fastEvery = (f: Faction): number => (f === 'crystal' ? CHOIR_EVERY : HORNET_EVERY);
 
 /**
  * Of the kinds a building can train, its fast attacker among the tanks: the tank that is neither a hero nor a crusher (the
@@ -2443,9 +2451,9 @@ export class AI {
     // Raider's harass squad (AI-57): its fast attackers, ahead of the mix, until the squad has squadSize, alive and queued.
     const fast = this.squadOn ? fastAttacker(this.faction) : null;
     let squadWant = fast === null ? 0 : squadSize(c.tick) - this.squad.ids.size - (queued.get(fast) ?? 0);
-    // Its fast attacker in its tank share (HRN-5, AI-59): about one tank in HORNET_EVERY it trains, counting the tanks
+    // Its fast attacker in its tank share (HRN-5, AI-59): about one tank in fastEvery (HORNET_EVERY, CHOIR_EVERY) it trains, counting the tanks
     // ordered so far (the harass squad's too) and those picked in this pass.
-    const every = HORNET_EVERY;
+    const every = fastEvery(this.faction);
     let tanksSoFar = this.tanksOrdered;
     let hornetsSoFar = this.stats.hornets;
     // The counter to what raided its haulers lately (AI-53): a few of it, alive and queued, while they are remembered.
