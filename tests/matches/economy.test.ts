@@ -87,7 +87,10 @@ function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): numbe
 const MATCHES = 2;
 // 1 to 20 since round 6 (was 1 to 6): with slower regrowth (ECO-4) Riverbed with Aegis on side 0 ended before minute 6
 // (rushes, which happened on main too) or had a field overrun on every seed up to 7, leaving no game to judge.
-const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
+// 1 to 40 since round 12 (spec 041): with that round's changes to Aegis against Vrax (the Hornet's reach of 7, the Glare
+// Skimmer's lance doing laser damage, 100% against buildings) that game ends before minute 6 or has a field overrun on all but 18 of seeds 1 to 100, and seed 1 was the only
+// one of 1 to 20 left to judge; 1 to 40 holds nine (1, 23, 25, 32, 33, 35, 38, 39, 40), and the search stops at the second.
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 /**
  * Shards gathered per hauler per minute between minutes 5 and 6 in the match below. Measured per hauler so that it

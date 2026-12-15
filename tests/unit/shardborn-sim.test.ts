@@ -535,9 +535,9 @@ describe('Volleys (SHB-12)', () => {
     }
   });
 
-  it('LSR-2: the Heartstone fires one massive laser beam of 195 every 60 ticks, range 7, ground and air, landing the next tick and burning over 1.2 tiles; drawn as its own beam', () => {
+  it('LSR-2: the Heartstone fires one massive laser beam of 240 every 60 ticks, range 7, ground and air, landing the next tick and burning over 1.2 tiles; drawn as its own beam', () => {
     const w = unitDef('shb_heartstone').weapon!;
-    expect(w).toEqual({ damage: 195, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.2, look: 'heartBeam' });
+    expect(w).toEqual({ damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.2, look: 'heartBeam' });
     const g = game([
       { owner: 0, kind: 'shb_heartstone', tx: 5, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 11, ty: 10 },

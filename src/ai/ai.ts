@@ -782,7 +782,12 @@ export interface AiStats {
     peakArmy: number;
     /** Kite orders its crushers were given (HAR-7). */
     kites: number;
-    /** Decisions at which, its base not under threat, its army had the launch size and crushers (HAR-5): it then launches. */
+    /**
+     * Decisions at which it had been committed to its attack (HAR-5: it had had the launch size and crushers, and kept three
+     * quarters of that value), its base not under threat, at every decision for at least GATHER_WAIT ticks: by then it
+     * launches, whoever has gathered (round 12; before, any decision at which it had the size, even one it then spent
+     * gathering until an attack on its base broke the army).
+     */
     ready: number;
   };
   /** Units it sent scouting (of any kind) that died while scouting (AI-21). */

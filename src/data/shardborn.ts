@@ -137,9 +137,11 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,
     // One massive laser beam every 3 s (LSR-2; owner, round 12: "heartsone shoots a massive beam instead and with laser
-    // damage type"; it was three crystal blasts of 65): 195 at once, the old volley's sum, burning over an area where it
-    // lands (it lands the next tick, so the splash rule applies). Drawn and heard as its own beam (`look`).
-    weapon: { damage: 195, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.2, look: 'heartBeam' },
+    // damage type"; it was three crystal blasts of 65 of the beam type, 100% against every armour): one shot, burning over an area where it
+    // lands (it lands the next tick, so the splash rule applies). Drawn and heard as its own beam (`look`). 240 (was 195,
+    // round 12's balance pass, SHB-34): at laser's 40% against light armour the beam fells a Skitterer or a Spitter near
+    // its centre in one shot, as the old volley did, though still not a Rifleman (96 at the centre, against 100).
+    weapon: { damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.2, look: 'heartBeam' },
   },
 };
 
