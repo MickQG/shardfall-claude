@@ -1911,7 +1911,7 @@ export class AI {
       let best: UnitSnap | null = null;
       let bd = SCATTER_R * FP;
       for (const f of crushers) {
-        // Heavy infantry stands its ground before tanks and walkers that cannot crush it (HVY-2, HVY-4).
+        // Heavy infantry stands its ground before tanks that cannot crush it (HVY-2, HVY-4); walkers crush it (WLK-16).
         if (!canCrush(f.kind, u.kind)) continue;
         const d = Math.hypot(f.x - u.x, f.y - u.y);
         if (d < bd || (d === bd && (best === null || f.id < best.id))) {

@@ -291,8 +291,8 @@ describe('heavy infantry look and sound (HVY-5)', () => {
 });
 
 describe('heavy infantry on the unit sheet (HVY-6)', () => {
-  it('HVY-6: heavy infantry is labelled Heavy infantry and says it cannot be crushed by tanks or walkers; others do not', () => {
-    expect(UNCRUSHABLE_TEXT).toBe('Cannot be crushed by tanks or walkers');
+  it('HVY-6, WLK-16: heavy infantry is labelled Heavy infantry and says it cannot be crushed by tanks, though walkers crush it; others do not', () => {
+    expect(UNCRUSHABLE_TEXT).toBe('Cannot be crushed by tanks (walkers still crush it)');
     for (const f of ['human', 'alien', 'crystal'] as const) {
       for (const c of unitCards(f)) {
         const heavy = !!UNIT_DEFS[c.kind]!.uncrushable;
@@ -303,10 +303,10 @@ describe('heavy infantry on the unit sheet (HVY-6)', () => {
     }
   });
 
-  it('HVY-6: crushers no longer claim heavy infantry', () => {
+  it('HVY-6, WLK-16: tanks do not claim heavy infantry; walkers claim all infantry', () => {
     const crushes = (f: 'human' | 'alien', name: string): string | null => unitCards(f).find((c) => c.name === name)!.crushes;
     expect(crushes('human', 'Bulwark Tank')).toContain('not heavy infantry');
-    expect(crushes('human', 'Sentinel')).toContain('not heavy infantry');
-    expect(crushes('alien', 'Thresher')).toContain('not heavy infantry');
+    expect(crushes('human', 'Sentinel')).toContain('All infantry');
+    expect(crushes('alien', 'Thresher')).toContain('All infantry');
   });
 });

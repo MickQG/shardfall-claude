@@ -26,7 +26,9 @@ export function dpsAgainst(kind: string, target: string): number {
   const t = unitDef(target);
   if (!(t.armor === 'air' || t.air ? w.antiAir : w.antiGround)) return 0;
   if (!mayHit(w.type, !!d.hero, t.hitOnlyBy, !!w.highReach)) return 0;
-  return (w.damage * (d.squad ?? 1) * DAMAGE_PCT[w.type][t.armor] * 20) / (100 * w.cooldown);
+  // The walkers' rails do less to infantry squads (WLK-17).
+  const inf = w.vsInfantry !== undefined && !t.air && (t.squad ?? 1) > 1 ? w.vsInfantry / 100 : 1;
+  return (w.damage * (d.squad ?? 1) * DAMAGE_PCT[w.type][t.armor] * inf * 20) / (100 * w.cooldown);
 }
 
 /**

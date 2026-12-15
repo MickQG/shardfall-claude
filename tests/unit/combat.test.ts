@@ -33,9 +33,10 @@ describe('damage model', () => {
     expect(damageAgainst({ damage: 1, type: 'pierce' }, 'structure')).toBe(1); // floor(0.3) -> clamped to 1
     expect(damageAgainst({ damage: 40, type: 'rocket' }, 'heavy')).toBe(60);
     expect(damageAgainst({ damage: 70, type: 'blast' }, 'structure')).toBe(105);
-    // Blast reaches aircraft since HERO-11 (the heroes' cannons); claws never do.
+    // Blast reaches aircraft since HERO-11 (the heroes' cannons); the claw since CMB-22 (the Spine Spire shoots air).
     expect(damageAgainst({ damage: 70, type: 'blast' }, 'air')).toBe(70);
-    expect(damageAgainst({ damage: 70, type: 'claw' }, 'air')).toBe(0); // immune
+    expect(damageAgainst({ damage: 70, type: 'claw' }, 'air')).toBe(70);
+    expect(damageAgainst({ damage: 70, type: 'bite' }, 'air')).toBe(0); // immune
     for (const t of Object.keys(DAMAGE_PCT) as (keyof typeof DAMAGE_PCT)[]) {
       for (const a of ['light', 'heavy', 'structure', 'air'] as const) {
         expect(damageAgainst({ damage: 10, type: t }, a)).toBe(DAMAGE_PCT[t][a] === 0 ? 0 : Math.max(1, Math.floor((10 * DAMAGE_PCT[t][a]) / 100)));

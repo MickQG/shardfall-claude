@@ -31,7 +31,7 @@ test('INF-1 INF-2 INF-3 INF-4 HVY-6: the unit sheet lists the picked faction, ex
   // Heavy infantry says it stands firm against crushers (HVY-6).
   await panel.locator('.u', { hasText: 'Bastion' }).click();
   await expect(panel.locator('.facts')).toContainText('Heavy infantry');
-  await expect(panel.locator('.facts')).toContainText('Cannot be crushed by tanks or walkers');
+  await expect(panel.locator('.facts')).toContainText('Cannot be crushed by tanks (walkers still crush it)');
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 

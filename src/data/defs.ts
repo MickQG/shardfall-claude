@@ -1,4 +1,6 @@
-import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS } from './shardborn';
+import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS, WALKER_VS_INFANTRY } from './shardborn';
+
+export { WALKER_VS_INFANTRY };
 
 /**
  * Static definitions for the three factions (the Shardborn's kinds come from ./shardborn, SHB-6). All lengths in tiles unless noted; times in ticks (20 per second);
@@ -34,6 +36,11 @@ export interface WeaponDef {
    * it is a volley (SHB-12): `count` shots at the target, `gap` ticks apart, each dealing the weapon's damage.
    */
   salvo?: { count: number; gap: number };
+  /**
+   * Its damage against infantry squads (isInfantry), in percent of what its damage type does to their armour (WLK-17;
+   * owner, round 11: "walker rail units should be weaker against infantry"). Applies to shots that hit at once.
+   */
+  vsInfantry?: number;
   /**
    * A channelled laser (SHB-13): it fires only once its unit has stood still for PLANT_TICKS, holds its beam while it
    * keeps firing, and joins nearby channelled lasers on the same target (Focus, SHB-14).
@@ -100,7 +107,7 @@ export interface UnitDef {
   crushRadius?: number;
   /** Keeps shooting at enemies in range while on a move order, without stopping (SKM-3); crushers do so too (BAL-11). */
   firesMoving?: boolean;
-  /** Heavy infantry (HVY-2): tanks and walkers cannot crush it; a hero still does. */
+  /** Heavy infantry (HVY-2): tanks cannot crush it; walkers (WLK-16) and heroes still do. */
   uncrushable?: boolean;
   /**
    * Turns slowly (HERO-5): facing steps (of 256 a circle) a tick. Such a unit turns in place before it walks a new way,
@@ -189,7 +196,8 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   // (owner, round 7): the heroes' main guns fire blast shells and still hit the aircraft they aim at; artillery cannot aim
   // at aircraft (`antiAir: false`), so for it nothing changes.
   blast: { light: 110, heavy: 90, structure: 150, air: 100 },
-  claw: { light: 110, heavy: 80, structure: 60, air: 0 },
+  // air 100 (was 0) since CMB-22 (owner, round 11): the Spine Spire hits aircraft; claw-armed units cannot aim at them.
+  claw: { light: 110, heavy: 80, structure: 60, air: 100 },
   // Small raiders' bites and slashes: deadly to infantry, little more than a nuisance to armour (BAL-3).
   bite: { light: 110, heavy: 40, structure: 50, air: 0 },
   beam: { light: 100, heavy: 100, structure: 100, air: 100 },
@@ -216,7 +224,8 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
   hum_turret: {
     faction: 'human', name: 'Pulse Turret', w: 1, h: 1, hp: 900, cost: 450, buildTime: 350, requires: ['hum_barracks'], power: -15, vision: 8, needsPower: true, tier: 1,
     // A pulse beam: full damage to every armour, so armour cannot simply walk through the line (BAL-13).
-    weapon: { damage: 26, range: 7, cooldown: 14, type: 'beam', antiAir: true, antiGround: true },
+    // Reaches high flyers since CMB-22 (owner, round 11: "base defences should be able to shoot air").
+    weapon: { damage: 26, range: 7, cooldown: 14, type: 'beam', antiAir: true, antiGround: true, highReach: true },
   },
   hum_lab: { faction: 'human', name: 'Tech Lab', w: 2, h: 2, hp: 700, cost: 1100, buildTime: 800, requires: ['hum_factory'], power: -40, vision: 6, tier: 3 },
   hum_lance: {
@@ -232,7 +241,8 @@ export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
   ali_pit: { faction: 'alien', name: 'Brood Pit', w: 3, h: 3, hp: 1000, cost: 850, buildTime: 700, requires: ['ali_extractor', 'ali_nest'], power: -22, vision: 6, tier: 2 },
   ali_spire: {
     faction: 'alien', name: 'Spine Spire', w: 1, h: 1, hp: 700, cost: 400, buildTime: 320, requires: ['ali_nest'], power: -12, vision: 8, needsPower: true, tier: 1,
-    weapon: { damage: 32, range: 6.8, cooldown: 18, type: 'claw', antiAir: false, antiGround: true },
+    // Aims at aircraft, high flyers included, since CMB-22 (owner, round 11).
+    weapon: { damage: 32, range: 6.8, cooldown: 18, type: 'claw', antiAir: true, antiGround: true, highReach: true },
   },
   ali_evolver: { faction: 'alien', name: 'Evolution Chamber', w: 2, h: 2, hp: 650, cost: 1000, buildTime: 750, requires: ['ali_pit'], power: -35, vision: 6, tier: 3 },
   ali_rift: {
@@ -296,7 +306,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
   hum_sentinel: {
     faction: 'human', name: 'Sentinel', speed: 27, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker',
-    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
+    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, vsInfantry: WALKER_VS_INFANTRY },
   },
 
   // The Aegis hero (HERO-1): a giant four-legged assault walker whose cannons and missile pods engage ground and air alike; one at a
@@ -347,7 +357,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
   ali_thresher: {
     faction: 'alien', name: 'Thresher', speed: 27, hp: 1200, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 2, crusher: true, walker: true, firesMoving: true, role: 'walker',
-    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true },
+    weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, vsInfantry: WALKER_VS_INFANTRY },
   },
   // The Vrax hero (HERO-2): a towering six-legged bio-walker whose acid cannon hits ground and air; one at a time, and
   // it regenerates.
@@ -387,9 +397,10 @@ export function canCrush(crusher: string, victim: string): boolean {
   const v = unitDef(victim);
   if (!c.crusher || v.air || v.hero) return false;
   if (c.hero) return true;
-  // Heavy infantry stands its ground against tanks and walkers (HVY-2; owner, round 7).
-  if (v.uncrushable) return false;
+  // A walker crushes every infantry squad, heavy infantry included (WLK-16; owner, round 11: "walkers can crush all infantry").
   if (c.walker) return !v.walker;
+  // Heavy infantry stands its ground against tanks (HVY-2; owner, round 7).
+  if (v.uncrushable) return false;
   return (v.squad ?? 1) > 1;
 }
 

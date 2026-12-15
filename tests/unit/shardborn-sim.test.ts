@@ -740,17 +740,17 @@ describe('High flyers (SHB-40)', () => {
   it('SHB-40: the Flicker and Choir are hit only by rocket weapons, heroes and `highReach` weapons (the Scout Buggy weapon), as data; no Aegis or Vrax kind has such a limit', () => {
     for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true, highReach: true });
     // The owner's round 5 (2026-12-06): the Scout Buggy shoots up; since round 10 (SHB-46: "hornet can shoot air") the
-    // Choir's laser does too. They are the two `highReach` weapons.
+    // Choir's laser does too; since round 11 (CMB-22: "base defences should be able to shoot air") every base defence.
     expect(unitDef('hum_buggy').weapon).toMatchObject({ type: 'pierce', antiAir: true, antiGround: true, highReach: true });
-    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy', 'shb_choir']);
+    expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy', 'shb_choir', 'hum_turret', 'ali_spire', 'shb_refractor']);
     for (const [k, d] of Object.entries(UNIT_DEFS)) if (!HIGH.includes(k)) expect(d.hitOnlyBy, k).toBeUndefined();
     // The anti-air weapons this leaves out, and those it allows.
     // The Choir's laser (SHB-46) is not a rocket but reaches high flyers (`highReach`), as the Hornet's rockets do.
-    expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'hum_turret', 'shb_flicker', 'shb_refractor']));
-    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy', 'hum_hornet', 'shb_choir']));
+    expect(new Set(excluded)).toEqual(new Set(['hum_rifleman', 'shb_flicker']));
+    expect(new Set(allowed)).toEqual(new Set(['hum_rocketeer', 'ali_spitter', 'shb_lancer', 'hum_paladin', 'ali_strider', 'shb_heartstone', 'hum_buggy', 'hum_hornet', 'shb_choir', 'hum_turret', 'ali_spire', 'shb_refractor']));
   });
 
-  it('SHB-40: every other anti-air weapon (the Rifleman, Pulse Turret, Refractor and Flicker) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
+  it('SHB-40: every other anti-air weapon (the Rifleman and Flicker; the defences reach them since CMB-22) neither targets nor damages a Flicker or Choir, on an attack order or on its own', () => {
     for (const k of excluded) {
       // The control: an enemy Flicker or Choir with the limit lifted is hit, so the shooter is armed, powered and in range.
       const choirDef = UNIT_DEFS.shb_choir!;
@@ -771,7 +771,7 @@ describe('High flyers (SHB-40)', () => {
     }
   });
 
-  it('SHB-40: rocket weapons, heroes and the Scout Buggy target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider, Heartstone and Scout Buggy)', () => {
+  it('SHB-40, CMB-22: rocket weapons, heroes, the Scout Buggy and every base defence target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider, Heartstone and Scout Buggy)', () => {
     for (const k of allowed) {
       for (const t of HIGH) {
         expect(duel(k, t, true).lost, `${k} on ${t}, ordered`).toBeGreaterThan(0);
@@ -945,11 +945,11 @@ describe('The Monolith carries the old Choir\'s aura (SHB-47)', () => {
 describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
   const choirDef = unitDef('shb_choir');
 
-  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 800 (900 in the first draft), 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 5, ground and air, 60 ticks to reload; it fires on the move', () => {
-    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 800, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
+  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 5, ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
+    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 1100, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
-    expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
+    expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
     expect(choirDef.weapon!.flight).toBeUndefined();
     // No heal, no boost, no link widening: those are the Monolith's now (SHB-47).
     expect(choirDef.repair).toBeUndefined();
@@ -959,7 +959,7 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
     expect(DAMAGE_PCT.laser.air).toBe(100);
   });
 
-  it('SHB-46: its burst is four pulses, one every 3 ticks, each hitting on its own tick with no flight, then 60 ticks to reload', () => {
+  it('SHB-46, SHB-53: its burst is four pulses, one every 3 ticks, each hitting on its own tick with no flight, then 90 ticks to reload', () => {
     const g = game([
       { owner: 0, kind: 'shb_choir', tx: 10, ty: 10 },
       { owner: 1, kind: 'hum_tank', tx: 13, ty: 10 },
@@ -984,7 +984,7 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
     expect(per).toBe(Math.floor((18 * DAMAGE_PCT.laser.heavy) / 100));
     const first = fired[0]!;
     expect(fired.slice(0, 4).map((x) => x - first)).toEqual([0, 3, 6, 9]);
-    expect(fired[4]! - first).toBe(60);
+    expect(fired[4]! - first).toBe(90);
     // Each pulse hurts on its own launch tick (no flight).
     expect(hits.slice(0, 4)).toEqual(fired.slice(0, 4));
   });
