@@ -50,7 +50,7 @@ export const squadSize = (tick: number): number => (tick >= SQUAD_LATE_FROM ? SQ
  */
 export function fastAttackerOf(trainable: readonly string[]): string | null {
   const tank = trainable.find((u) => unitDef(u).role === 'tank' && !unitDef(u).hero && !unitDef(u).crusher);
-  return tank ?? trainable.find((u) => unitDef(u).firesMoving && unitDef(u).weapon?.type === 'lance') ?? null;
+  return tank ?? trainable.find((u) => unitDef(u).firesMoving && unitDef(u).role === 'antiarmor') ?? null;
 }
 
 /** A faction's fast attacker, from every kind it has (AI-57). */

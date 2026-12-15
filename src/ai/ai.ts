@@ -340,7 +340,7 @@ export function heavyShareByCost(seen: Iterable<{ kind: string; t: number }>, ti
  * while the armed enemies seen lately are mostly heavy armour by cost (heavyShareByCost above MOSTLY_HEAVY), and not
  * otherwise.
  */
-export const skimmerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).firesMoving && unitDef(u).weapon?.type === 'lance') ?? null;
+export const skimmerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).firesMoving && unitDef(u).role === 'antiarmor') ?? null;
 /** Share of infantry squads among the armed enemies seen above which the enemy is infantry-heavy (BAL-6). */
 export const INFANTRY_HEAVY = 0.45;
 

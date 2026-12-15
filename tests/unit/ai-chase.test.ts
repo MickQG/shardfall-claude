@@ -111,7 +111,9 @@ function play(b: Bench, ticks: number, script: Script | ((t: number) => Script),
       for (const c of who.think(snap)) {
         submit(g, c);
         log.push({ tick: s.tick, cmd: c });
-        if (c.type !== 'attackmove' || !raiders.some((r) => Math.hypot(c.x - r.x, c.y - r.y) <= 8 * FP)) continue;
+        // Sent at the raiders, or at the hurt hauler or building they fire at from out of sight (a blind chase): within
+        // 10 tiles of them, past a Hornet's reach of 7 (HRN-10) from a building's middle.
+        if (c.type !== 'attackmove' || !raiders.some((r) => Math.hypot(c.x - r.x, c.y - r.y) <= 10 * FP)) continue;
         const ids = c.units.filter((id) => b.army.includes(id));
         if (ids.length === 0) continue;
         if (firstAt < 0) firstAt = s.tick - from;

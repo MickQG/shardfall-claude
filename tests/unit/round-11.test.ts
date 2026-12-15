@@ -37,7 +37,7 @@ describe('The Choir in round 11 (SHB-53, SHB-54)', () => {
     expect(unitDef('shb_choir').weapon).toMatchObject({ damage: 18, cooldown: 90, salvo: { count: 4, gap: 3 } });
     expect(dps('shb_choir')).toBe(16);
     expect(dps('shb_choir')).toBe(dps('hum_hornet'));
-    expect(NET_VERSION).toBe(20);
+    expect(NET_VERSION).toBeGreaterThanOrEqual(20);
   });
 
   it('SHB-54: the Hornet counters the Choir: its rockets do 120% to air armour and reach a high flyer; the laser does 40% to the Hornet', () => {

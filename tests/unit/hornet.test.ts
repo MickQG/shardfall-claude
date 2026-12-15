@@ -32,8 +32,8 @@ describe('HRN-1: the Hornet', () => {
     expect(kinds).not.toContain('hum_mender');
   });
 
-  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 6, ground and air, 2 ticks apart, each landing 6 ticks after launch, then 120 ticks to reload (80 until HRN-9)', () => {
-    expect(rockets).toMatchObject({ damage: 16, range: 6, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
+  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 7 since HRN-10 (was 6), ground and air, 2 ticks apart, each landing 6 ticks after launch, then 120 ticks to reload (80 until HRN-9)', () => {
+    expect(rockets).toMatchObject({ damage: 16, range: 7, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
     const g = game([
       { owner: 0, kind: 'hum_hornet', tx: 10, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 14, ty: 10 },
@@ -129,7 +129,7 @@ describe('HRN-9: the Hornet\'s price and reload (round 10)', () => {
     expect(hornet.cost).toBe(1100);
     expect(rockets.cooldown).toBe(120);
     expect(rockets.cooldown / 20).toBe(6);
-    expect(rockets).toMatchObject({ damage: 16, range: 6, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' });
+    expect(rockets).toMatchObject({ damage: 16, range: 7, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' });
     // HRN-2's comparison with the Bulwark still holds over the longer reload.
     const shell = unitDef('hum_tank').weapon!;
     expect(rockets.salvo!.count * damageAgainst(rockets, 'heavy') * shell.cooldown).toBeLessThan(damageAgainst(shell, 'heavy') * rockets.cooldown);
