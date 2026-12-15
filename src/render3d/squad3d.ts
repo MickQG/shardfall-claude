@@ -28,11 +28,14 @@ export interface Footprint {
   rk?: number;
 }
 
-/** The clear gap kept between two figures' footprints, tiles (HVY-8, SQD-9). */
-export const FIGURE_GAP = 0.03;
+/**
+ * The clear gap kept between two figures' footprint circles, tiles (HVY-8, SQD-9). Smaller since round 11 (SQD-14: 0.03
+ * before), so figures stand shoulder to shoulder, still with room between their bodies.
+ */
+export const FIGURE_GAP = 0.02;
 
-/** How far a figure may wander from its formation slot, tiles: the room it has inside its own cell (SQD-9). */
-export const CELL = 0.03;
+/** How far a figure may wander from its formation slot, tiles: the room it has inside its own cell (SQD-9; 0.03 before SQD-14). */
+export const CELL = 0.01;
 
 /** Side-by-side spacing of a squad whose figures have no footprint (tests, riflemen of old), tiles. */
 const BASE_SPACING = 0.3;
@@ -145,7 +148,11 @@ export function figureRadius(fp: Footprint | null | undefined): number {
   return Math.hypot(x, z);
 }
 
-/** How far apart neighbouring slots of the formation stand (SQD-9): two circles, the gap and both cells' wander room. */
+/**
+ * How far apart neighbouring slots of the formation stand (SQD-9, SQD-14): two circles round the body at its drawn size
+ * (SQD-13), the gap and both cells' wander room. The circle is the tightest measure that holds whichever way each of two
+ * figures turns: both may face anywhere when idle, and turned so their farthest points meet they touch at two radii.
+ */
 export function spacing(fp: Footprint | null | undefined): number {
   return Math.max(BASE_SPACING, 2 * figureRadius(fp) + FIGURE_GAP + 2 * CELL);
 }
@@ -351,8 +358,11 @@ export function stepSquad(members: Member[], f: SquadFrame): void {
       const pz = k > 0 ? m.svz + (f.vz - m.svz) / k : f.vz;
       let wx = px + ex * gain;
       let wz = pz + ez * gain;
-      // The cap scales with what keeping pace asks for, so a squad that stops sharply (R3D-10) is still followed exactly.
-      const top = Math.max(0.4, speed * 1.35, Math.hypot(px, pz) * 1.35);
+      // The cap scales with what keeping pace asks for, so a squad that stops sharply (R3D-10) is still followed exactly,
+      // and, beyond a tile from its spot, with how far off it is: a figure crowded out by a neighbouring squad's figures
+      // (larger since SQD-13) walks back against their push rather than drifting off until it would have to jump. Within
+      // a tile (every change of formation) it keeps its calm pace.
+      const top = Math.max(0.4, 2 * (err - 1), speed * 1.35, Math.hypot(px, pz) * 1.35);
       const w = Math.hypot(wx, wz);
       if (w > top) [wx, wz] = [(wx / w) * top, (wz / w) * top];
       if (err < 0.02 && speed < 0.05) [wx, wz] = [0, 0];

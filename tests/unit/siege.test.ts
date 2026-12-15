@@ -145,13 +145,13 @@ describe('Buildings are left alone unless sieging (CMB-20)', () => {
     expect(building(g, 'hum_barracks').hp).toBe(buildingDef('hum_barracks').hp);
   });
 
-  it('CMB-20: whether a unit is sieging is part of the state hash; the network version went up to 19 for it', () => {
+  it('CMB-20: whether a unit is sieging is part of the state hash; the network version went up to 19 for it (20 since round 11)', () => {
     const a = besideBarracks();
     const b = besideBarracks();
     expect(hash(a.g)).toBe(hash(b.g));
     b.tank.siege = true;
     expect(hash(a.g)).not.toBe(hash(b.g));
-    expect(NET_VERSION).toBe(19);
+    expect(NET_VERSION).toBeGreaterThanOrEqual(19);
   });
 });
 

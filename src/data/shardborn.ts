@@ -1,6 +1,13 @@
 import type { BuildingDef, UnitDef } from './defs';
 
 /**
+ * The walkers' rails do half their damage to infantry squads (WLK-17; owner, round 11: "walker rail units should be
+ * weaker against infantry"): 30% against light infantry (rail does 60%), 70% against heavy infantry (rail does 140%).
+ * Defined here, and re-exported by defs.ts, so both files use it without an import cycle.
+ */
+export const WALKER_VS_INFANTRY = 50;
+
+/**
  * The Shardborn, a third faction (spec 035): the roster as data (SHB-1). Since milestone 1 these kinds are part of
  * UNIT_DEFS and BUILDING_DEFS, after the Aegis and Vrax kinds (SHB-6); the mockup (`?mockup=shardborn`, SHB-5) still
  * reads them from here.
@@ -55,7 +62,8 @@ export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>>
   shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1050, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 6, tier: 2 },
   shb_refractor: {
     faction: f, name: 'Refractor', w: 1, h: 1, hp: 800, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 8, needsPower: true, tier: 1,
-    weapon: { damage: 40, range: 7, cooldown: 24, type: 'prism', antiAir: true, antiGround: true },
+    // Reaches high flyers since CMB-22 (owner, round 11: "base defences should be able to shoot air").
+    weapon: { damage: 40, range: 7, cooldown: 24, type: 'prism', antiAir: true, antiGround: true, highReach: true },
   },
   shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 6, tier: 3 },
   shb_cascade: {
@@ -103,8 +111,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // hornet"): a high-flying crystal saucer that looses a burst of four laser pulses on the move, at ground and air, high
   // flyers included (`highReach`; owner, 2026-12-14: "hornet can shoot air").
   // Its old heal, boost and link moved to the Monolith (SHB-47); its escort is retired (SHB-48). Cost 800 (first draft
-  // 900; SHB-46, round 10's faction tuning): the AI trains fewer of them (AI-59), and cheaper, against the Vrax swarms.
-  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 800, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
+  // 900; SHB-46, round 10's faction tuning) became 1100 with a 90-tick reload (was 60) in round 11 (SHB-53): the same
+  // damage per second as the Hornet, which counters it (SHB-54).
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 1100, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).
@@ -118,7 +127,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
     // 2026-12-06: the Monolith's firepower should lead the walkers'; it was 34, 102 a volley).
-    weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
+    weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 }, vsInfantry: WALKER_VS_INFANTRY },
     // Cost 2000 (was 1500; SHB-47, round 10's faction tuning): it carries the old Choir's aura, so it is worth more.
     // The old Choir's aura (SHB-47; owner, round 10): it regrows and lifts the damage of its owner's units near it, itself
     // included, and widens Resonance (SHB-9).

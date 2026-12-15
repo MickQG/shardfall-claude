@@ -43,5 +43,6 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `037-locked-60.md` | A steady 60 fps on the owner's Intel-graphics laptop: frozen static model parts, nothing static recomposed, fewer draw calls (pooled ground marks, larger scatter chunks, warm-up stand-ins hidden), sound starts spread over frames; PERF-2 lowers sharpness as soon as frames miss 60; vehicles drive without rocking on uneven frames; a steady menu orbit | 37 |
 | `038-hornet.md` | The Hornet, a fast Aegis rocket tank that fires on the move, replacing the Field Mender; Motor Pool repair drones | 38 |
 | `039-round-10.md` | Owner's round 10: Hornet 1100 and 6 s reload, Skimmer 1000, drone reach 2.5; units leave buildings alone unless attack-moving; the Choir a fast laser UFO, the Monolith takes its aura; calm squads, previews as in a match; the AI commits to defence; Raider harasses with fast attackers | 39 |
+| `040-round-11.md` | Owner's round 11: Choir 1100 with the Hornet's damage per second, countered by the Hornet, no beak; defences hit air; walkers crush all infantry; larger, closer infantry figures; the AI chases raiders away | 40 |
 
 Umbrella spec: GitHub issue #1.

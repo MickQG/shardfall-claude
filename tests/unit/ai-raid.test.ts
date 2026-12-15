@@ -117,7 +117,7 @@ describe('the harass squad hits and runs (AI-58)', () => {
     expect(c.mode).toBe('out');
   });
 
-  it('AI-58: out, it pulls back when an enemy defence can reach a member; a defence that cannot hit it (a Choir is a high flyer) does not count', () => {
+  it('AI-58, CMB-22: out, it pulls back when an enemy defence can reach a member; since CMB-22 every defence reaches the high-flying Choir too', () => {
     const m = hornets(3, 50, 50);
     const s = squadOf(m);
     s.turn(view(hornets(3, 20, 20)));
@@ -128,7 +128,7 @@ describe('the harass squad hits and runs (AI-58)', () => {
     c.adopt(choirs, 3);
     c.turn(view(choirs.map((u) => ({ ...u, x: 20 * FP, y: 20 * FP }))));
     c.turn(view(choirs, { tick: 6100, enemyBuildings: [building(500, 1, 'hum_turret', 54, 50)] }));
-    expect(c.mode).toBe('out');
+    expect(c.mode).toBe('back');
   });
 
   it('AI-58: it hits and runs: a member whose target is within reach has fired, so it pulls a few tiles back away from the target while reloading, then dives again', () => {

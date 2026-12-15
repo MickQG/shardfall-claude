@@ -118,13 +118,13 @@ export function mendsOf(d: UnitDef): string | null {
 export function crushesOf(d: UnitDef): string | null {
   if (!d.crusher) return null;
   if (d.hero) return 'Every ground unit but a hero';
-  // Heavy infantry stands its ground against tanks and walkers (HVY-2, HVY-6).
-  if (d.walker) return 'Infantry and smaller vehicles (not heavy infantry, heroes or other walkers)';
+  // Heavy infantry stands its ground against tanks (HVY-2, HVY-6); walkers crush it (WLK-16, round 11).
+  if (d.walker) return 'All infantry and smaller vehicles (not heroes or other walkers)';
   return 'Infantry squads (not heavy infantry)';
 }
 
 /** What heavy infantry says of crushers (HVY-2, HVY-6). */
-export const UNCRUSHABLE_TEXT = 'Cannot be crushed by tanks or walkers';
+export const UNCRUSHABLE_TEXT = 'Cannot be crushed by tanks (walkers still crush it)';
 
 /** A unit kind's tech tier (INF-6): the highest tier of the building that trains it and the buildings it requires. */
 export const unitTier = (d: UnitDef): number => Math.max(...[d.builtAt, ...d.requires].map((b) => BUILDING_DEFS[b]?.tier ?? 1));

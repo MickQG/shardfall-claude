@@ -64,10 +64,12 @@ const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(
 const heroic = (u?: Unit): boolean => !!u && !!unitDef(u.kind).hero;
 
 /** Base damage scaled by the damage-type/armor matrix; at least 1 unless the matchup is immune. */
-export function damageAgainst(w: Pick<WeaponDef, 'damage' | 'type'>, armor: ArmorType): number {
+export function damageAgainst(w: Pick<WeaponDef, 'damage' | 'type' | 'vsInfantry'>, armor: ArmorType, infantry = false): number {
   const pct = DAMAGE_PCT[w.type][armor];
   if (pct === 0) return 0;
-  return Math.max(1, Math.floor((w.damage * pct) / 100));
+  // A weapon weaker against infantry squads (WLK-17: the walkers' rails).
+  const inf = infantry && w.vsInfantry !== undefined ? w.vsInfantry : 100;
+  return Math.max(1, Math.floor((w.damage * pct * inf) / 10000));
 }
 
 export function visibleTo(s: State, owner: number, e: Entity): boolean {
@@ -247,7 +249,8 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
 /** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
   const hero = heroic(unit);
-  hurt(s, t, damageAgainst({ damage, type: w.type }, armorOf(t)), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
+  const infantry = !isBuilding(t) && isInfantry(t.kind);
+  hurt(s, t, damageAgainst({ damage, type: w.type, vsInfantry: w.vsInfantry }, armorOf(t), infantry), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
   if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit, hero);
 }
 

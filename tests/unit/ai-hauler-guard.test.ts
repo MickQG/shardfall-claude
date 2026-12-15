@@ -41,7 +41,8 @@ function base(army: string[], credits = 0): Game {
   return g;
 }
 
-const ai = (rules?: Partial<AiRules>): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, 6, 'balanced', { rules: { ...rules }, standingScout: false });
+/** AI-52's detachment is measured without AI-60's chase, which takes over raiders that fired at its haulers (ai-chase.test.ts). */
+const ai = (rules?: Partial<AiRules>): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, 6, 'balanced', { rules: { chase: false, ...rules }, standingScout: false });
 const many = (kind: string, n: number): string[] => [...Array(n)].map(() => kind);
 
 interface Foe {

@@ -7,7 +7,8 @@ import { angleDiff, bodyPose, follow, gaitPhase, SQUAD_SMOOTH_TIME, turretOnBody
 import { previewSlot, spacedFootprint } from '../../src/render3d/preview3d';
 import { eachBodyPoint, poseRig, rigBodyFootprint, rigFootprint, rigPoints, rigTree, weaponParts, type RigDef, type RigTree } from '../../src/render3d/rig';
 import { CELL, FIGURE_GAP, figureRadius, MARCH_START, MARCH_STOP, MAX_FACING_OFFSET, newMember, overlap, slot, spacing, squadFigure, squadFootprint, squadMode, stepSquad, type Crowd, type Footprint, type Member, type Mode, type SquadFrame } from '../../src/render3d/squad3d';
-import { UNIT_RIGS } from '../../src/render3d/units3d';
+import { INFANTRY_FIGURE_SCALE, INFANTRY_KINDS, UNIT_RIGS } from '../../src/render3d/units3d';
+import { SQUAD_FIGURE_SCALE_2D } from '../../src/render/unitArt';
 
 const HEAVY = ['hum_bastion', 'ali_carapace', 'shb_facetguard'] as const;
 /** Every squad kind that has a 3D model: light infantry, anti-armour, raiders and heavy infantry. */
@@ -192,10 +193,10 @@ describe('infantry squads keep apart without twitching (SQD-9, SQD-10, SQD-11)',
       const def = UNIT_RIGS[kind]!();
       expect(figureRadius(squadFootprint(kind, def)), kind).toBeLessThan(figureRadius(rigFootprint(def)) - 0.03);
     }
-    // Light squads' figures stand under 0.8 tiles apart (the long-bodied Skitterer and long-striding Lancer the widest) and heavy infantry under
-    // 0.85; riflemen about 0.4.
-    for (const kind of SQUADS) expect(spacing(squadFootprint(kind, UNIT_RIGS[kind]!())), kind).toBeLessThan(UNIT_DEFS[kind]!.role === 'heavyinf' ? 0.85 : 0.8);
-    expect(spacing(squadFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!()))).toBeLessThan(0.45);
+    // Light squads' figures stand under 0.95 tiles apart (the long-bodied Skitterer and long-striding Lancer the widest) and heavy infantry
+    // under 1.05 (the broad Carapace); riflemen under half a tile (drawn 1.3 times larger since SQD-13, closer since SQD-14).
+    for (const kind of SQUADS) expect(spacing(squadFootprint(kind, UNIT_RIGS[kind]!())), kind).toBeLessThan(UNIT_DEFS[kind]!.role === 'heavyinf' ? 1.05 : 0.95);
+    expect(spacing(squadFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!()))).toBeLessThan(0.47);
   });
 
   it('SQD-9: every squad formation spaces its figures by the circle round their footprint plus a gap, in every formation', () => {
@@ -403,5 +404,123 @@ describe('one squad step for the match, the preview and the menu (SQD-12)', () =
     // The walk cycle advanced while it walked, and stands still once it has settled.
     expect(phases[420]! - phases[300]!).toBeGreaterThan(1);
     expect(settled).toBeLessThan(0.2);
+  });
+});
+
+/** Each infantry kind's figure scale and stride before round 11 (spec 039), to hold SQD-13's "1.3 times its old size". */
+const OLD_FIGURES: Readonly<Record<string, { scale: number; stride?: number }>> = {
+  hum_rifleman: { scale: 1.35, stride: 0.46 },
+  hum_rocketeer: { scale: 1.45, stride: 0.46 },
+  hum_bastion: { scale: 1.55, stride: 0.5 },
+  ali_skitter: { scale: 1.35, stride: 0.26 },
+  ali_spitter: { scale: 1.3, stride: 0.3 },
+  ali_carapace: { scale: 1.55, stride: 0.4 },
+  shb_shardling: { scale: 1.25 },
+  shb_lancer: { scale: 1.15, stride: 0.42 },
+  shb_facetguard: { scale: 1.4 },
+};
+/** Each infantry kind's footprint radius in the simulation, 1/256 tiles: unchanged by SQD-13. */
+const SIM_RADIUS: Readonly<Record<string, number>> = { hum_rifleman: 80, hum_rocketeer: 80, hum_bastion: 88, ali_skitter: 70, ali_spitter: 76, ali_carapace: 88, shb_shardling: 80, shb_lancer: 80, shb_facetguard: 88 };
+
+describe('larger infantry figures, standing closer (SQD-13, SQD-14)', () => {
+  it('SQD-13: every infantry figure, light and heavy, of every faction, is drawn at 1.3 times its old size, its stride with it so its feet still plant', () => {
+    expect(INFANTRY_FIGURE_SCALE).toBe(1.3);
+    expect([...INFANTRY_KINDS].sort()).toEqual([...SQUADS].sort());
+    expect(Object.keys(OLD_FIGURES).sort()).toEqual([...SQUADS].sort());
+    for (const kind of SQUADS) {
+      const def = UNIT_RIGS[kind]!();
+      const old = OLD_FIGURES[kind]!;
+      expect(def.scale, kind).toBeCloseTo(old.scale * 1.3, 9);
+      if (old.stride === undefined) expect(def.stride, kind).toBeUndefined();
+      else expect(def.stride, kind).toBeCloseTo(old.stride * 1.3, 9);
+      // Its body measured at the drawn size: 1.3 times the circle round the old figure's.
+      const before = rigBodyFootprint({ ...def, scale: old.scale, ...(old.stride !== undefined ? { stride: old.stride } : {}) });
+      expect(figureRadius(squadFootprint(kind, def)) / figureRadius(before), kind).toBeCloseTo(1.3, 6);
+    }
+    // Nothing else is drawn larger.
+    for (const kind of Object.keys(UNIT_RIGS)) if (!SQUADS.includes(kind)) expect(INFANTRY_KINDS, kind).not.toContain(kind);
+  });
+
+  it('SQD-13: the match view, the unit sheet\'s preview and the menu scene draw a figure at its rig\'s scale; the classic view draws squads 1.3 times larger', () => {
+    for (const f of ['src/render3d/view3d.ts', 'src/render3d/preview3d.ts', 'src/render3d/menuScene3d.ts']) {
+      const src = readFileSync(f, 'utf8');
+      expect(src, f).toContain('UNIT_RIGS[');
+      expect(src, f).toMatch(/root\.scale\.setScalar\(def\.scale \?\? 1\)/);
+    }
+    expect(SQUAD_FIGURE_SCALE_2D).toBeCloseTo(0.8 * 1.3, 9);
+    expect(readFileSync('src/render/unitArt.ts', 'utf8')).toContain('const figureScale = mates.length > 0 ? SQUAD_FIGURE_SCALE_2D : 1;');
+  });
+
+  it('SQD-13: units\' footprints in the simulation are unchanged', () => {
+    for (const kind of SQUADS) expect(UNIT_DEFS[kind]!.radius, kind).toBe(SIM_RADIUS[kind]);
+  });
+
+  it('SQD-14: figures stand closer: the circle round the body at the new size plus a smaller gap, so a rifle squad\'s stand about 0.45 tiles apart and heavy infantry\'s about 0.65', () => {
+    // Round 10 kept a gap of 0.03 and 0.03 of wander room each side.
+    expect(FIGURE_GAP).toBeLessThan(0.03);
+    expect(CELL).toBeLessThan(0.03);
+    expect(FIGURE_GAP).toBeGreaterThan(0);
+    for (const kind of SQUADS) {
+      const fp = squadFootprint(kind, UNIT_RIGS[kind]!());
+      const r = figureRadius(fp);
+      expect(spacing(fp), kind).toBeCloseTo(2 * r + FIGURE_GAP + 2 * CELL, 9);
+      // Closer for their size than round 10 stood them: shoulder to shoulder, little more than a body's width apart.
+      const old = (2 * r) / 1.3 + 0.09;
+      expect(spacing(fp) / (2 * r), kind).toBeLessThan(old / ((2 * r) / 1.3));
+      expect(spacing(fp) / (2 * r), kind).toBeLessThan(1.15);
+    }
+    const rifle = spacing(squadFootprint('hum_rifleman', UNIT_RIGS.hum_rifleman!()));
+    expect(rifle).toBeGreaterThan(0.43);
+    expect(rifle).toBeLessThan(0.47);
+    for (const kind of ['hum_bastion', 'shb_facetguard']) {
+      const heavy = spacing(squadFootprint(kind, UNIT_RIGS[kind]!()));
+      expect(heavy, kind).toBeGreaterThan(0.6);
+      expect(heavy, kind).toBeLessThan(0.68);
+    }
+  });
+
+  it('SQD-14: bodies never touch at any yaw: two figures each anywhere in their cells stand two body circles and a gap apart, in the match\'s formations and the preview', () => {
+    for (const kind of SQUADS) {
+      const def = UNIT_RIGS[kind]!();
+      const fp = squadFootprint(kind, def);
+      const r = figureRadius(fp);
+      // Every body point, standing or walking, whichever way the figure turns, is inside the circle.
+      const f = figure(kind);
+      for (const [stride, phase] of [[0, 0], [1, 0], [1, Math.PI / 2], [1, Math.PI]] as const) {
+        poseRig(f.tree, { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase, stride, dist: 0, turnRate: 0, time: 0, reach: 0, walker: def.move === 'walker', crouch: 0 });
+        f.tree.root.updateMatrixWorld(true);
+        eachBodyPoint(f.tree, f.pts, f.weapon, (p) => expect(Math.hypot(p.x, p.z) * (def.scale ?? 1), kind).toBeLessThanOrEqual(r + 1e-9));
+      }
+      const n = UNIT_DEFS[kind]!.squad!;
+      for (const at of [(i: number) => previewSlot(i, n, fp), (i: number) => slot('march', i, n, fp), (i: number) => slot('idle', i, n, fp), (i: number) => slot('fire', i, n, fp)]) {
+        for (let a = 0; a < n; a++) {
+          for (let b = a + 1; b < n; b++) {
+            const [ax, az] = at(a);
+            const [bx, bz] = at(b);
+            expect(Math.hypot(ax - bx, az - bz) - 2 * CELL, `${kind} ${a}-${b}`).toBeGreaterThanOrEqual(2 * r + FIGURE_GAP - 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it('SQD-14: two squads crowded side by side never put a figure in another, and a figure crowded far from its spot walks back rather than jumping', () => {
+    for (const [a, b] of [['hum_rifleman', 'hum_bastion'], ['shb_lancer', 'shb_facetguard'], ['ali_skitter', 'ali_carapace']] as const) {
+      const gap = (UNIT_DEFS[b]!.radius * 2) / FP;
+      expect(run([squad(a, 81, stand(10, 10, 0, 1, 12, 0.4)), squad(b, 82, stand(10, 10 + gap, 0, 1, 12, 0.4))], 12), `${a} ${b}`).toEqual([]);
+      const qs = [squad(a, 83, followed(patrol(10, 10))), squad(b, 84, followed(patrol(10, 10 + gap)))];
+      const last = qs.map((q) => q.members.map((m) => [m.x, m.z]));
+      let worst = 0;
+      steps(qs, 26, (k) => {
+        qs.forEach((q, s) =>
+          q.members.forEach((m, i) => {
+            const p = last[s]![i]!;
+            if (k > 0) worst = Math.max(worst, Math.hypot(m.x - p[0]!, m.z - p[1]!));
+            last[s]![i] = [m.x, m.z];
+          }),
+        );
+      });
+      expect(worst, `${a} ${b}`).toBeLessThan(0.05);
+    }
   });
 });

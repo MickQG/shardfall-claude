@@ -2310,7 +2310,25 @@ function thresher(): RigDef {
   };
 }
 
-export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
+/** How much larger every infantry figure is drawn than before round 11 (SQD-13; owner: "unit icons larger"). */
+export const INFANTRY_FIGURE_SCALE = 1.3;
+
+/** The infantry squads' kinds, light and heavy, of every faction: their figures are drawn INFANTRY_FIGURE_SCALE larger (SQD-13). */
+export const INFANTRY_KINDS: readonly string[] = ['hum_rifleman', 'hum_rocketeer', 'hum_bastion', 'ali_skitter', 'ali_spitter', 'ali_carapace', 'shb_shardling', 'shb_lancer', 'shb_facetguard'];
+
+/**
+ * An infantry figure drawn INFANTRY_FIGURE_SCALE larger (SQD-13): its whole model, and its stride with it, so its feet
+ * still plant as it walks (tiles per gait cycle grow as its legs do). Its selection ring and its footprint in the
+ * simulation stay as they were; its body footprint (SQD-9) is measured at the drawn size, so the formation spaces it so.
+ */
+export function largerFigure(make: () => RigDef): () => RigDef {
+  return () => {
+    const def = make();
+    return { ...def, scale: (def.scale ?? 1) * INFANTRY_FIGURE_SCALE, ...(def.stride !== undefined ? { stride: def.stride * INFANTRY_FIGURE_SCALE } : {}) };
+  };
+}
+
+const RIGS: Readonly<Record<string, () => RigDef>> = {
   hum_rifleman: () => infantry(false),
   hum_rocketeer: () => infantry(true),
   hum_bastion: bastion,
@@ -2334,3 +2352,6 @@ export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = {
   // The Shardborn (SHB-2, SHB-19), in the crystal style.
   ...SHB_UNIT_RIGS,
 };
+
+/** Every unit's 3D model, the infantry figures drawn larger (SQD-13). */
+export const UNIT_RIGS: Readonly<Record<string, () => RigDef>> = Object.fromEntries(Object.entries(RIGS).map(([k, make]) => [k, INFANTRY_KINDS.includes(k) ? largerFigure(make) : make]));

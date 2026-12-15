@@ -55,13 +55,13 @@ describe('heavy infantry in the data (spec 036)', () => {
   });
 });
 
-describe('heavy infantry cannot be crushed by tanks or walkers (HVY-2)', () => {
-  it('HVY-2: no tank or walker crushes heavy infantry; every hero does; tanks and walkers still crush the other squads', () => {
+describe('heavy infantry cannot be crushed by tanks (HVY-2), walkers crush it (WLK-16)', () => {
+  it('HVY-2, WLK-16: no tank crushes heavy infantry; every walker and every hero does; tanks and walkers still crush the other squads', () => {
     const crushers = kinds.filter((k) => unitDef(k).crusher);
     for (const f of FACTIONS)
       for (const c of crushers) {
         if (unitDef(c).faction === f) continue;
-        expect(canCrush(c, HEAVY[f]), `${c} ${HEAVY[f]}`).toBe(!!unitDef(c).hero);
+        expect(canCrush(c, HEAVY[f]), `${c} ${HEAVY[f]}`).toBe(!!unitDef(c).hero || !!unitDef(c).walker);
       }
     expect(canCrush('hum_tank', 'ali_skitter')).toBe(true);
     expect(canCrush('ali_thresher', 'hum_rifleman')).toBe(true);
@@ -91,8 +91,8 @@ describe('heavy infantry cannot be crushed by tanks or walkers (HVY-2)', () => {
     expect(driveThrough('hum_tank', 'hum_rifleman')).toMatchObject({ crushed: 1, alive: false });
   });
 
-  it('HVY-2: a walker cannot crush heavy infantry; a hero can', () => {
-    expect(driveThrough('ali_thresher', 'shb_facetguard').crushed).toBe(0);
+  it('HVY-2, WLK-16: a tank cannot crush heavy infantry; a walker and a hero can', () => {
+    expect(driveThrough('ali_thresher', 'shb_facetguard').crushed).toBe(1);
     expect(driveThrough('ali_brute', 'hum_bastion').crushed).toBe(0);
     expect(driveThrough('hum_paladin', 'ali_carapace').crushed).toBe(1);
   });
