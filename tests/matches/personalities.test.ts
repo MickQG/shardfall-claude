@@ -13,17 +13,12 @@ import { aiRules, rulesLine } from './aiRules';
  */
 
 const LONG = 1_500_000;
-const SIDES = [
-  [1, ['human', 'alien']],
-  [1, ['alien', 'human']],
-  [2, ['human', 'alien']],
-  [2, ['alien', 'human']],
-  [3, ['human', 'alien']],
-  [3, ['alien', 'human']],
-  // Eight games: Doomsday's superweapon is optional (AI-15), so it strikes in only some of them.
-  [4, ['human', 'alien']],
-  [4, ['alien', 'human']],
-] as const;
+/** Seeds `a-b` from PERSONALITY_SEEDS (default 1-4, eight games), each played from both sides; the Balance workflow measures more. */
+const [SEED_FROM, SEED_TO] = (process.env['PERSONALITY_SEEDS'] ?? '1-4').split('-').map(Number) as [number, number];
+// Eight games by default: Doomsday's superweapon is optional (AI-15), so it strikes in only some of them.
+const SIDES: readonly (readonly [number, readonly [Faction, Faction]])[] = Array.from({ length: SEED_TO - SEED_FROM + 1 }, (_, i) => SEED_FROM + i).flatMap(
+  (seed) => [[seed, ['human', 'alien']], [seed, ['alien', 'human']]] as const,
+);
 
 /**
  * Twelve minutes covers Raider's harass squad's first twelve minutes (AI-14 as restated in spec 039; ten before round 10).
