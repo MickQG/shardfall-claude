@@ -113,13 +113,13 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_monolith: {
-    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1750, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
+    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 2000, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
     // 2026-12-06: the Monolith's firepower should lead the walkers'; it was 34, 102 a volley).
     weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
-    // Cost 1750 (was 1500; SHB-47, round 10's faction tuning): it carries the old Choir's aura, so it is worth more.
+    // Cost 2000 (was 1500; SHB-47, round 10's faction tuning): it carries the old Choir's aura, so it is worth more.
     // The old Choir's aura (SHB-47; owner, round 10): it regrows and lifts the damage of its owner's units near it, itself
     // included, and widens Resonance (SHB-9).
     repair: { rate: MONOLITH_HEAL.rate, range: MONOLITH_HEAL.range, self: 0, area: true }, boost: MONOLITH_BOOST, link: MONOLITH_LINK,

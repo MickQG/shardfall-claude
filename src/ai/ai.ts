@@ -376,10 +376,11 @@ export const skimOr = (skim: string | null, usual: string | null): string | null
 
 /**
  * About one tank in this many that the AI trains is its fast attacker, a Hornet or a Choir (HRN-5, AI-59), for every
- * personality: Raider's every second (RAIDER_HORNET_EVERY, HRN-5) went with its harass squad (AI-57), whose fast
+ * personality (every third until round 10's faction tuning: the Hornet then cost 750, and at 1100 one in four keeps
+ * about the same share of the tank credits, 31%, as one in three did, 32%). Raider's every second (RAIDER_HORNET_EVERY, HRN-5) went with its harass squad (AI-57), whose fast
  * attackers count toward this share.
  */
-export const HORNET_EVERY = 3;
+export const HORNET_EVERY = 4;
 /**
  * The Shardborn AI's share for its Choir (AI-59, amended in round 10's tuning): one tank in this many. Its laser does
  * little to infantry, so with every third Shardborn tank a Choir the Geodes were too few against the Vrax swarms (the

@@ -250,24 +250,24 @@ describe('production first (AI-22)', () => {
 });
 
 describe('Hornets in the Aegis tank share (HRN-5, AI-59)', () => {
-  it('HRN-5, AI-59: one tank in three is the fast attacker for every personality (Raider\'s one in two went with its harass squad, AI-57): the Bulwark Tanks first, then the Hornet, in a fixed pattern', () => {
-    expect(HORNET_EVERY).toBe(3);
+  it('HRN-5, AI-59: one tank in four is the Aegis fast attacker for every personality (one in three until the Hornet cost 1100, round 10; Raider\'s one in two went with its harass squad, AI-57): the Bulwark Tanks first, then the Hornet, in a fixed pattern', () => {
+    expect(HORNET_EVERY).toBe(4);
     for (const every of [HORNET_EVERY]) {
       let tanks = 0;
       let hornets = 0;
       const seq: string[] = [];
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 32; i++) {
         const h = wantsHornet(tanks, hornets, every);
         seq.push(h ? 'H' : 'B');
         tanks++;
         if (h) hornets++;
       }
-      expect(hornets).toBe(30 / every);
-      expect(seq.slice(0, 2 * every).join('')).toBe('BBHBBH');
+      expect(hornets).toBe(32 / every);
+      expect(seq.slice(0, 2 * every).join('')).toBe('BBBHBBBH');
     }
   });
 
-  it('AI-59: the Shardborn AI trains its Choir as one tank in eight, the Aegis its Hornet as one in three (round 10\'s faction tuning): the Geodes first, then the Choir', () => {
+  it('AI-59: the Shardborn AI trains its Choir as one tank in eight, the Aegis its Hornet as one in four (round 10\'s faction tuning): the Geodes first, then the Choir', () => {
     expect(CHOIR_EVERY).toBe(8);
     expect([fastEvery('human'), fastEvery('crystal'), fastEvery('alien')]).toEqual([HORNET_EVERY, CHOIR_EVERY, HORNET_EVERY]);
     let tanks = 0;
@@ -322,7 +322,7 @@ describe('Hornets in the Aegis tank share (HRN-5, AI-59)', () => {
     return out;
   }
 
-  it('HRN-5, AI-59: the Aegis AI trains Hornets at its factories on every difficulty and personality, about one tank in three; its stats count them', () => {
+  it('HRN-5, AI-59: the Aegis AI trains Hornets at its factories on every difficulty and personality, about one tank in four; its stats count them', () => {
     const cases: [keyof typeof DIFFICULTIES, Personality][] = [...PERSONALITIES.map((p): [keyof typeof DIFFICULTIES, Personality] => ['hard', p]), ['medium', 'balanced'], ['easy', 'doomsday']];
     for (const [d, p] of cases) {
       // Raider's harass squad (AI-57) is trained ahead of the mix, and these rounds empty the queues before it stands, so it is off here.

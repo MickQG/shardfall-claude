@@ -33,9 +33,9 @@ import { createGame, snapshot } from '../../src/sim';
  * table (ECO-11, ECO-10), with the AI sending a hauler parked at the end of a plain move back to work (AI-18); 608931648 until
  * the round's AI: the base defence that commits (AI-54 to AI-56), every third tank a Hornet for every personality (AI-59) and
  * no Choir support code; 954297051 until the AI topped every field it mines up to two haulers by its rebalance (AI-18,
- * FIELD_FLOOR).
+ * FIELD_FLOOR); 3471208870 until the round's faction tuning made every fourth Aegis tank a Hornet (AI-59, HORNET_EVERY).
  */
-const AEGIS_VRAX_HASH = 3471208870;
+const AEGIS_VRAX_HASH = 1761499558;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
