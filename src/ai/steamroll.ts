@@ -1,7 +1,7 @@
 import { buildingDef, canCrush, UNIT_DEFS, unitDef, type Faction } from '../data/defs';
 import { EXPLORED, FP, type BuildingSnap, type Command, type MapDef, type Snapshot, type UnitSnap } from '../sim';
 import { inReach } from './expand';
-import { AI, DIFFICULTIES, homeFields, shardFields, type AiStats, type Difficulty, type Doctrine, type ShardField } from './ai';
+import { AI, DIFFICULTIES, GATHER_WAIT, homeFields, shardFields, type AiStats, type Difficulty, type Doctrine, type ShardField } from './ai';
 
 /**
  * The steamroll opponent's reaction time and orders per decision: Hard's, with no shard bonus (a human player gets none)
@@ -178,6 +178,14 @@ export class SteamrollAI extends AI {
   private lastLaunch = { value: 0, crushers: 0 };
   /** Whether it has had its launch size since its last attack set out (HAR-5): it is committed to the next one. */
   private committed = false;
+  /**
+   * The tick of this decision and of the one before it, of its last launch check, and from which tick it has been committed
+   * at every decision since, its base not under attack (-1 while not): the harness's `ready` measure (HAR-5, round 12).
+   */
+  private now = -1;
+  private before = -1;
+  private lastCheck = -1;
+  private heldFrom = -1;
 
   constructor(player: number, faction: Faction, private readonly terrain: MapDef, seed = 0, readonly tuning: Readonly<SteamrollTuning> = STEAMROLL_TUNING) {
     super(player, faction, { ...STEAMROLL_DIFFICULTY, bonus: tuning.bonus }, terrain, seed, 'balanced');
@@ -195,9 +203,16 @@ export class SteamrollAI extends AI {
       launch: (value, crushers) => {
         this.lastLaunch = { value: Math.round(value), crushers };
         const ready = value >= tuning.launch && crushers >= tuning.crushers;
-        if (ready && this.stats.steamroll) this.stats.steamroll.ready++;
         if (ready) this.committed = true;
         else if (value < LAUNCH_HOLD * tuning.launch) this.committed = false;
+        // The AI checks the launch only at decisions its base is not under attack; a decision skipped since the last
+        // check means it was (or was cooling down after an attack), so the hold starts again.
+        const unbroken = this.lastCheck >= 0 && this.lastCheck === this.before;
+        this.heldFrom = !this.committed ? -1 : this.heldFrom >= 0 && unbroken ? this.heldFrom : this.now;
+        this.lastCheck = this.now;
+        // Ready (round 12): committed, its base not under attack, for as long as the AI waits for stragglers to gather
+        // (GATHER_WAIT), so by then it sets out whoever has gathered.
+        if (this.heldFrom >= 0 && this.now - this.heldFrom >= GATHER_WAIT && this.stats.steamroll) this.stats.steamroll.ready++;
         return this.committed;
       },
       ...(tuning.queue > 0 ? { depth: () => tuning.queue } : {}),
@@ -300,6 +315,8 @@ export class SteamrollAI extends AI {
       const t = this.target;
       this.reachable = t !== null && inReach(t, own, snap.fog as Uint8Array, W);
     }
+    this.before = this.now;
+    this.now = snap.tick;
     const waves = this.stats.waves;
     let out = super.think(snap);
     // Its crushers kite (HAR-7): their orders go last, so they hold over this decision's others for the same units, and

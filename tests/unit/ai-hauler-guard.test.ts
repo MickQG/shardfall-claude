@@ -249,11 +249,11 @@ describe('the right counter to its haulers\' raiders (AI-53)', () => {
   const ALIEN = ['ali_hq', 'ali_generator', 'ali_extractor', 'ali_nest', 'ali_pit'];
   const CRYSTAL = ['shb_root', 'shb_garden', 'shb_forge'];
 
-  it('AI-53: Aegis: rifles against Skitterers and Shardlings (anti-infantry), Rocketeers against the Hornet (they reach it) and the Flicker (anti-air)', () => {
+  it('AI-53, HRN-10: Aegis: rifles against Skitterers and Shardlings (anti-infantry), Scout Buggies against the Hornet (since its range 7 outreaches Rocketeers, only the Buggy catches it), Rocketeers against the Flicker (anti-air)', () => {
     const c = kinds('human', HUMAN);
     expect(counterPick(c, ['ali_skitter'])).toBe('hum_rifleman');
     expect(counterPick(c, ['shb_shardling'])).toBe('hum_rifleman');
-    expect(counterPick(c, ['hum_hornet'])).toBe('hum_rocketeer');
+    expect(counterPick(c, ['hum_hornet'])).toBe('hum_buggy');
     expect(counterPick(c, ['shb_flicker'])).toBe('hum_rocketeer');
   });
 
@@ -267,9 +267,9 @@ describe('the right counter to its haulers\' raiders (AI-53)', () => {
     expect(counterPick(kinds('alien', [...ALIEN, 'ali_evolver']), ['hum_buggy'])).toBe('ali_carapace');
   });
 
-  it('AI-53: Shardborn: Lancers against the Hornet and the Flicker (rockets), Geodes against the Scout Buggy, Flickers against Skitterers (which cannot hit them)', () => {
+  it('AI-53, HRN-10: Shardborn: Flickers against the Hornet (since its range 7 outreaches Lancers, the fast Flicker catches it), Lancers against the Flicker (rockets), Geodes against the Scout Buggy, Flickers against Skitterers (which cannot hit them)', () => {
     const c = kinds('crystal', CRYSTAL);
-    expect(counterPick(c, ['hum_hornet'])).toBe('shb_lancer');
+    expect(counterPick(c, ['hum_hornet'])).toBe('shb_flicker');
     expect(counterPick(c, ['shb_flicker'])).toBe('shb_lancer');
     // Its heavy armour shrugs off the Buggy's gun, and its rail reaches as far.
     expect(counterPick(c, ['hum_buggy'])).toBe('shb_geode');

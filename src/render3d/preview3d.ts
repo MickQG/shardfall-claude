@@ -415,7 +415,7 @@ export class UnitPreview {
       const body = !squad && bodyTurnsToAim(def) ? s.figureYaw : mo.heading;
       if (readyToFire(turreted, gunYaw(body, s.turretYaw, reach), s.aim, now - s.nextShot) && elevationReady(def.weapon === 'howitzer', s.elev, now - s.nextShot)) {
         // A rail gathers its charge first (WLK-10).
-        // A salvo weapon (spec 035: the Splinter's shards, the Monolith's and Heartstone's beams) fires its shots a gap apart.
+        // A salvo weapon (spec 035: the Splinter's shards, the Monolith's beams) fires its shots a gap apart.
         const salvo = d?.weapon?.salvo;
         const gapMs = ((salvo?.gap ?? 0) * 1000) / TICKS_PER_SECOND;
         // A charging weapon (the Monolith's shards, every Shardborn beam: SHB-45) charges each shot in turn, then fires it
@@ -559,7 +559,7 @@ export class UnitPreview {
         if (!this.fx.holding(muzzle, look)) this.fx.muzzle(look, this.v, this.v2, now);
         this.fx.shot(look, this.v, to, flight, now, false, muzzle);
       } else this.fx.shot(look, tree.root.getWorldPosition(this.v).setY(0.3), to, flight, now);
-      // A Shardborn shot that bursts over an area (the Heartstone's crystal blasts, spec 035) bursts where it lands, as the
+      // A Shardborn shot that bursts over an area (the Heartstone's massive beam, LSR-3) bursts where it lands, as the
       // simulation's splash would: a beam at once, a flying crystal when it arrives.
       if (w?.splash && LOOKS[look].crystal) {
         if (LOOKS[look].beam) this.fx.burst(look, to, w.splash, now);

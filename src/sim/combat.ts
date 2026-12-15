@@ -226,19 +226,19 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
       const delay = i * gap;
       if (ground) {
         const p: Projectile = { hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ground: true, ...hero };
-        if (delay === 0) s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, volley: i, ground: true, ...elite });
+        if (delay === 0) s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, volley: i, ground: true, ...elite });
         else p.launch = { at: s.tick + delay, src: shooter.id, x: shooter.x, y: shooter.y, volley: i, ...elite };
         s.projectiles.push(p);
         continue;
       }
-      s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
+      s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
       if (delay === 0 && (w.flight ?? 0) === 0) strike(s, t, shooter, w, damage, unit);
       else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
     }
     return;
   }
   const flies = (w.flight ?? 0) > 0;
-  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra, ...(ground && flies ? { ground: true as const } : {}) });
+  s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra, ...(ground && flies ? { ground: true as const } : {}) });
   if (flies) {
     s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero, ...(ground ? { ground: true as const } : {}) });
   } else {

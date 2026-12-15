@@ -12,7 +12,8 @@ export type Faction = 'human' | 'alien' | 'crystal';
 /** Every faction, in table order. */
 export const FACTIONS: readonly Faction[] = ['human', 'alien', 'crystal'];
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'air';
-export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'lance' | 'rail' | 'prism' | 'laser';
+// `lance` is gone since LSR-1 (owner, round 12): the Glare Skimmer's lance does `laser` damage, drawn and heard as before.
+export type DamageType = 'pierce' | 'rocket' | 'blast' | 'claw' | 'bite' | 'beam' | 'rail' | 'prism' | 'laser';
 
 export interface WeaponDef {
   damage: number;
@@ -41,6 +42,11 @@ export interface WeaponDef {
    * owner, round 11: "walker rail units should be weaker against infantry"). Applies to shots that hit at once.
    */
   vsInfantry?: number;
+  /**
+   * How its shots are drawn and heard, in place of its damage type: the `weapon` of its shot events (LSR-1: the Glare
+   * Skimmer's lance, `laser` damage since round 12, still drawn and heard as its held lance beam, SKM-4, SKM-5).
+   */
+  look?: string;
   /**
    * A channelled laser (SHB-13): it fires only once its unit has stood still for PLANT_TICKS, holds its beam while it
    * keeps firing, and joins nearby channelled lasers on the same target (Focus, SHB-14).
@@ -201,16 +207,15 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
   // Small raiders' bites and slashes: deadly to infantry, little more than a nuisance to armour (BAL-3).
   bite: { light: 110, heavy: 40, structure: 50, air: 0 },
   beam: { light: 100, heavy: 100, structure: 100, air: 100 },
-  // The Glare Skimmer's lance (SKM-2): burns through armour, little use against infantry or walls, cannot reach aircraft.
-  lance: { light: 50, heavy: 160, structure: 60, air: 0 },
   // The walkers' rail (WLK-3): strong against armour, middling against infantry, cannot reach aircraft.
   rail: { light: 60, heavy: 140, structure: 80, air: 0 },
   // Refraction (SHB-8): the Shardborn prism beam, full damage to every unit, a little less to buildings; it bounces.
   prism: { light: 100, heavy: 70, structure: 60, air: 100 },
-  // The Lens Array's laser (SHB-13): burns through armour and buildings, little use against infantry. air 100 (was 0) since
-  // SHB-46 (owner, round 10): the Choir's laser pulses hit aircraft as the Hornet's rockets do; the Lens Array cannot aim
-  // at aircraft (`antiAir: false`), so for it nothing changes.
-  laser: { light: 40, heavy: 110, structure: 130, air: 100 },
+  // The Lens Array's laser (SHB-13), the Choir's pulses and the Glare Skimmer's lance (LSR-1): little use against
+  // infantry. air 100 (was 0) since SHB-46 (owner, round 10): the Choir's laser pulses hit aircraft as the Hornet's rockets
+  // do; the Lens Array and the Skimmer cannot aim at aircraft (`antiAir: false`). heavy 100 (was 110) and structure 100
+  // (was 130) since LSR-1 (owner, round 12: "laser should be 100 against structure and 100% against heavy").
+  laser: { light: 40, heavy: 100, structure: 100, air: 100 },
 };
 
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
@@ -290,11 +295,13 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   // A fast hit-and-run rocket tank (HRN-1; owner, round 8, in the Field Mender's place): it looses a barrage of six
   // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing. Cost 1100 (was
-  // 750) and a 6 s reload (120 ticks, was 80) since HRN-9 (owner, round 10).
+  // 750) and a 6 s reload (120 ticks, was 80) since HRN-9 (owner, round 10). 30 s to build (was 420 ticks) since HRN-11
+  // (owner, round 12).
   hum_hornet: {
-    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
+    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
     // Its rockets track vehicles but fly unguided at infantry (HRN-8; owner, round 9).
-    weapon: { damage: 16, range: 6, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
+    // Range 7 (was 6) since HRN-10 (owner, round 12).
+    weapon: { damage: 16, range: 7, cooldown: 100, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
   },
   // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
@@ -342,10 +349,12 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 68, range: 13, cooldown: 56, type: 'blast', antiAir: false, antiGround: true, splash: 1.75, flight: ARTILLERY_FLIGHT, indirect: true, minRange: ARTILLERY_MIN_RANGE },
   },
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
-  // Cost 1000 (was 950) since SKM-7 (owner, round 10).
+  // Cost 1000 (was 950) since SKM-7 (owner, round 10). Its lance does `laser` damage since LSR-1 (owner, round 12: "remove
+  // lance damage type and change it to laser for glare skimmer"); its shots still look and sound like the lance (`look`).
+  // 30 s to build (was 520 ticks) since SKM-8 (owner, round 12).
   ali_skimmer: {
-    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 1000, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
-    weapon: { damage: 60, range: 8, cooldown: 40, type: 'lance', antiAir: false, antiGround: true },
+    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 1000, buildTime: 600, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
+    weapon: { damage: 60, range: 8, cooldown: 40, type: 'laser', antiAir: false, antiGround: true, look: 'lance' },
   },
   // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an
   // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.

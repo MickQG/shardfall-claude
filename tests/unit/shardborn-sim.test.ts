@@ -517,8 +517,8 @@ describe('Volleys (SHB-12)', () => {
     expect(target.hp).toBeLessThan(unitDef('hum_rifleman').hp);
   });
 
-  it('SHB-12: the Monolith fires three beams and the Heartstone three blasts, each at the weapon\'s damage', () => {
-    for (const kind of ['shb_monolith', 'shb_heartstone']) {
+  it('SHB-12: the Monolith fires three beams, each at the weapon\'s damage (the Heartstone\'s three blasts became one beam, LSR-2)', () => {
+    for (const kind of ['shb_monolith']) {
       const g = game([
         { owner: 0, kind, tx: 5, ty: 10 },
         { owner: 1, kind: 'hum_hauler', tx: 11, ty: 10 },
@@ -534,13 +534,31 @@ describe('Volleys (SHB-12)', () => {
       expect(unitDef('hum_hauler').hp - target.hp).toBeGreaterThanOrEqual(3 * damageAgainst(w, 'heavy'));
     }
   });
+
+  it('LSR-2: the Heartstone fires one massive laser beam of 240 every 60 ticks, range 7, ground and air, landing the next tick and burning over 1.5 tiles; drawn as its own beam', () => {
+    const w = unitDef('shb_heartstone').weapon!;
+    expect(w).toEqual({ damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.5, look: 'heartBeam' });
+    const g = game([
+      { owner: 0, kind: 'shb_heartstone', tx: 5, ty: 10 },
+      { owner: 1, kind: 'hum_hauler', tx: 11, ty: 10 },
+    ]);
+    const target = one(g, 'hum_hauler', 1);
+    const u = one(g, 'shb_heartstone');
+    attack(g, [u], target);
+    const ev = run(g, 40);
+    const beams = shots(ev).filter((e) => e.src === u.id);
+    expect(beams.length).toBeGreaterThanOrEqual(1);
+    expect(beams[0]).toMatchObject({ weapon: 'heartBeam', flight: 1 });
+    expect(beams[0]!.volley).toBeUndefined();
+    expect(unitDef('hum_hauler').hp - target.hp).toBeGreaterThanOrEqual(damageAgainst(w, 'heavy'));
+  });
 });
 
 describe('The Lens Array\'s laser (SHB-13)', () => {
-  it('SHB-13: the Lens Array fires laser, which does 40% to light armour, 110% to heavy, 130% to buildings and, since SHB-46, full damage to aircraft, which the Lens Array cannot aim at; only it and the Choir (SHB-46) fire it', () => {
-    expect(DAMAGE_PCT.laser).toEqual({ light: 40, heavy: 110, structure: 130, air: 100 });
+  it('SHB-13, LSR-1: the Lens Array fires laser, which does 40% to light armour, 100% to heavy and buildings since LSR-1 (was 110% and 130%) and, since SHB-46, full damage to aircraft, which the Lens Array cannot aim at; only it, the Choir (SHB-46), the Glare Skimmer and the Heartstone (LSR-1, LSR-2) fire it', () => {
+    expect(DAMAGE_PCT.laser).toEqual({ light: 40, heavy: 100, structure: 100, air: 100 });
     expect(unitDef('shb_lens').weapon).toMatchObject({ type: 'laser', channel: true, antiAir: false });
-    for (const [k, d] of Object.entries(UNIT_DEFS)) if (k !== 'shb_lens' && k !== 'shb_choir') expect(d.weapon?.type, k).not.toBe('laser');
+    for (const [k, d] of Object.entries(UNIT_DEFS)) if (!['shb_lens', 'shb_choir', 'ali_skimmer', 'shb_heartstone'].includes(k)) expect(d.weapon?.type, k).not.toBe('laser');
     for (const [k, d] of Object.entries(BUILDING_DEFS)) expect(d.weapon?.type, k).not.toBe('laser');
   });
 
@@ -945,11 +963,11 @@ describe('The Monolith carries the old Choir\'s aura (SHB-47)', () => {
 describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
   const choirDef = unitDef('shb_choir');
 
-  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 5, ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
-    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 1100, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
+  it('SHB-46, SHB-57: a high-flying Shardborn aircraft from the Geode Forge: 500 hit points since SHB-57 (was 300), speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 600 ticks since SHB-57 (was 420), AI role tank, resonant, no shatter; four laser pulses 3 ticks apart (22 damage since SHB-58, 18 before), range 7.5 since SHB-56 (was 5), ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
+    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 500, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
-    expect(choirDef.weapon).toEqual({ damage: 18, range: 5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
+    expect(choirDef.weapon).toEqual({ damage: 22, range: 7.5, cooldown: 80, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
     expect(choirDef.weapon!.flight).toBeUndefined();
     // No heal, no boost, no link widening: those are the Monolith's now (SHB-47).
     expect(choirDef.repair).toBeUndefined();
@@ -981,10 +999,10 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
       t.cooldown = 1_000_000;
     }
     const per = damageAgainst(choirDef.weapon!, 'heavy');
-    expect(per).toBe(Math.floor((18 * DAMAGE_PCT.laser.heavy) / 100));
+    expect(per).toBe(Math.floor((22 * DAMAGE_PCT.laser.heavy) / 100));
     const first = fired[0]!;
     expect(fired.slice(0, 4).map((x) => x - first)).toEqual([0, 3, 6, 9]);
-    expect(fired[4]! - first).toBe(90);
+    expect(fired[4]! - first).toBe(80);
     // Each pulse hurts on its own launch tick (no flight).
     expect(hits.slice(0, 4)).toEqual(fired.slice(0, 4));
   });
@@ -1009,7 +1027,7 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
       attack(g, [one(g, 'shb_choir')], f);
       for (let i = 0; i < 40 && f.hp === 1_000_000; i++) run(g, 1);
       expect(1_000_000 - f.hp).toBe(damageAgainst(choirDef.weapon!, 'air'));
-      expect(damageAgainst(choirDef.weapon!, 'air')).toBe(18);
+      expect(damageAgainst(choirDef.weapon!, 'air')).toBe(22);
     } finally {
       flickerDef.hitOnlyBy = limit;
     }

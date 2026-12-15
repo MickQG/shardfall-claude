@@ -80,6 +80,8 @@ const MUZZLES: Record<string, Muzzle> = {
   rail: { len: 18, width: 5, color: 0xd8f4ff },
   prism: { len: 12, width: 3, color: 0xff7ad9 },
   lensFeed: { len: 14, width: 3, color: 0x5ff2e0 },
+  // The Heartstone's massive beam (LSR-3): a broad pink-white flash from its snout.
+  heartBeam: { len: 30, width: 11, color: 0xff9ae6 },
 };
 
 export const muzzleFor = (weapon: string): Muzzle => MUZZLES[weapon] ?? { len: 8, width: 3, color: 0xffffff };

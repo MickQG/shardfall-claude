@@ -109,7 +109,12 @@ describe('the base defence commits (AI-54)', () => {
 
 describe('harassers at the base are chased (AI-55)', () => {
   it('AI-55: Glare Skimmers (proven harassers: they fire on the move) firing at its buildings are chased up to 16 tiles from them, past the 8-tile leash of AI-45; not firing at them, the leash holds', () => {
-    const army = [...many('hum_tank', 4), ...many('hum_hornet', 2)];
+    // Six Bulwarks (range 6, speed 42): the Skimmers (range 8, speed 38) out-range them by more than OUTRANGE, so they are
+    // harassers (AI-39), and the Bulwarks can catch them (AI-40). Owner's round 12 (issue #241): the army was 4 Bulwarks and
+    // 2 Hornets; with the Hornet's reach at 7 (HRN-10) the Hornets, the costliest units and so among the army's main units,
+    // reach within OUTRANGE of the Skimmers' 8, so the Skimmers are no harassers of that army and the whole base defence goes
+    // at them instead (AI-54), which says nothing about AI-55.
+    const army = many('hum_tank', 6);
     // Within 16 tiles of its headquarters' corner, more than HARASS_LEASH tiles from where its army stands.
     const at = { tx: 4, ty: 24 };
     // With AI-60 on, harassers that fired at its economy are chased by its chase (ai-chase.test.ts); AI-55 is measured without it.

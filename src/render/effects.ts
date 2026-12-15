@@ -3,7 +3,7 @@ import type { SimEvent } from '../sim';
 import { buildingDef, UNIT_DEFS } from '../data/defs';
 import { OWNER_COLORS } from './colors';
 import { muzzleFor, shadeCube, type Muzzle } from './gfx';
-import { tileToScreen } from './iso';
+import { TILE_W, tileToScreen } from './iso';
 
 interface Fx {
   g: Graphics;
@@ -14,12 +14,12 @@ interface Fx {
 
 const TICK_MS = 50;
 const toScreen = (x: number, y: number): { x: number; y: number } => tileToScreen(x / 256, y / 256);
-const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, laser: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff, prism: 0xff7ad9, lensFeed: 0x5ff2e0 };
+const WEAPON_COLOR: Record<string, number> = { pierce: 0xfff1a8, rocket: 0xffb347, missile: 0xffd27a, blast: 0xff8c42, claw: 0xff5a8a, bite: 0xff7a9a, beam: 0x9ff0ff, laser: 0x9ff0ff, lance: 0xc6ff6a, rail: 0x8fd8ff, prism: 0xff7ad9, lensFeed: 0x5ff2e0, heartBeam: 0xff5fd0 };
 /** The Shardborn's crystal look (SHB-20): fragments and flashes in pale, teal and violet crystal, shots in pink and teal. */
 export const CRYSTAL_TEAL = 0x5ff2e0;
 export const CRYSTAL_FRAGMENTS = [0xdff6ff, 0x5ff2e0, 0xb98cff];
 const isCrystal = (kind: string | undefined): boolean => (kind ?? '').startsWith('shb_');
-const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, rail: 0xff7ad9, lance: 0xff9ae6, rocket: 0xff9ae6, beam: 0x5ff2e0, laser: 0x5ff2e0, pierce: 0xa9c8c4, lensFeed: 0x5ff2e0 };
+const CRYSTAL_SHOT: Record<string, number> = { prism: 0xff7ad9, rail: 0xff7ad9, lance: 0xff9ae6, rocket: 0xff9ae6, beam: 0x5ff2e0, laser: 0x5ff2e0, pierce: 0xa9c8c4, lensFeed: 0x5ff2e0, heartBeam: 0xff5fd0 };
 /**
  * A rail shot in the classic view (WLK-10): the muzzle gathers a glow for RAIL_CHARGE_2D ms, then a dead-straight streak
  * fades over RAIL_FADE_2D ms with a spark burst at the target; blue-white for the Sentinel, green ichor with a bone spike
@@ -30,6 +30,11 @@ export const RAIL_FADE_2D = 500;
 const RAIL_VRAX = 0x9dff3c;
 /** How long the classic view holds a lance beam, ms (SKM-4). */
 const LANCE_MS = 420;
+/**
+ * The Heartstone's massive beam in the classic view (LSR-3): held `ms`, `width` px wide round a white core `core` px
+ * wide, pulsing; its burst where it burns spreads over the weapon's splash, `tile` px across the ground per tile of it.
+ */
+export const HEART_BEAM_2D = { ms: 450, width: 14, core: 5, tile: TILE_W * 0.7 } as const;
 /**
  * A Monolith's or Heartstone's death in the classic view (SHB-39): how long it cracks with light before it shatters, ms,
  * how many crystal cubes the Monolith throws and the Heartstone (the Monolith's was halved toward the owner's
@@ -78,6 +83,7 @@ export const SHB_CHARGE_2D: Readonly<Record<string, { ms: number; r: number }>> 
   shb_geode: { ms: 280, r: 5 },
   shb_lens: { ms: 320, r: 5 },
   shb_monolith: { ms: 380, r: 7 },
+  shb_heartstone: { ms: 320, r: 11 },
 };
 export const CHARGE_HELD_2D = 800;
 
@@ -140,6 +146,8 @@ export const muzzleOf = (weapon: string, kind: string | undefined): Muzzle =>
 export class Effects {
   readonly layer = new Container();
   private list: Fx[] = [];
+  /** Where Heartstone beams burn (sim units) and until when, ms: their own burst stands for the simulation's splash (LSR-3). */
+  private heartHits: { x: number; y: number; until: number }[] = [];
   /** When each unit last fired a held laser, ms (SHB-45: only a new beam charges). */
   private laserAt = new Map<number, number>();
   /** Screen shake amplitude in pixels, decays each frame. */
@@ -219,7 +227,10 @@ export class Effects {
       g.poly([a.x + px, aY + py, a.x + Math.cos(ang) * len, aY + Math.sin(ang) * len, a.x - px, aY - py]).fill({ color: mz.color, alpha: 1 - k });
       g.circle(a.x, aY, mz.width * 0.9 * (1 - k) + 1).fill({ color: 0xffffff, alpha: (1 - k) * 0.8 });
     }, a.y);
-    if (e.flight > 0) {
+    if (e.weapon === 'heartBeam') {
+      this.heartHits.push({ x: e.tx, y: e.ty, until: launched + 1000 });
+      this.heartBeam(a.x, aY, b.x, b.y - (e.air ? 0 : 8), b.y, color, UNIT_DEFS[kind ?? '']?.weapon?.splash ?? 1, now);
+    } else if (e.flight > 0) {
       const life = e.flight * TICK_MS;
       // Artillery lobs its blast shells; a hero's blast cannon (HERO-11, flight 5) fires flat.
       const arc = e.weapon === 'blast' && e.flight > 10;
@@ -282,6 +293,33 @@ export class Effects {
         g.circle(b.x, b.y - 8, 4 * (1 - k) + 1).fill({ color, alpha: 1 - k });
       }, b.y);
     }
+  }
+
+  /**
+   * The Heartstone's massive beam (LSR-3): a thick pink beam with a white core from its snout to the target, held a moment
+   * and pulsing, and a burning burst over its splash where it lands: a white-hot flash, a pink fireball and a ring rolling
+   * out to the splash's edge, the ground glowing pink under it.
+   */
+  private heartBeam(ax: number, ay: number, bx: number, by: number, ground: number, color: number, splash: number, now: number): void {
+    const H = HEART_BEAM_2D;
+    this.add(H.ms, now, (k, g) => {
+      const fade = k < 0.7 ? 1 : (1 - k) / 0.3;
+      const pulse = 0.8 + 0.2 * Math.sin(k * Math.PI * 10);
+      g.clear().moveTo(ax, ay).lineTo(bx, by).stroke({ color, width: H.width * 2 * pulse * fade, alpha: 0.25 * fade });
+      g.moveTo(ax, ay).lineTo(bx, by).stroke({ color, width: H.width * pulse * fade, alpha: 0.8 * fade });
+      g.moveTo(ax, ay).lineTo(bx, by).stroke({ color: 0xffffff, width: H.core * fade, alpha: fade });
+      g.circle(ax, ay, (H.width * 0.8 + 3 * pulse) * fade).fill({ color: 0xffffff, alpha: 0.8 * fade });
+      g.circle(bx, by, (H.width + 4 * pulse) * fade).fill({ color, alpha: 0.85 * fade });
+      g.circle(bx, by, H.width * 0.5 * fade).fill({ color: 0xffffff, alpha: fade });
+    }, ground);
+    const rx = splash * H.tile;
+    this.add(700, now, (k, g) => {
+      g.clear().ellipse(bx, ground, rx * (0.4 + 0.6 * k), rx * 0.5 * (0.4 + 0.6 * k)).fill({ color, alpha: 0.35 * (1 - k) });
+      g.ellipse(bx, ground, rx * (0.3 + 0.75 * k), rx * 0.5 * (0.3 + 0.75 * k)).stroke({ color: 0xffd6f4, width: 3 * (1 - k) + 1, alpha: 1 - k });
+      g.circle(bx, by, rx * 0.45 * (0.5 + k)).fill({ color, alpha: 0.6 * (1 - k) });
+      g.circle(bx, by, rx * 0.25 * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
+    }, ground);
+    this.shake = Math.max(this.shake, 3);
   }
 
   /** A laser bolt (the Bastion's, HVY-5): a red flash at the arm, a short red bolt with a white core crossing to the target, and a spark where it hits. */
@@ -369,6 +407,9 @@ export class Effects {
   }
 
   private boom(x: number, y: number, r: number, now: number): void {
+    // A Heartstone beam draws its own burning burst over its splash (LSR-3): no fireball as well.
+    this.heartHits = this.heartHits.filter((h) => h.until > now);
+    if (this.heartHits.some((h) => Math.hypot(h.x - x, h.y - y) < 384)) return;
     const p = toScreen(x, y);
     const size = 26 + r * 22;
     this.add(520, now, (k, g) => {

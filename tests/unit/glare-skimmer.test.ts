@@ -24,26 +24,27 @@ const run = (g: Game, n: number, each?: (e: SimEvent) => void): void => {
 const unitAt = (g: Game, kind: string, owner = 0) => g.state.units.find((u) => u.kind === kind && u.owner === owner)!;
 
 describe('the Glare Skimmer in the simulation', () => {
-  it('SKM-1: a tier-2 Vrax heavy unit from the Brood Pit: 400 HP, speed 38, cost 1000 (950 until SKM-7), a lance at range 8 that cannot hit air', () => {
+  it('SKM-1, LSR-1: a tier-2 Vrax heavy unit from the Brood Pit: 400 HP, speed 38, cost 1000 (950 until SKM-7), a lance (laser damage, drawn as the lance) at range 8 that cannot hit air', () => {
     const d = unitDef(SKIM);
     expect(d).toMatchObject({ faction: 'alien', name: 'Glare Skimmer', builtAt: 'ali_pit', requires: [], armor: 'heavy', hp: 400, speed: 38, cost: 1000, role: 'antiarmor', firesMoving: true });
     expect(d.crusher).toBeFalsy();
     expect(d.hero).toBeFalsy();
     expect(d.air).toBeFalsy();
-    expect(d.weapon).toMatchObject({ type: 'lance', range: 8, antiAir: false, antiGround: true });
+    expect(d.weapon).toMatchObject({ type: 'laser', look: 'lance', range: 8, antiAir: false, antiGround: true });
     expect(d.vision).toBeGreaterThanOrEqual(d.weapon!.range);
     // Tier 2: it needs nothing beyond the Brood Pit, as the Brute.
     expect(d.requires).toEqual(unitDef('ali_brute').requires);
     expect(trainableAt('ali_pit')).toContain(SKIM);
   });
 
-  it('SKM-2: the lance does 160% to heavy armour, 50% to light, 60% to structures and nothing to aircraft', () => {
-    expect(DAMAGE_PCT.lance).toEqual({ heavy: 160, light: 50, structure: 60, air: 0 });
+  it('SKM-2, LSR-1: the lance does laser damage since round 12: 100% to heavy armour and structures, 40% to light; it cannot aim at aircraft; the lance type is gone', () => {
+    expect(DAMAGE_PCT.laser).toEqual({ heavy: 100, light: 40, structure: 100, air: 100 });
+    expect(Object.keys(DAMAGE_PCT)).not.toContain('lance');
     const w = unitDef(SKIM).weapon!;
-    expect(damageAgainst(w, 'heavy')).toBe(Math.floor((w.damage * 160) / 100));
-    expect(damageAgainst(w, 'light')).toBe(Math.floor(w.damage / 2));
-    expect(damageAgainst(w, 'structure')).toBe(Math.floor((w.damage * 60) / 100));
-    expect(damageAgainst(w, 'air')).toBe(0);
+    expect(damageAgainst(w, 'heavy')).toBe(w.damage);
+    expect(damageAgainst(w, 'light')).toBe(Math.floor((w.damage * 40) / 100));
+    expect(damageAgainst(w, 'structure')).toBe(w.damage);
+    expect(w.antiAir).toBe(false);
   });
 
   it('SKM-2: it hits a tank 7.5 tiles away at once for its heavy damage, and nothing beyond range 8 while holding position', () => {

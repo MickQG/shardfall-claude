@@ -78,6 +78,8 @@ interface Played {
   firstAt: number;
   /** Its army units ordered to attack-move at the raiders. */
   sent: Set<number>;
+  /** The kind of each unit in `sent`, read when it was sent (it may have died since: HRN-12's faster Hornet). */
+  kinds: Map<number, string>;
   /** Ticks from the start to the first hit on its hauler or refinery, or -1. */
   hitAt: number;
   /** Ticks from that first hit to the first attack-move at the raiders, or -1. */
@@ -91,6 +93,7 @@ function play(b: Bench, ticks: number, script: Script | ((t: number) => Script),
   let firstAt = -1;
   let hitAt = -1;
   const sent = new Set<number>();
+  const kinds = new Map<number, string>();
   const hp = (): number => (s.units.find((u) => u.id === b.hauler)?.hp ?? 0) + (s.buildings.find((x) => x.id === b.refinery)?.hp ?? 0);
   let was = hp();
   for (let i = 0; i < ticks; i++) {
@@ -111,18 +114,24 @@ function play(b: Bench, ticks: number, script: Script | ((t: number) => Script),
       for (const c of who.think(snap)) {
         submit(g, c);
         log.push({ tick: s.tick, cmd: c });
-        if (c.type !== 'attackmove' || !raiders.some((r) => Math.hypot(c.x - r.x, c.y - r.y) <= 8 * FP)) continue;
+        // Sent at the raiders, or at the hurt hauler or building they fire at from out of sight (a blind chase): within
+        // 10 tiles of them, past a Hornet's reach of 7 (HRN-10) from a building's middle.
+        if (c.type !== 'attackmove' || !raiders.some((r) => Math.hypot(c.x - r.x, c.y - r.y) <= 10 * FP)) continue;
         const ids = c.units.filter((id) => b.army.includes(id));
         if (ids.length === 0) continue;
         if (firstAt < 0) firstAt = s.tick - from;
-        for (const id of ids) sent.add(id);
+        for (const id of ids) {
+          sent.add(id);
+          const kind = s.units.find((u) => u.id === id)?.kind;
+          if (kind !== undefined) kinds.set(id, kind);
+        }
       }
     }
     tick(g);
     if (hitAt < 0 && hp() < was) hitAt = s.tick - from;
     was = hp();
   }
-  return { log, firstAt, sent, hitAt, answer: firstAt >= 0 && hitAt >= 0 ? Math.max(0, firstAt - hitAt) : -1 };
+  return { log, firstAt, sent, kinds, hitAt, answer: firstAt >= 0 && hitAt >= 0 ? Math.max(0, firstAt - hitAt) : -1 };
 }
 
 /** Raiders still alive within GUARD_LEASH tiles of the AI's economy (its buildings' footprints and haulers). */
@@ -150,7 +159,7 @@ describe('raiders on its economy are chased away (AI-60)', () => {
     expect(p.answer).toBeGreaterThanOrEqual(0);
     expect(p.answer).toBeLessThanOrEqual(3 * SECONDS);
     // Units slower than the Hornets (58) went too: a raider that keeps firing has to stand within their reach.
-    const kinds = [...p.sent].map((id) => b.g.state.units.find((u) => u.id === id)?.kind ?? '');
+    const kinds = [...p.kinds.values()];
     expect(p.sent.size).toBeGreaterThanOrEqual(3);
     expect(b.who.stats.chases).toBeGreaterThanOrEqual(1);
     expect(kinds.some((k) => unitDef(k).speed < unitDef('hum_hornet').speed)).toBe(true);
@@ -193,9 +202,16 @@ describe('raiders on its economy are chased away (AI-60)', () => {
     expect(firstMove!.tick - 3000 - p.hitAt).toBeLessThanOrEqual(3 * SECONDS);
     expect(CHASE_BLIND).toBe(100);
     expect(stillRaiding(on)).toBe(0);
+    // With rules.chase off nothing goes while the Skimmers fire from out of sight: the first attack-move of its army comes
+    // later than the blind chase's. Owner's round 12 (issue #241): this said nothing goes at all for 10 seconds. With the lance
+    // now laser damage (LSR-1: 100% against the hauler's heavy armour, was 160%) the hauler lives through a third volley, by
+    // which time the Skimmers have closed into sight, so AI-52's hauler guard (not part of AI-60) answers them, about 2.4 s
+    // after the first hit; before, the hauler died in two volleys, unseen, and nothing was left to guard.
     const off = bench('human', 'alien', army, 'ali_skimmer', 3, { tx: 47, ty: 12 }, { chase: false });
     const q = play(off, 10 * SECONDS, 'hauler');
-    expect(q.log.some((l) => l.cmd.type === 'attackmove' && l.cmd.units.some((id) => off.army.includes(id)))).toBe(false);
+    const offFirst = q.log.find((l) => l.cmd.type === 'attackmove' && l.cmd.units.some((id) => off.army.includes(id)));
+    expect(off.who.stats.blindChases).toBe(0);
+    if (offFirst) expect(offFirst.tick).toBeGreaterThan(firstMove!.tick);
   }, LONG);
 
   it('AI-60: a blind chase sends a few units to look, worth no more than twice CHASE_BLIND_WORTH and one unit more, however big the standing army; the chase grows once the shooters are seen', () => {

@@ -53,6 +53,13 @@ import { AEGIS_ARMY, AEGIS_HOLD, INFANTRY_HOLD, kiteBench, MELEE_WAVE, meleeOver
  * squads, 3850) seed 1 lost everything (two Bulwarks killed) while seeds 2 and 3 lost 900 and 1210; so the Vrax army has
  * one more Spitter squad (4070), as the Skimmer variant gained a Rifleman squad at range 5. Now: aiLost 540 / 1810 / 1370,
  * all four Bulwarks killed, maxStray 5.5 / 5.9 / 5.4; without the discipline it still loses all 4070.
+ *
+ * Owner's round 12 (issue #241) made the Skimmer's lance laser damage (LSR-1: 40% against light armour, 100% against heavy
+ * armour and structures; it was 50%, 160% and 60%). Four Skimmers then burn the two Pulse Turrets down from beyond their
+ * reach before the turrets kill any, and the Skimmer variant lost all 4200 and killed none on seeds 1 to 3, with the
+ * discipline or without it (the Hornet's reach, HRN-10, plays no part: no Hornet is in the bench). So the Aegis base has a
+ * third turret (KITE_THIRD_TURRET in kiteBench.ts). Now: aiLost 1850 on each seed, all four Skimmers killed, maxStray
+ * 8.8 / 9.0 / 9.0, none straggled; without the discipline it loses all 4200 and kills none. Kiting Bulwarks unchanged.
  */
 
 /** The benches take a few seconds each, and several seconds more when the whole suite runs in parallel. */

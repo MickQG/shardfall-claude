@@ -113,7 +113,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // Its old heal, boost and link moved to the Monolith (SHB-47); its escort is retired (SHB-48). Cost 800 (first draft
   // 900; SHB-46, round 10's faction tuning) became 1100 with a 90-tick reload (was 60) in round 11 (SHB-53): the same
   // damage per second as the Hornet, which counters it (SHB-54).
-  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 1100, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
+  // Range 7.5 (was 5) since SHB-56 (owner, round 12); 500 hit points (was 300) and 30 s to build (was 420 ticks) since
+  // SHB-57 (owner, round 12: "change choir hp to 500. choir, skimmer and hornet takes 30 seconds to build").
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 500, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 22, range: 7.5, cooldown: 80, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).
@@ -135,8 +137,13 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,
-    // Three crystal blasts in a row, then a cooldown; each bursts over an area (owner, 2026-12-05).
-    weapon: { damage: 65, range: 7, cooldown: 60, type: 'beam', flight: 8, antiAir: true, antiGround: true, splash: 1.2, salvo: { count: 3, gap: 6 } },
+    // One massive laser beam every 3 s (LSR-2; owner, round 12: "heartsone shoots a massive beam instead and with laser
+    // damage type"; it was three crystal blasts of 65 of the beam type, 100% against every armour): one shot, burning over an area where it
+    // lands (it lands the next tick, so the splash rule applies). Drawn and heard as its own beam (`look`). 240 (was 195,
+    // round 12's balance pass, SHB-34): at laser's 40% against light armour the beam fells a Skitterer or a Spitter near
+    // its centre in one shot, as the old volley did, though still not a Rifleman (96 at the centre, against 100); and its
+    // splash is 1.5 tiles (was 1.2), so a beam into a swarm fells more of it.
+    weapon: { damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.5, look: 'heartBeam' },
   },
 };
 

@@ -340,7 +340,7 @@ export function heavyShareByCost(seen: Iterable<{ kind: string; t: number }>, ti
  * while the armed enemies seen lately are mostly heavy armour by cost (heavyShareByCost above MOSTLY_HEAVY), and not
  * otherwise.
  */
-export const skimmerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).firesMoving && unitDef(u).weapon?.type === 'lance') ?? null;
+export const skimmerOf = (trainable: readonly string[]): string | null => trainable.find((u) => unitDef(u).firesMoving && unitDef(u).role === 'antiarmor') ?? null;
 /** Share of infantry squads among the armed enemies seen above which the enemy is infantry-heavy (BAL-6). */
 export const INFANTRY_HEAVY = 0.45;
 
@@ -767,7 +767,9 @@ export interface AiStats {
   /** Combat units ordered, by role, heroes apart (AI-15). */
   produced: Record<Role | 'hero', number>;
   /** Haulers and army value when it ordered its first superweapon, or null (AI-15). */
-  superweaponOrder: { haulers: number; army: number } | null;
+  superweaponOrder: { haulers: number; army: number; tick: number } | null;
+  /** The tick Doomsday first saw its superweapon fully charged (AI-15), or -1. */
+  superweaponChargedAt: number;
   /** The steamroll opponent only (HAR-5). */
   steamroll?: {
     /** Each attack it launched: tick, army value (credits) and crushers in the army. */
@@ -780,7 +782,12 @@ export interface AiStats {
     peakArmy: number;
     /** Kite orders its crushers were given (HAR-7). */
     kites: number;
-    /** Decisions at which, its base not under threat, its army had the launch size and crushers (HAR-5): it then launches. */
+    /**
+     * Decisions at which it had been committed to its attack (HAR-5: it had had the launch size and crushers, and kept three
+     * quarters of that value), its base not under threat, at every decision for at least GATHER_WAIT ticks: by then it
+     * launches, whoever has gathered (round 12; before, any decision at which it had the size, even one it then spent
+     * gathering until an attack on its base broke the army).
+     */
     ready: number;
   };
   /** Units it sent scouting (of any kind) that died while scouting (AI-21). */
@@ -1073,7 +1080,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0, homeRetreats: 0, chases: 0, chasers: 0, blindChases: 0, harass: { sorties: 0, firstAt: -1, targets: 0, economy: 0, pullbacks: 0 } };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, superweaponChargedAt: -1, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0, homeRetreats: 0, chases: 0, chasers: 0, blindChases: 0, harass: { sorties: 0, firstAt: -1, targets: 0, economy: 0, pullbacks: 0 } };
   /** Raider's harass squad of fast attackers (AI-57, AI-58); empty for every other AI. */
   private readonly squad: HarassSquad;
   /** Tanks (heroes aside, Hornets included) it has ordered, for its Hornet share (HRN-5); its Hornets are stats.hornets. */
@@ -2250,7 +2257,7 @@ export class AI {
     const kind = this.wantedStructure(c);
     if (kind && this.can(c, kind)) {
       if (kind === this.kit.lab && this.stats.labAt < 0) this.stats.labAt = c.tick;
-      if (kind === this.kit.superweapon && !this.stats.superweaponOrder) this.stats.superweaponOrder = { haulers: c.haulers.length, army: this.armyPower(this.strengthOf(c)) };
+      if (kind === this.kit.superweapon && !this.stats.superweaponOrder) this.stats.superweaponOrder = { haulers: c.haulers.length, army: this.armyPower(this.strengthOf(c)), tick: c.tick };
       out.push({ type: 'produce', player: this.player, source: c.hq.id, kind });
       // Spent now, so units ordered in the same turn cannot count on it (AI-3).
       c.credits -= buildingDef(kind).cost;
@@ -5065,6 +5072,7 @@ export class AI {
     if (this.plan === 'doomsday') {
       // Hold the charged weapon until the wave is about to arrive, then clear the defences in its path (AI-15).
       if (this.chargedAt < 0) this.chargedAt = c.tick;
+      if (this.stats.superweaponChargedAt < 0) this.stats.superweaponChargedAt = c.tick;
       // It holds for STRIKE_HOLD, and longer (up to STRIKE_HOLD_MAX) while no wave is out yet or its wave is still closing
       // in: a strike with no army arriving behind it is the plan wasted (AI-15).
       const gap = w && mid ? dist(mid.x, mid.y, w.tx, w.ty) : Infinity;

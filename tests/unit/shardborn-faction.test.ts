@@ -36,11 +36,16 @@ import { createGame, snapshot } from '../../src/sim';
  * FIELD_FLOOR); 3471208870 until the round's faction tuning made every fourth Aegis tank a Hornet (AI-59, HORNET_EVERY).
  * Owner's round 11 (issue #239): 1761499558, running all 9000 ticks, until defences hit air (CMB-22), walkers crush all
  * infantry and do half damage to it (WLK-16, WLK-17) and the AI chases raiders away (AI-60); 3076243761, an Aegis win at
- * tick 8192, until AI-60's blind chase was sized for 500 at most and none starts in a siege; since then the Aegis win at
- * tick 8259 (AEGIS_VRAX_TICKS).
+ * tick 8192, until AI-60's blind chase was sized for 500 at most and none starts in a siege; 383180539, an Aegis win at
+ * tick 8259. Owner's round 12 (issue #241): since the Hornet's reach of 7 (HRN-10), the Choir's of 7.5 (SHB-56), laser at
+ * 100% against heavy armour and structures with the Glare Skimmer's lance doing laser damage (LSR-1) and the Heartstone's
+ * single beam (LSR-2), 84928335, the Aegis win at tick 8102; since the Hornet and the Glare Skimmer take 30 s to build
+ * (HRN-11, SKM-8; owner's round 12, issue #241), 1090838502, the Aegis win at tick 8322; since the Hornet reloads in 5 s
+ * (HRN-12) and the Choir fires 22 x 4 every 4 s (SHB-58; owner's round 12, issue #241), running all 9000 ticks (AEGIS_VRAX_TICKS)
+ * with Aegis ahead at the cut-off (winner 0).
  */
-const AEGIS_VRAX_HASH = 383180539;
-const AEGIS_VRAX_TICKS = 8259;
+const AEGIS_VRAX_HASH = 2589186157;
+const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
