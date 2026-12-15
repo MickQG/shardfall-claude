@@ -160,7 +160,7 @@ describe('AI personalities in full matches', () => {
     // was won at 18 983, before the earliest strike at 19 081).
     const charge = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.superweapon?.charge ?? 0;
     // Round 12 (spec 041): nor does a game it won before a weapon it ordered could be built, charged and held (seed 4 as
-    // Vrax: ordered with an army of 55 680, won at tick 18 207 before the Rift Maw stood).
+    // Aegis: ordered at tick 17 306 with an army of 55 680, won at tick 18 207 before the Orbital Lance stood).
     const build = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.buildTime ?? 0;
     const tooSoon = (m: MatchResult, i: number): boolean => {
       if (m.winner !== 0 || m.ai[0].strikeAt >= 0) return false;
