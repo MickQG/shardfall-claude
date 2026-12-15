@@ -140,8 +140,9 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     // damage type"; it was three crystal blasts of 65 of the beam type, 100% against every armour): one shot, burning over an area where it
     // lands (it lands the next tick, so the splash rule applies). Drawn and heard as its own beam (`look`). 240 (was 195,
     // round 12's balance pass, SHB-34): at laser's 40% against light armour the beam fells a Skitterer or a Spitter near
-    // its centre in one shot, as the old volley did, though still not a Rifleman (96 at the centre, against 100).
-    weapon: { damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.2, look: 'heartBeam' },
+    // its centre in one shot, as the old volley did, though still not a Rifleman (96 at the centre, against 100); and its
+    // splash is 1.5 tiles (was 1.2), so a beam into a swarm fells more of it.
+    weapon: { damage: 240, range: 7, cooldown: 60, type: 'laser', flight: 1, antiAir: true, antiGround: true, splash: 1.5, look: 'heartBeam' },
   },
 };
 
