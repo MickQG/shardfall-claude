@@ -17,6 +17,8 @@ export interface UnitSpawn {
   /** Tile coordinates. */
   tx: number;
   ty: number;
+  /** It starts sieging (CMB-20), as after an attack-move: test and dev scenarios only. */
+  siege?: boolean;
 }
 
 export interface BuildingSpawn {
@@ -77,7 +79,7 @@ export type SimEvent =
    */
   | { t: 'launch'; x: number; y: number; tx: number; ty: number; owner: number; kind: string; delay: number; unseen?: boolean }
   | { t: 'strike'; x: number; y: number; owner: number; kind: string; r: number }
-  /** Area mender `id` (the Choir) mended unit `to`, standing at (x, y), this tick; `area` is always set (SHB-15). */
+  /** Area mender `id` (the Monolith, SHB-47) mended unit `to`, standing at (x, y), this tick; `area` is always set (SHB-15). */
   | { t: 'mend'; x: number; y: number; owner: number; id: number; to: number; area?: boolean }
   /** Shatter (SHB-11): `amount` shards formed at (x, y) where a Shardborn unit of `owner` died. */
   | { t: 'shatter'; x: number; y: number; owner: number; amount: number }

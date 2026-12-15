@@ -19,14 +19,14 @@ import { Debris } from './debris3d';
 import { castFromStandIns, Instancer, SHADOW_LAYER } from './instancer';
 import type { Built, Shape } from './kit';
 import { angleDiff, bodyPose, elevationReady, restingSettle, settleStep, type Settle, ELEV_DOWN_MS, ELEV_UP_MS, elevTarget, HAULER_PUFF_ACCEL, HAULER_PUFF_MS, HEAD_MS, rideMotion, slew, podOpen, POD_OPEN_MS, salvoOf, heroHeave, walkerSag, WALKER_DROP, flightAfterWait, follow, gaitPhase, gunYaw, readyToFire, restingMotion, SMOOTH_TIME, SQUAD_SMOOTH_TIME, stepMotion, TURRET_RATE, turnToward, turretOnBody, walkerFacing, type Follow, type MotionState } from './motion';
-import { newMember, stepSquad, type Crowd, type Footprint, type Member } from './squad3d';
-import { bodyTurnsToAim, poseRig, recoil, rigFootprint, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
+import { newMember, squadFigure, squadFootprint, stepSquad, type Crowd, type Footprint, type Member } from './squad3d';
+import { bodyTurnsToAim, poseRig, recoil, rigStyle, rigTree, strikeAfter, strikeSideOf, turretReach, type RigDef, type RigPose, type RigStyle, type RigTree } from './rig';
 import { kindStyle } from './factionStyle';
 import { groundLanding, planShot } from './shotPlan';
 import { HAZE_COLOR, horizonMesh, skyTexture } from './horizon3d';
 import { contourWarp, EDGE_AMP, groundTexture, LEVEL_H, scatter, terrainMeshes, type MeshData, type Warp } from './terrain3d';
 import { HAULER_VENT, SKIMMER_HOVER, UNIT_RIGS } from './units3d';
-import { buildingRings, heroRingLevel, heroRingRadius, selectedRings } from '../render/rings';
+import { buildingRings, heroRingLevel, heroRingRadius, ringLevel, selectedRings } from '../render/rings';
 import { DRONE_SCALE, DRONE_TIP, droneShape } from './drones3d';
 import { assignDrones, DRONE_BOB, DRONE_BOB_RATE, DRONE_NEAR, homeSpot, mendSpot, newDrones, stepDrone, type Drone } from '../render/drones';
 import { BADGE_BOB_TILES, BADGE_EDGE, BADGE_SHAPES, badgeBob, badgePieces, rankBadge, type BadgeShape } from '../render/rank';
@@ -99,6 +99,8 @@ const CRASH_CARRY = 0.8;
 
 /** How long a fallen squad member stays before it has sunk away, ms (R3D-15). */
 const FALLEN_MS = 2600;
+/** How far beyond its own radius a squad's figures may stand from its centre, tiles, for culling: its formation (SQD-9). */
+const SQUAD_VIEW_MARGIN = 0.8;
 /** How long a dying hover hull takes to drop onto the ground, ms (SKM-4). */
 const HOVER_DROP_MS = 350;
 // How high air units fly (SHB-2): shared with picking, so a click lands on the body where it is drawn (CTL-23).
@@ -170,12 +172,8 @@ interface UnitObj {
   /** Squads: each member's own movement (R3D-15), and members who fell, kept until they have sunk away. */
   members: Member[];
   fallen: { i: number; t0: number; side: number; x: number; z: number }[];
-  /**
-   * A squad figure's footprint (HVY-8), and whether the squad spaces its members by it and steps them clear of nearby
-   * squads' figures (heavy infantry); every squad's figures are kept clear of by those that do.
-   */
+  /** A squad figure's footprint (HVY-8): every squad spaces its figures by it and eases them clear of nearby squads' (SQD-9). */
   fp: Footprint | null;
-  spaced: boolean;
   /** World yaw the weapon points at, and until when a shot holds it. */
   aim: number;
   aimHold: number;
@@ -342,8 +340,6 @@ export class View3D {
   private scatterGroup = new THREE.Group();
   /** Per-frame lookups of `animateUnits`, reused (PERF-9). */
   private readonly unitById = new Map<number, RenderUnit>();
-  /** Each squad kind's figure footprint (HVY-8), measured once. */
-  private readonly footprints = new Map<string, Footprint>();
   /** This frame's squads, and the ones near the squad being posed (HVY-8); reused, so a frame allocates nothing. */
   private readonly squads: UnitObj[] = [];
   private readonly nearSquads: Crowd[] = [];
@@ -804,9 +800,8 @@ export class View3D {
     // Armies start facing each other across the map.
     const heading = u.owner === 0 ? Math.PI / 4 : (-3 * Math.PI) / 4;
     const seed = (u.id * 7919) % 1000;
-    const fp = size > 1 ? this.footprintOf(u.kind, def) : null;
-    const spaced = fp !== null && d.role === 'heavyinf';
-    const members = size > 1 ? figures.map((_, i) => newMember({ x: u.tx, z: u.ty, heading, seed }, i, size, spaced ? fp : null)) : [];
+    const fp = size > 1 ? squadFootprint(u.kind, def) : null;
+    const members = size > 1 ? figures.map((_, i) => newMember({ x: u.tx, z: u.ty, heading, seed }, i, size, fp)) : [];
     return {
       kind: u.kind,
       def,
@@ -820,7 +815,6 @@ export class View3D {
       members,
       fallen: [],
       fp,
-      spaced,
       x: u.tx,
       z: u.ty,
       groundY: this.groundAt(u.tx, u.ty),
@@ -939,7 +933,7 @@ export class View3D {
     if (e.t === 'mend') {
       const u = this.units.get(e.to);
       if (e.area) {
-        // The Choir heals all round it at once (SHB-15, SHB-19): a soft regrowth glint on each unit it heals, itself
+        // The Monolith heals all round it at once (SHB-47, SHB-51; the Choir's before round 10): a soft regrowth glint on each unit it heals, itself
         // included, not a beam to each; cheap, since many come on one tick.
         if (u && !u.dying && this.inView(u.x, u.groundY, u.z, 1)) this.fx.regrow(this.v.set(u.x, u.groundY + airY(u.def) + u.def.height * (u.def.scale ?? 1) * 0.5, u.z), u.def.radius * (u.def.scale ?? 1), now);
       }
@@ -1255,7 +1249,9 @@ export class View3D {
   /** The world yaw a shooter's gun points along (AIM-1): its turret on its body, or the body itself. */
   private gunYawOf(src: UnitObj | BuildingObj, figure: number): number {
     if (!isUnit(src)) return src.turretYaw;
-    const body = bodyTurnsToAim(src.def) && src.members.length === 0 ? (src.figureYaw[figure] ?? src.motion.heading) : src.motion.heading;
+    // A squad figure's weapon points the way the figure faces: every figure turns to the squad's aim to fire (SQD-11).
+    const member = src.members[figure];
+    const body = member ? member.yaw : bodyTurnsToAim(src.def) ? (src.figureYaw[figure] ?? src.motion.heading) : src.motion.heading;
     return gunYaw(body, src.turretYaw, src.reach);
   }
 
@@ -1596,11 +1592,11 @@ export class View3D {
         // A hero always stands in its ring, dim until selected, in place of the selection ring (HERO-10); only units in the list are drawn, so a hero in the fog has none.
         if (heroR !== null) this.ringAt(o.x, o.groundY + 0.03, o.z, heroR * (1 + 0.35 * fl), o.team, fl, heroRingLevel(sel));
         else if (sel) this.ringAt(o.x, o.groundY + 0.03, o.z, o.ringR * (1 + 0.35 * fl), o.team, fl);
-        // A selected hero shows how far its aura reaches (HERO-9).
+        // A selected hero shows how far its aura reaches (HERO-9); a Monolith its healing aura, faint and pulsing (SHB-51).
         if (sel) {
           for (const r of selectedRings(u.kind)) {
             this.uiM.compose(this.uiP.set(o.x, o.groundY + 0.035, o.z), this.uiQ, this.uiS.set(r.range, 1, r.range));
-            this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75), 3);
+            this.inst.push('ui/reach', this.reachGeo, this.ringMat, false, this.uiM, this.reachTint.setHex(r.color).multiplyScalar(0.75 * ringLevel(r, t)), 3);
           }
         }
         this.barAt(o.x, o.groundY + def.height * (def.scale ?? 1) + airY(def) + 0.22, o.z, frac);
@@ -1621,7 +1617,7 @@ export class View3D {
         const [vx, vy, vz] = HAULER_VENT;
         for (let i = 0; i < 2; i++) this.fx.steam(this.v.set(o.x + Math.cos(h) * vx - Math.sin(h) * vz, o.groundY + vy + i * 0.04, o.z + Math.sin(h) * vx + Math.cos(h) * vz), t);
       }
-      if (this.inView(o.x, o.root.position.y, o.z, def.radius + (o.members.length ? 0.5 : 0))) {
+      if (this.inView(o.x, o.root.position.y, o.z, def.radius + (o.members.length ? SQUAD_VIEW_MARGIN : 0))) {
         this.drawUnit(o, this.tint.setRGB(1, 1, 1), t);
       }
     }
@@ -1716,7 +1712,7 @@ export class View3D {
         o.fallen.push({ i, t0: t, side: (o.seed + i) % 2 ? 1 : -1, x: m.x, z: m.z });
       }
       for (let i = o.alive; i < alive; i++) {
-        o.members[i] = newMember({ x: o.x, z: o.z, heading: o.motion.heading, seed: o.seed }, i, o.members.length, o.spaced ? o.fp : null);
+        o.members[i] = newMember({ x: o.x, z: o.z, heading: o.motion.heading, seed: o.seed }, i, o.members.length, o.fp);
         o.figures[i]!.root.rotation.x = 0;
       }
       for (const m of o.members) m.next = 0;
@@ -1769,16 +1765,6 @@ export class View3D {
     return (this.heights[tz * this.mapW + tx] ?? 0) === 0 && !!this.blocked?.[tz * this.mapW + tx];
   }
 
-  /** A squad kind's figure footprint (HVY-8), measured from its model once. */
-  private footprintOf(kind: string, def: RigDef): Footprint {
-    let fp = this.footprints.get(kind);
-    if (!fp) {
-      fp = rigFootprint(def);
-      this.footprints.set(kind, fp);
-    }
-    return fp;
-  }
-
   /** The other squads close enough that their figures could touch this one's (HVY-8). */
   private squadsNear(o: UnitObj): readonly Crowd[] {
     const near = this.nearSquads;
@@ -1810,8 +1796,8 @@ export class View3D {
         dt,
         seed: o.seed,
         free: (x, z) => Math.abs(this.groundAt(x, z) - y) < 1e-6 && !this.waterAt(x, z),
-        fp: o.spaced ? o.fp : null,
-        others: o.spaced ? this.squadsNear(o) : undefined,
+        fp: o.fp,
+        others: this.squadsNear(o),
       });
     }
     // Parts are posed only for units in or near the view (PERF-1); their walk and aim go on off screen, so nothing jumps.
@@ -1837,8 +1823,10 @@ export class View3D {
         o.figureYaw[i] = o.simFacing ? m.heading : turnToward(o.figureYaw[i] ?? m.heading, walkerFacing(aiming, o.aim, m.heading), 8 * dt);
         f.root.rotation.y = -((o.figureYaw[i] as number) - m.heading);
       }
-      const phase = gaitPhase(mo.dist, def.stride ?? 1) + i * 1.7 + o.seed;
-      const pose = bodyPose(def.move, mo, phase, t, o.seed + i, mm ? undefined : def.walk);
+      // A squad figure's gait comes from the shared squad step (SQD-12), as in the preview and the menu scene.
+      const gait = mm ? squadFigure(def, mm, i, o.seed, t) : null;
+      const phase = gait ? gait.phase : gaitPhase(mo.dist, def.stride ?? 1) + i * 1.7 + o.seed;
+      const pose = gait ?? bodyPose(def.move, mo, phase, t, o.seed + i, def.walk);
       if (o.kind === 'hum_hauler') pose.pitch += o.settle.pitch;
       if (def.ride) {
         const ride = rideMotion(def.ride, mo.stride, t, o.seed + i);
@@ -1850,7 +1838,7 @@ export class View3D {
       const heave = heroHeave(def.weapon, t - (o.lastFire[i] ?? -1e9));
       const rp: RigPose = {
         // The turret turns on the body it sits on: a lone walker's body already faces the aim (AIM-1).
-        turret: turretOnBody(o.turretYaw, !mm && bodyTurnsToAim(def) ? (o.figureYaw[i] ?? m.heading) : m.heading),
+        turret: turretOnBody(o.turretYaw, mm ? mm.yaw : bodyTurnsToAim(def) ? (o.figureYaw[i] ?? m.heading) : m.heading),
         kick: recoil(t - (o.lastFire[i] ?? -1e9)),
         lunge: t - o.lunge < 260 ? Math.sin(((t - o.lunge) / 260) * Math.PI) : 0,
         strike: strikeAfter(t - o.strikeAt),

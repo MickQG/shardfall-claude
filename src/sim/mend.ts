@@ -4,7 +4,7 @@ import type { Building, State, Unit } from './state';
 import { maxHpOf } from './units';
 
 /**
- * Mending units in the field: the Shardborn Choir regrows its owner's damaged units around it (SHB-15), and the Aegis
+ * Mending units in the field: the Shardborn Monolith regrows its owner's damaged units around it (SHB-47; the Choir did until round 10), and the Aegis
  * Motor Pool's repair drones mend up to three of its owner's non-infantry units near it (DRN-1), once a second. Integer arithmetic and
  * a fixed iteration order only.
  */
@@ -13,7 +13,7 @@ import { maxHpOf } from './units';
 export const REPAIR_EVERY = 20;
 
 /**
- * An area mender (the Choir, SHB-15): once a second (REPAIR_EVERY), every damaged unit of its owner whose centre is within
+ * An area mender (the Monolith, SHB-47): once a second (REPAIR_EVERY), every damaged unit of its owner whose centre is within
  * `range` tiles of its centre, every kind and itself included, regrows `rate` hit points, in unit-list order. Each one
  * mended has a `mend` event marked `area`.
  */

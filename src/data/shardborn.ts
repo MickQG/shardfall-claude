@@ -18,24 +18,18 @@ const f = SHARDBORN;
 export const SHATTER_PCT = 40;
 /** Rooted mining (SHB-10): a Root Spire takes shards every this many ticks... */
 export const ROOT_MINE_EVERY = 10;
-/** ...this many at a time: about half a Shard Hauler's income beside a field (measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10; 24 until 2026-12-06)... */
-export const ROOT_MINE_TAKE = 10;
+/** ...this many at a time: about half a Shard Hauler's income beside a field (measured on Crossroads: see tests/unit/shardborn-sim.test.ts, SHB-10; 24 until 2026-12-06, 10 until haulers gathered half as fast in round 10, ECO-11; 7 until round 10's faction tuning: measured 0.43)... */
+export const ROOT_MINE_TAKE = 6;
 /** ...from one tile under it or within this many tiles of its footprint (Chebyshev). */
 export const ROOT_MINE_REACH = 3;
-/** Resonance (SHB-9): how far a Choir widens the link, tiles. */
-export const CHOIR_LINK = 5;
-// 2 hit points a second (was 4) since the owner's round 5 (2026-12-06): escorting the front line (SHB-15), and with the AI's
-// money going to fighting units (SHB-28), the Choir at 4 lifted the Shardborn to 71% of their decided games (SHB-34: 60%).
-/** The Choir (SHB-15): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
-// 4 hit points a second again since SHB-44 (owner, round 7: "Choir has slightly faster repair speed like 4/s").
-export const CHOIR_HEAL = { rate: 4, range: 3 } as const;
-/** ...units of its owner within `range` tiles of it deal `pct` percent more damage (several Choirs: one boost at most)... */
-export const CHOIR_BOOST = { range: 3, pct: 5 } as const;
-/**
- * ...and on an attack-move it keeps 2 tiles behind the front of a fight within 10 tiles of it, or, with none, holds rather
- * than lead into an enemy within 7 tiles (owner, 2026-12-06, round 5: it should move closer to the front line).
- */
-export const CHOIR_ESCORT = { look: 10, behind: 2, wait: 7 } as const;
+/** Resonance (SHB-9): how far a Monolith widens the link, tiles (the Choir's until SHB-47, round 10). */
+export const MONOLITH_LINK = 5;
+// History: the Choir's heal was 2 hit points a second in rounds 5 and 6 (SHB-15, SHB-28), 4 again since SHB-44 (round 7).
+// Since SHB-47 (owner, round 10: "Monolith should inherit choirs aura") the Monolith carries the heal, boost and link.
+/** The Monolith (SHB-47): every second, each damaged unit of its owner within `range` tiles of it regrows `rate` hit points... */
+export const MONOLITH_HEAL = { rate: 4, range: 3 } as const;
+/** ...and units of its owner within `range` tiles of it deal `pct` percent more damage (several Monoliths: one boost at most). */
+export const MONOLITH_BOOST = { range: 3, pct: 5 } as const;
 /** The Starfall Engine's strike (SHB-16): shards each tile within this many tiles of the impact gains. */
 export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
@@ -105,12 +99,12 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     // Focus that burns heavy armour; at 880 the Shardborn won 61% of their decided games over seeds 1-8 (SHB-34's mark: 60%).
     weapon: { damage: 13, range: 13, cooldown: 10, type: 'laser', antiAir: false, antiGround: true, channel: true },
   },
-  // The Shardborn's support (SHB-15): no gun; every second it regrows every damaged unit of its owner near it, itself
-  // included; those units deal more damage; it escorts an army on an attack-move from behind; and it widens Resonance (SHB-9).
-  shb_choir: {
-    faction: f, name: 'Choir', speed: 36, hp: 320, radius: 100, vision: 7, cost: 700, buildTime: 450, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, role: 'support', ...r, choir: CHOIR_LINK,
-    repair: { rate: CHOIR_HEAL.rate, range: CHOIR_HEAL.range, self: 0, area: true }, boost: CHOIR_BOOST, escort: CHOIR_ESCORT,
-  },
+  // The Shardborn's fast attacker (SHB-46; owner, round 10: "Turn choir into a laser shooting fast attack unit ufo like the
+  // hornet"): a high-flying crystal saucer that looses a burst of four laser pulses on the move, at ground and air, high
+  // flyers included (`highReach`; owner, 2026-12-14: "hornet can shoot air").
+  // Its old heal, boost and link moved to the Monolith (SHB-47); its escort is retired (SHB-48). Cost 800 (first draft
+  // 900; SHB-46, round 10's faction tuning): the AI trains fewer of them (AI-59), and cheaper, against the Vrax swarms.
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 300, radius: 100, vision: 8, cost: 800, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 5, cooldown: 60, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).
@@ -119,12 +113,16 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_monolith: {
-    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
+    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 2000, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
     // 2026-12-06: the Monolith's firepower should lead the walkers'; it was 34, 102 a volley).
     weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 } },
+    // Cost 2000 (was 1500; SHB-47, round 10's faction tuning): it carries the old Choir's aura, so it is worth more.
+    // The old Choir's aura (SHB-47; owner, round 10): it regrows and lifts the damage of its owner's units near it, itself
+    // included, and widens Resonance (SHB-9).
+    repair: { rate: MONOLITH_HEAL.rate, range: MONOLITH_HEAL.range, self: 0, area: true }, boost: MONOLITH_BOOST, link: MONOLITH_LINK,
   },
   shb_heartstone: {
     faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,

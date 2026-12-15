@@ -41,5 +41,7 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `035-shardborn.md` | The Shardborn, a third faction: identity, the four mechanics (Resonance, Rooted economy, Refraction, Shatter), the draft roster, milestones and pass marks; milestone 0: roster data, 3D models, crystal material, mockup page | 35 |
 | `036-heavy-infantry.md` | Heavy infantry: the Aegis Bastion, Vrax Carapace and Shardborn Facetguard, tier 3 squads of two that tanks and walkers cannot crush, tank-stoppers with range 7; AI use, models, sounds, unit sheet and balance | 36 |
 | `037-locked-60.md` | A steady 60 fps on the owner's Intel-graphics laptop: frozen static model parts, nothing static recomposed, fewer draw calls (pooled ground marks, larger scatter chunks, warm-up stand-ins hidden), sound starts spread over frames; PERF-2 lowers sharpness as soon as frames miss 60; vehicles drive without rocking on uneven frames; a steady menu orbit | 37 |
+| `038-hornet.md` | The Hornet, a fast Aegis rocket tank that fires on the move, replacing the Field Mender; Motor Pool repair drones | 38 |
+| `039-round-10.md` | Owner's round 10: Hornet 1100 and 6 s reload, Skimmer 1000, drone reach 2.5; units leave buildings alone unless attack-moving; the Choir a fast laser UFO, the Monolith takes its aura; calm squads, previews as in a match; the AI commits to defence; Raider harasses with fast attackers | 39 |
 
 Umbrella spec: GitHub issue #1.

@@ -288,9 +288,9 @@ describe('HRN-7: the Field Mender is gone from the views, sounds and controls', 
     }
   });
 
-  it('HRN-7: the Choir still counts as a combat unit for the controls (CTL-6) and keeps its heal ring and sound', () => {
+  it('HRN-7 SHB-51: the Choir still counts as a combat unit for the controls (CTL-6); its old heal ring and sound are the Monolith\'s', () => {
     expect(combatUnitIds([{ id: 1, owner: 0, kind: 'shb_choir' }, { id: 2, owner: 0, kind: 'hum_hauler' }], 0)).toEqual([1]);
-    expect(selectedRings('shb_choir')).toHaveLength(1);
+    expect(selectedRings('shb_monolith')).toHaveLength(1);
     expect(soundFor({ t: 'mend', x: 0, y: 0, owner: 0, id: 1, to: 2, area: true }, 0).name).toBe('weld');
   });
 });
@@ -359,9 +359,11 @@ describe('DRN-2: repair drones look', () => {
     expect(fx.particleCounts.glow).toBeGreaterThan(0);
   });
 
-  it('DRN-2: a selected Motor Pool shows its drones\' reach as a green-blue ring, both views; other buildings none', () => {
+  it('DRN-2, DRN-5: a selected Motor Pool shows its drones\' reach (2.5 tiles, DRN-5) as a green-blue ring, both views; other buildings none', () => {
     const d = BUILDING_DEFS.hum_factory!;
     expect(buildingRings('hum_factory')).toEqual([{ range: d.drones!.range + Math.max(d.w, d.h) / 2, color: MEND_RING }]);
+    // DRN-5: the reach is 2.5 tiles past the footprint, so the circle is 4 tiles round the 3 by 3 Motor Pool's centre.
+    expect(buildingRings('hum_factory')[0]!.range).toBe(4);
     expect(buildingRings('ali_pit')).toEqual([]);
     expect(buildingRings('hum_barracks')).toEqual([]);
     for (const f of ['src/render3d/view3d.ts', 'src/render/gameView.ts']) expect(readFileSync(f, 'utf8'), f).toContain('buildingRings(');
@@ -391,8 +393,8 @@ describe('DRN-3: repair drones sound', () => {
 });
 
 describe('DRN-4: repair drones described', () => {
-  it('DRN-4: the Motor Pool\'s build tooltip and selection panel say its drones repair up to three units within 5 tiles', () => {
-    expect(dronesText('hum_factory')).toBe('Its repair drones mend up to three of your units within 5 tiles');
+  it('DRN-4, DRN-5: the Motor Pool\'s build tooltip and selection panel say its drones repair up to three units within 2.5 tiles (5 until DRN-5)', () => {
+    expect(dronesText('hum_factory')).toBe('Its repair drones mend up to three of your units within 2.5 tiles');
     expect(buildTitle('hum_factory', [])).toContain(dronesText('hum_factory')!);
     expect(buildTitle('hum_factory', ['Refinery'])).toBe('Requires Refinery');
     expect(dronesText('ali_pit')).toBeNull();

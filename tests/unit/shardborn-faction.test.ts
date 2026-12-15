@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES } from '../../src/ai/ai';
 import { playMatch } from '../../src/ai/harness';
 import { kitOf } from '../../src/ai/kit';
-import { supportOf } from '../../src/ai/support';
 import { factionOfKind } from '../../src/audio/recipes';
 import { BUILDING_DEFS, FACTIONS, haulerOf, hqOf, refineryOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { IDEAL_HAULERS, isHaulerKind } from '../../src/data/haulers';
@@ -28,9 +27,15 @@ import { createGame, snapshot } from '../../src/sim';
  * Hornet (HRN-1, HRN-5), the Motor Pool's repair drones (DRN-1) and the Bulwark Tank's range 6 (BAL-18); the round's 1.25 s
  * artillery shells (CMB-18) left it as it was. Owner's round 9 (issue #235): 3335252105 until the Hornet's unguided rockets at
  * infantry (HRN-8), drones that skip infantry (DRN-1) and the AI's hauler guard and counter (AI-52, AI-53); 3954687389 once AI-52's
- * haulers flee only while threatened, for 15 s at most (the economy series, AI-18).
+ * haulers flee only while threatened, for 15 s at most (the economy series, AI-18). Owner's round 10 (issue #237): 3954687389
+ * until the Hornet's price and reload (HRN-9), the Skimmer's price (SKM-7), the drones' shorter reach (DRN-5), buildings
+ * left alone unless sieging (CMB-20; the siege flag joins the hash) and slower gathering with its re-measured hauler
+ * table (ECO-11, ECO-10), with the AI sending a hauler parked at the end of a plain move back to work (AI-18); 608931648 until
+ * the round's AI: the base defence that commits (AI-54 to AI-56), every third tank a Hornet for every personality (AI-59) and
+ * no Choir support code; 954297051 until the AI topped every field it mines up to two haulers by its rebalance (AI-18,
+ * FIELD_FLOOR); 3471208870 until the round's faction tuning made every fourth Aegis tank a Hornet (AI-59, HORNET_EVERY).
  */
-const AEGIS_VRAX_HASH = 3954687389;
+const AEGIS_VRAX_HASH = 1761499558;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
@@ -56,7 +61,7 @@ describe('the Shardborn are a third faction (SHB-6)', () => {
       superweapon: 'shb_cascade',
       hauler: 'shb_tumbler',
     });
-    expect(supportOf('crystal')).toBe('shb_choir');
+    expect(Object.values(UNIT_DEFS).some((d) => d.role === 'support')).toBe(false); // no support kind since SHB-48
     for (const f of FACTIONS) {
       const kit = kitOf(f);
       for (const k of [kit.hq, kit.power, kit.refinery, kit.barracks, kit.factory, kit.lab, kit.turret, kit.superweapon]) expect(BUILDING_DEFS[k]?.faction, k).toBe(f);

@@ -118,8 +118,8 @@ describe('strike groups (AI-27)', () => {
       expect(over.stats.splitRaids).toBe(0);
     }, LONG);
 
-    it('AI-27 (a): each squad is judged on its own: a beaten one goes back to the staging point while the other goes on; the split raid is one attack, beaten back once when both squads have ended', () => {
-      const { g, who } = raid([hauler(A), hauler(B)]);
+    it('AI-27 (a): each squad is judged on its own: a beaten one goes back to the staging point while the other goes on; the split raid is one attack, beaten back once when both squads have ended (rules.commit off: the squads are still within 16 tiles of the base here, where a beaten group now fights on, AI-54)', () => {
+      const { g, who } = raid([hauler(A), hauler(B)], { commit: false });
       const [s1, s2] = squads(who);
       // Three of the first squad's four are lost: it falls back to friendly strength (AI-37); the second goes on.
       kill(g, s1!.members.slice(0, 3));

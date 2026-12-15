@@ -207,7 +207,8 @@ describe('the steamroll opponent', () => {
       expect(hurt).toBeGreaterThan(0);
       return ai;
     };
-    const plain = run((map) => new AI(0, 'human', STEAMROLL_DIFFICULTY, map, 6));
+    // The beaten wave is still near its base, where the ordinary AI now commits (AI-54): its old defence here.
+    const plain = run((map) => new AI(0, 'human', STEAMROLL_DIFFICULTY, map, 6, 'balanced', { rules: { commit: false } }));
     expect(plain.stats.retreats).toBeGreaterThan(0);
     const steam = run((map) => new SteamrollAI(0, 'human', map, 6, { ...STEAMROLL_TUNING, launch: 3000, crushers: 4 }));
     expect(steam.stats.waves).toBeGreaterThan(0);

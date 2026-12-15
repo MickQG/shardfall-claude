@@ -41,7 +41,7 @@ import { CORE, LILAC, PINK, SHARD, SHARD_DARK, SHARD_DEEP, SHARD_LIGHT, SHELL, S
  *   Array's laser 'lensBeam', the Shardling's small dull chips 'shardlets', the Splinter's flying shards 'shards' and the Heartstone's great crystals 'crystalBlast'. A weapon with a `salvo` fires that many shots a
  *   gap apart, cycling through the muzzles (the Monolith's three spikes). Every beam (prism, lensBeam) also has a `charge`,
  *   `chargeSize` and `chargeLength`: a small glow gathers at its muzzle before each shot (SHB-45; `BEAM_CHARGE`).
- *   The Choir has no weapon (it regrows units), and the Tumbler none (it gathers shards).
+ *   The Choir fires quick pink laser pulses from its emitter crystal ('crystalPulse', SHB-49); the Tumbler has no weapon (it gathers shards).
  * - Check your work: `npx tsx scripts/mockup-shot.ts --out <dir> shb_geode lineup scale` saves pictures of the mockup;
  *   `npx vitest run tests/unit/shardborn.test.ts` checks every model builds at a sensible size.
  */
@@ -657,44 +657,61 @@ function flicker(): RigDef {
   };
 }
 
+/** The Choir's saucer (SHB-49): its rim's radius and its top and bottom faces' heights, tiles before scale. */
+export const CHOIR_RIM = 0.46;
+export const CHOIR_TOP = 0.1;
+export const CHOIR_BOTTOM = -0.07;
+/** Where the Choir's emitter crystal's point is, tiles before scale, at rest (pointing forward): its pulses leave here. */
+export const CHOIR_EMITTER: V3 = [0.68, -0.03, 0];
+
 /**
- * Choir: a crystal saucer that sings. Its hull is a flat faceted disc of teal crystal, a pale dome over its glowing core and
- * team-coloured facets laid round the dome; round its edge a rim of fused shards, team-coloured and violet, turns slowly.
- * Under it a soft teal glow, the light it regrows its kin with, pulses gently. It has no gun.
+ * Choir (SHB-49; owner, round 10: "a laser shooting fast attack unit ufo"): a flat faceted crystal saucer, far wider than
+ * tall. Its top is a shallow eight-sided cone of teal crystal with a low pale canopy over its core and a star of violet and
+ * pale facets round it; its edge is a team-coloured band; its underside glows teal and breathes. Under the front of the
+ * rim hangs a long pink emitter crystal on a mount that turns to the target, each laser pulse leaving from its point. It
+ * hovers high with a gentle bob and banks into its turns, as the other aircraft do.
  */
 function choir(): RigDef {
+  const [ex, ey] = CHOIR_EMITTER;
   return {
     move: 'air',
     fly: SHB_FLY,
-    turn: 4,
-    scale: 1.25,
-    radius: 0.7,
-    height: 0.25,
+    turn: 7,
+    scale: 1.15,
+    radius: 0.6,
+    height: 0.2,
+    weapon: 'crystalPulse',
     shapes: {
       hull: () => {
         const s = shape();
-        s.lathe([[0, -0.1], [0.2, -0.07], [0.4, 0], [0.2, 0.05], [0, 0.07]], SHARD, { seg: 8 });
-        s.lathe([[0.17, 0.04], [0.13, 0.11], [0, 0.16]], SHARD_LIGHT, { seg: 6 });
-        s.ball(0.075, CORE, { at: [0, 0.07, 0], seg: 5, glow: true });
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-          gem(s, [Math.cos(a) * 0.17, 0.045, Math.sin(a) * 0.17], [Math.cos(a) * 0.33, 0.015, Math.sin(a) * 0.33], 0.03, 'team', { base: 0.2, tip: 0.3, seg: 4 });
+        // The saucer: a flat eight-sided disc, its widest at the rim, a shallow cone above and a flatter one below.
+        s.lathe([[0, CHOIR_BOTTOM], [0.3, CHOIR_BOTTOM + 0.012], [CHOIR_RIM, -0.008], [CHOIR_RIM, 0.008], [0.3, 0.05], [0.13, 0.082], [0, 0.088]], SHARD, { seg: 8 });
+        // The team band round the rim.
+        s.ring(CHOIR_RIM, 0.022, 'team', { seg: 16 });
+        // A low pale canopy over the core, and the core showing through it.
+        s.lathe([[0.13, 0.078], [0.085, 0.098], [0, CHOIR_TOP]], SHARD_LIGHT, { seg: 6 });
+        s.ball(0.05, CORE, { at: [0, 0.088, 0], seg: 5, glow: true });
+        // A star of facets laid flat round the canopy, violet and pale in turn.
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+          gem(s, [Math.cos(a) * 0.14, 0.072, Math.sin(a) * 0.14], [Math.cos(a) * 0.36, 0.03, Math.sin(a) * 0.36], 0.026, i % 2 ? LILAC : SHARD_LIGHT, { base: 0.15, tip: 0.35, seg: 4 });
         }
-        s.ring(0.24, 0.012, TEAL, { at: [0, -0.07, 0], seg: 16, glow: true });
         return s;
       },
-      // The regrowing glow under its middle.
+      // The glowing underside: a soft teal disc and a ring of light round it.
       glow: () => {
         const s = shape();
-        s.ball(0.12, TEAL, { scale: [1, 0.35, 1], seg: 8, glow: true });
+        s.cyl(0.22, 0.012, TEAL, { seg: 8, glow: true });
+        s.ring(0.32, 0.01, TEAL, { seg: 12, glow: true });
         return s;
       },
-      rim: () => {
+      // The emitter: a dark mount under the middle, an arm to the front of the rim and the long pink crystal it fires from.
+      emitter: () => {
         const s = shape();
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          gem(s, [Math.cos(a) * 0.33, 0, Math.sin(a) * 0.33], [Math.cos(a + 0.18) * 0.5, 0, Math.sin(a + 0.18) * 0.5], 0.034, i % 2 ? 'team' : LILAC, { base: 0.15, tip: 0.4, seg: 4 });
-        }
+        s.cyl(0.08, 0.03, SHARD_DEEP, { at: [0, CHOIR_BOTTOM - 0.01, 0], seg: 6 });
+        gem(s, [0.04, CHOIR_BOTTOM - 0.01, 0], [0.36, ey - 0.012, 0], 0.024, SHARD_DEEP, { tip: 0, seg: 4 });
+        gem(s, [0.3, ey, 0], [ex, ey, 0], 0.048, PINK, { base: 0.15, tip: 0.4, seg: 4 });
+        s.ball(0.034, CORE, { at: [0.36, ey, 0], seg: 4, glow: true });
         return s;
       },
     },
@@ -704,8 +721,8 @@ function choir(): RigDef {
           anim: { k: 'body' },
           geo: 'hull',
           kids: [
-            { geo: 'rim', anim: { k: 'spin', axis: 'y', rate: 0.6 } },
-            { geo: 'glow', at: [0, -0.09, 0], anim: { k: 'breathe', amp: 0.15, rate: 2.2 } },
+            { geo: 'glow', at: [0, CHOIR_BOTTOM - 0.004, 0], anim: { k: 'breathe', amp: 0.12, rate: 2.2 } },
+            { geo: 'emitter', anim: { k: 'turret' }, kids: [{ muzzle: true, at: [ex, ey, 0] }] },
           ],
         },
       ],

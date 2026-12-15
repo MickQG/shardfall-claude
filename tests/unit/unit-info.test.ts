@@ -40,11 +40,16 @@ describe('unit info cards', () => {
     expect(card('human', 'Rifleman').canAttack).toBe(true);
   });
 
-  it('INF-3, SHB-15: an unarmed support unit says what it does instead: the Choir heals the units round it', () => {
+  it('INF-3, SHB-15, SHB-52: an unarmed support unit would say what it does instead; since the Choir is armed (SHB-46) no card has such a line', () => {
+    for (const f of ['human', 'alien', 'crystal'] as const) for (const c of unitCards(f)) expect(c.work, c.name).toBeNull();
+  });
+
+  it('SHB-52: the Choir\'s card says it fires on the move and hits air; the Monolith\'s says it heals and lifts the damage of friendly units near it and widens Resonance', () => {
     const choir = unitCards('crystal').find((x) => x.kind === 'shb_choir')!;
-    expect(choir).toMatchObject({ canAttack: false, strong: [], work: `Heals friendly units within ${UNIT_DEFS.shb_choir!.repair!.range} tiles` });
-    expect(card('human', 'Shard Hauler').work).toBeNull();
-    expect(card('human', 'Bulwark Tank').work).toBeNull();
+    expect(choir).toMatchObject({ canAttack: true, firesMoving: true, hitsAir: true, speed: 'Fast', mends: null });
+    const mono = unitCards('crystal').find((x) => x.kind === 'shb_monolith')!;
+    expect(mono.mends).toBe('Heals friendly units within 3 tiles by 4 hit points a second, lifts their damage by 5% and widens Resonance to every unit within 5 tiles');
+    expect(card('human', 'Bulwark Tank').mends).toBeNull();
   });
 
   it('INF-4, BAL-19: weak against lists enemy kinds that can hit it for full damage or more', () => {
@@ -72,7 +77,7 @@ describe('unit info cards', () => {
   });
 
   it('SKM-1, INF-2, INF-3, INF-4: the Glare Skimmer card: a very tough, long-range anti-armour unit, strong against heavy armour, ground only', () => {
-    expect(card('alien', 'Glare Skimmer')).toMatchObject({ cost: 950, role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: true, canAttack: true });
+    expect(card('alien', 'Glare Skimmer')).toMatchObject({ cost: 1000, role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: true, canAttack: true });
     expect(card('alien', 'Glare Skimmer').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] }]);
     // At range 8 (owner, round 7) it no longer out-ranges the Sentinel's range-8 rail gun, so cannot kite it; its lance
     // does not hurt the light Hornet, so it cannot kite that either (HRN-2).

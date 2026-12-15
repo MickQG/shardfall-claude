@@ -22,6 +22,7 @@ Terms used below (see GLOSSARY.md): Staging point, Wave, Standing army, Strike g
   - The test applies to waves and strike groups (amending AI-8 and AI-23), to standing units answering an attack (amending AI-34), and to the army pulled home by base defence (amending AI-7).
   - An overwhelmed group retreats (AI-37) instead of fighting on. Base defence that is not overwhelmed still attacks as before.
   - Doomsday keeps its exemption while a charged superweapon strike is under way.
+  - Amended in round 10 by AI-54 (spec 039): within 16 tiles of its buildings the base defence (AI-7), its standing units answering an attack (AI-34) and a wave beaten there never retreat for being overwhelmed; the test still holds away from the base.
 
 ## Retreat and regroup
 
@@ -68,6 +69,7 @@ The first version of this discipline was taken out of milestone 33 because it ti
 - **AI-45**: **Cover from proven harassers.** Out-ranging alone does not prove harassment: Aegis's main units out-range Vrax's melee units in every fight. A harasser (AI-39) is a **proven harasser** when all of these hold:
   - it is a small group: at most 6 armed units within 12 tiles of the army;
   - the units that make up most of its power fire on the move (Glare Skimmers), or at least half of them **kite on purpose**. A unit kites on purpose when, at 5 or more of the AI's decisions in the last 3 seconds, its own move took it farther from the AI's units while it was firing, from beyond the reach of every one of them. The AI's own units backing off do not count, and nor does a unit moving away while still within their reach.
+  - Amended in round 10 by AI-54 and AI-55 (spec 039): within 16 tiles of its buildings nothing runs onto cover as a retreat. The base defence's catchers chase proven harassers that fire at its buildings or haulers up to 16 tiles from them, and the units that cannot catch them move in a body to the cover spot and hold there; a group answering an attack there holds at cover only when it already stands at it.
 
   Against proven harassers:
   - **It can catch them** (AI-40's chasing test): a standing group chases as AI-40 says. The base defence (AI-7) goes for them with all its units, but no farther than `HARASS_LEASH` tiles from where its army belongs.
@@ -92,6 +94,7 @@ The first version of this discipline was taken out of milestone 33 because it ti
   - Switchable for measurement (`rules.proportionate`, on). It changes how Aegis and Vrax play, so SHB-6's Aegis-against-Vrax state hash is re-recorded with it (1684311258 to 1489038820, then 945232785 with the cost and army-share tests, then 2929092244 once a small threat holds back the next wave).
   - The first version judged a threat by its health-scaled power alone. On the PR's CI (run 47712618999) that broke two marks: HAR-9's Skimmer bench on seed 2, where the last worn-down Skimmers counted as a small threat and the detachment chased them 13.5 tiles from the army's centre (the limit is 12), and AI-18, where early raids on a home field met a detachment instead of the army, so fields were overrun and Riverbed games ended before minute 6. The cost test and the army share fix both.
   - **Measured** (Balance workflow, 2026-12-07, commit `7f14ae7`, the final rule, the shards' tallies summed): faction balance (ROS-4) on seeds 1-8 Aegis 22 - Vrax 21, 5 undecided (run 47714502532; 19 - 26, 3 undecided without AI-49, run 47708204206), on the CI series 6 - 5, 1 undecided (47714506336); the steamroll series (AI-25) Raider 24, Balanced 20, Doomsday 17 of 32 (47714509847; marks 12, 13, 2); tank spam (AI-32) without Menders 11 / 15 / 15, with them 9 / 15 / 15 of 16 (47714516713); the personality series (AI-14, AI-15) green, Doomsday 5 - Balanced 3, tech share 0.733 against 0.612 (47714520296); the economy series (AI-18, AI-22, ECO-8) green (47714498639); the PR's CI green (47714501139), HAR-9 included. The harassment benches (HAR-9, HAR-10, HAR-12, HAR-13) face 4 or more units, or units costing more than 750, or meet the enemy away from the base, so no small threat arises in them. With the Shardborn its effect is measured in spec 035 (owner's round 5).
+  - Amended in round 10 by AI-56 (spec 039): a lone enemy unit of any price firing at one of its buildings or haulers is a threat to the base (the 180-credit floor of AI-7 no longer leaves it to AI-34), answered as a small threat; and AI-23 c's recall now needs a force worth 35% of its army.
 
 ## Hauler defence and the right counter (owner's round 9, issue #235)
 
@@ -107,6 +110,7 @@ The owner, round 9: "Ai should chase away units attacking it's harvesters and pe
   - **Home**: with no raider seen for 4 seconds (`GUARD_RETURN`), out of sight or gone, the raid is over: the detachment moves back with a plain move to where its army belongs (AI-45: its cover, else where it regroups, else its staging point).
   - While a raid's detachment is out, its units take no wave, gathering, reinforcement, leash (AI-51) or group-answer (AI-34) orders, and AI-49 does not take them. The base defence comes first: while it answers a threat (AI-7, AI-49), the detachment is let go and the base defence has its units; the haulers still move away.
   - The steamroll and tank-spam opponents keep the old play (HAR-5, HAR-7): they are measuring opponents. `rules.haulerGuard` switches it off for measurement.
+  - Amended in round 10 by AI-56 (spec 039): the detachment is always sent, its best that can hit the raiders, aiming at twice their worth whatever enemy power is near (the "only against a raiding party" condition holds only with `rules.commit` off); `GUARD_LEASH` is 14 tiles and `GUARD_WATCH` 18.
 - **AI-53**: **The right counter.** The enemy units that hit its haulers (AI-52's raiders within reach of a hauler that lost health) are remembered by unit for two minutes (`COUNTER_MEMORY`). While any is, its production keeps a floor of the **counter** to them:
   - **The counter** is read from the data, never from a table of kinds: of its faction's armed kinds it can train now (its building and requirements stand; heroes, haulers, support units and weapons with a minimum range apart, since artillery cannot hit what is beside it, CMB-19), among those that can catch or reach the raiders (AI-40's chasers; all of them when none can), the one with the best score: for each raider, the damage a second it deals to it (damage times figures, times the damage table's percentage for the raider's armour, SQD-1, over the cooldown; nothing if it may not hit it, air or ground and SHB-40's limit) times its own health over the share of the raider's damage it takes (the damage table for its own armour; a quarter, `COUNTER_UNHIT`, if the raider cannot hit it at all), halved (`COUNTER_CRUSHED`) when the raider drives over it (BAL-1, WLK-4, HVY-2), weighted by the raider's cost, over its own cost to the power 1.5 (`COUNTER_MASS`: between a duel, 1, and Lanchester's square law for massed fights, 2, where the cheapest swarm always wins). Ties go to the cheaper.
   - **The floor**: its units of that kind, alive and queued, are kept at least worth twice (`COUNTER_RATIO`) the remembered raiders' cost, at most 4 units (`COUNTER_MAX`). Below it, the building that trains the counter trains it after its scout, hero, Doomsday's rifle floor (AI-15) and the artillery floor (AI-19), ahead of support units, walkers, heavy infantry, Skimmers and the usual mix; Doomsday's cap on cheap infantry (AI-15) does not hold it back. The rest of its production is unchanged, so its army's mix is not wrecked: at most four units, only while the raiders are remembered, and none at all when it already has enough of the counter.
@@ -150,6 +154,22 @@ The owner, round 9: "Ai should chase away units attacking it's harvesters and pe
     | 21 | 5 | 6 | 8 | 9 | 11 | 13 |
     | 44 | 5 | 6 | 8 | 10 | 11 | 13 |
     | 80 | 7 | 8 | 9 | 11 | 12 | 14 |
+
+    Re-measured in round 10 (ECO-11, spec 039: a hauler gathers 2 shards a tick, was 4); the tables above are history and src/data/haulers.ts holds these. The Shard Hauler's 13-tile row measured 18 at 12 tiles and is held at 19 so a farther pad never wants fewer.
+
+    | Shard Hauler | 2 | 4 | 6 | 8 | 10 | 12 |
+    |---|---|---|---|---|---|---|
+    | 13 | 6 | 11 | 13 | 17 | 19 | 19 |
+    | 21 | 8 | 9 | 12 | 13 | 16 | 17 |
+    | 44 | 8 | 9 | 11 | 13 | 15 | 16 |
+    | 80 | 10 | 11 | 13 | 15 | 17 | 18 |
+
+    | Gorger | 2 | 4 | 6 | 8 | 10 | 12 |
+    |---|---|---|---|---|---|---|
+    | 13 | 10 | 11 | 12 | 12 | 16 | 18 |
+    | 21 | 8 | 9 | 11 | 13 | 13 | 16 |
+    | 44 | 8 | 9 | 11 | 12 | 14 | 15 |
+    | 80 | 9 | 11 | 13 | 13 | 15 | 17 |
 
   - Between measured points the lookup interpolates and rounds down; outside them it takes the nearest edge. At the ideal count a refinery earns about 11,000 shards a minute, which empties a 3000 a tile field in roughly 0.3 minutes a tile: a 13 tile field in about 4 minutes, 21 in 6, 44 in 12, 80 in 22 to 25.
 - **AI-43**: The AI keeps the **ideal hauler count** (ECO-10) on each field it mines, for that field's size and pad distance. This replaces the old cap of three a refinery and at most eight (AI-18 amended). A field is not overfilled once its remaining shards would run out before a new hauler paid back its cost.

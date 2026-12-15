@@ -56,7 +56,7 @@ function traits(d: UnitDef): string {
   if (d.aura) t.push(`aura +${d.aura.pct}% dmg ${d.aura.range} tiles`);
   if (d.boost) t.push(`boost +${d.boost.pct}% dmg ${d.boost.range} tiles`);
   if (d.resonant) t.push('resonant');
-  if (d.choir) t.push(`choir ${d.choir} tiles`);
+  if (d.link) t.push(`link ${d.link} tiles`);
   if (d.shatter) t.push(`shatter ${d.shatter}%`);
   if (d.repair) t.push(`repair ${d.repair.rate}/s${d.repair.area ? ' area' : ''} ${d.repair.range} tiles`);
   if (d.capacity) t.push(`carries ${d.capacity} shards`);

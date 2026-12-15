@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SUPERWEAPON_ARMY, SUPERWEAPON_HAULERS, type Personality } from '../../src/ai/ai';
+import { STRIKE_HOLD, SUPERWEAPON_ARMY, SUPERWEAPON_HAULERS, type Personality } from '../../src/ai/ai';
 import { DIFFICULTIES, printTally } from './levels';
 import type { MatchResult } from '../../src/ai/harness';
 import { playMatches } from './pool';
 import { mapIdOf } from '../../src/data/maps';
-import type { Faction } from '../../src/data/defs';
+import { BUILDING_DEFS, type Faction } from '../../src/data/defs';
 import { aiRules, rulesLine } from './aiRules';
 
 /**
@@ -26,12 +26,13 @@ const SIDES = [
 ] as const;
 
 /**
- * Ten minutes covers Raider's opening and Balanced's comparison. Doomsday needs longer for its strikes to land (the 8 s
+ * Twelve minutes covers Raider's harass squad's first twelve minutes (AI-14 as restated in spec 039; ten before round 10).
+ * Ten minutes covers Balanced's comparison. Doomsday needs longer for its strikes to land (the 8 s
  * sight linger, FOG-7, makes games last longer): twenty-four minutes since the Glare Skimmer (SKM-6) lets Balanced Vrax
  * hold off its tanks for longer, which left most games undecided at seventeen. `DOOMSDAY_MINUTES` overrides it for measuring.
  */
 const DOOMSDAY_MINUTES = Number(process.env['DOOMSDAY_MINUTES'] ?? 24);
-const SERIES_TICKS = { raider: 20 * 60 * 10, balanced: 20 * 60 * 10, doomsday: 20 * 60 * DOOMSDAY_MINUTES } as const;
+const SERIES_TICKS = { raider: 20 * 60 * 12, balanced: 20 * 60 * 10, doomsday: 20 * 60 * DOOMSDAY_MINUTES } as const;
 
 /** Player 0 plays `p` against a Balanced player 1, Medium against Medium, from every seed and side; cached per personality. */
 const cache = new Map<string, Promise<MatchResult[]>>();
@@ -44,6 +45,30 @@ function series(p: Personality): Promise<MatchResult[]> {
   return rs;
 }
 const never = (t: number): number => (t < 0 ? Infinity : t);
+/** The restated AI-14 (spec 039): Raider's first harassment sets out before this tick in every game. */
+const HARASS_BY = 20 * 60 * 6;
+
+/**
+ * Raider's harass squad in a series (AI-14 as restated in spec 039, AI-57, AI-58): the tally line, and the marks. Every
+ * game: its first harassment set out before minute 6. Summed: more than half of its harass targets in the first twelve
+ * minutes were the enemy economy, and its squads destroyed more value than they lost (the harness's SquadTrade).
+ */
+function harassMarks(rs: readonly MatchResult[]): { line: string; check: () => void } {
+  const targets = rs.reduce((s, r) => s + r.ai[0].harass.targets, 0);
+  const economy = rs.reduce((s, r) => s + r.ai[0].harass.economy, 0);
+  const destroyed = rs.reduce((s, r) => s + r.harass[0].destroyed, 0);
+  const lost = rs.reduce((s, r) => s + r.harass[0].lost, 0);
+  const line = `harass: first ${rs.map((r) => (r.ai[0].harass.firstAt / 1200).toFixed(2)).join(',')} min; sorties ${rs.map((r) => r.ai[0].harass.sorties).join(',')}; economy targets ${economy} of ${targets}; destroyed ${destroyed} lost ${lost}; pullbacks ${rs.reduce((s, r) => s + r.ai[0].harass.pullbacks, 0)}; Raider won ${rs.filter((r) => r.winner === 0).length} lost ${rs.filter((r) => r.winner === 1).length} of ${rs.length}; home retreats ${rs.map((r) => r.violations.map((v) => v.homeRetreat).join('/')).join(' ')}`;
+  const check = (): void => {
+    for (const r of rs) {
+      expect(r.ai[0].harass.firstAt).toBeGreaterThanOrEqual(0);
+      expect(r.ai[0].harass.firstAt).toBeLessThan(HARASS_BY);
+    }
+    expect(economy * 2).toBeGreaterThan(targets);
+    expect(destroyed).toBeGreaterThan(lost);
+  };
+  return { line, check };
+}
 /** AI-15: games shorter than this (12 minutes) end before Doomsday's superweapon can stand, so its strikes are counted only in longer ones. */
 const STRIKE_TIME = 20 * 60 * 12;
 
@@ -86,18 +111,12 @@ function techValue(r: MatchResult): { tech: number; all: number } {
 const techShare = (ms: MatchResult[]): number => ms.reduce((t, r) => t + techValue(r).tech / Math.max(1, techValue(r).all), 0) / Math.max(1, ms.length);
 
 describe('AI personalities in full matches', () => {
-  it('AI-14: Raider attacks before minute 4, mostly at the enemy economy in its first eight minutes', async () => {
-    const [rs, b] = await Promise.all([series('raider'), series('balanced')]);
-    for (const r of rs) {
-      expect(r.ai[0].firstWaveAt).toBeGreaterThanOrEqual(0);
-      expect(r.ai[0].firstWaveAt).toBeLessThan(20 * 60 * 4);
-    }
-    const early = rs.reduce((s, r) => s + r.ai[0].earlyWaves, 0);
-    const economy = rs.reduce((s, r) => s + r.ai[0].economyWaves, 0);
-    expect(economy * 2).toBeGreaterThan(early);
-    // Raider singles out the economy more than Balanced, whose waves go for whatever building is nearest.
-    const share = (ms: MatchResult[]): number => ms.reduce((t, r) => t + r.ai[0].economyWaves, 0) / Math.max(1, ms.reduce((t, r) => t + r.ai[0].earlyWaves, 0));
-    expect(share(rs)).toBeGreaterThan(share(b));
+  it('AI-14, AI-57, AI-58, HAR-14: Raider\'s harass squad sets out before minute 6 in every game, mostly at the enemy economy in its first twelve minutes, and destroys more than it loses; no AI retreats at home', async () => {
+    const rs = await series('raider');
+    const m = harassMarks(rs);
+    await printTally([`AI-14 raider (Aegis and Vrax): ${m.line}; ${rulesLine()}`]);
+    m.check();
+    for (const r of rs) expect(r.violations.map((v) => v.homeRetreat)).toEqual([0, 0]);
   }, LONG);
 
   it('AI-15, HAR-11, WLK-7: Doomsday techs up first, fields more tanks, artillery, walkers and heroes but keeps rifles, builds its superweapon only when strong, and wins its share', async () => {
@@ -136,29 +155,26 @@ describe('AI personalities in full matches', () => {
     const arrivals = d.filter((m) => m.ai[0].strikeAt >= 0).map((m) => never(m.ai[0].strikeArrival)).sort((x, y) => x - y);
     // Round 9 (#235): a long game Doomsday lost says nothing about its strike (seed 2 as Aegis: Balanced overran it while
     // its weapon's charge stalled for lack of power, full half a minute before the end), so only those it did not lose count.
-    const long = d.filter((m) => m.ticks >= STRIKE_TIME && m.winner !== 1);
+    // Round 10 (spec 039): nor does a game it won before its weapon could strike: built, charged and held STRIKE_HOLD
+    // with no wave closing in (seed 3 as Aegis with the AI-18 field floor: the Lance stood at tick 12 481 and the game
+    // was won at 18 983, before the earliest strike at 19 081).
+    const charge = (f: Faction): number => Object.values(BUILDING_DEFS).find((b) => b.faction === f && b.superweapon)?.superweapon?.charge ?? 0;
+    const tooSoon = (m: MatchResult, i: number): boolean => m.winner === 0 && m.ai[0].superweaponAt >= 0 && m.ai[0].strikeAt < 0 && m.ticks < m.ai[0].superweaponAt + charge(SIDES[i]![1][0]) + STRIKE_HOLD;
+    const long = d.filter((m, i) => m.ticks >= STRIKE_TIME && m.winner !== 1 && !tooSoon(m, i));
     expect(long.filter((m) => m.ai[0].strikeAt >= 0).length).toBeGreaterThanOrEqual(Math.min(2, long.length));
     if (arrivals.length > 0) expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
     // A fair opponent: it wins at least three of eight games against Balanced.
     expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(3);
   }, LONG);
 
-  it.runIf(SHARDBORN)('SHB-38: as Shardborn, Raider attacks before minute 4, mostly at the enemy economy in its first eight minutes, more so than Balanced', async () => {
+  it.runIf(SHARDBORN)('SHB-38, AI-14, AI-57: as Shardborn, Raider\'s harass squad of Choirs sets out before minute 6 in every game, mostly at the enemy economy in its first twelve minutes, and destroys more than it loses (its early-wave marks went with round 10)', async () => {
     const [rs, b] = await Promise.all([shbSeries('raider'), shbSeries('balanced')]);
-    const early = rs.reduce((s, r) => s + r.ai[0].earlyWaves, 0);
-    const economy = rs.reduce((s, r) => s + r.ai[0].economyWaves, 0);
-    const bEarly = b.reduce((s, r) => s + r.ai[0].earlyWaves, 0);
-    const bEconomy = b.reduce((s, r) => s + r.ai[0].economyWaves, 0);
+    const m = harassMarks(rs);
     await printTally([
-      `SHB-38 raider: first waves ${rs.map((r) => r.ai[0].firstWaveAt).join(',')}; economy waves ${economy} of ${early} early; balanced ${bEconomy} of ${bEarly}; Raider won ${rs.filter((r) => r.winner === 0).length} lost ${rs.filter((r) => r.winner === 1).length} of ${rs.length}; balanced won ${b.filter((r) => r.winner === 0).length} lost ${b.filter((r) => r.winner === 1).length} of ${b.length} (MATCH_SHARD=${process.env['MATCH_SHARD'] ?? '-'})`,
+      `SHB-38 raider: ${m.line}; balanced won ${b.filter((r) => r.winner === 0).length} lost ${b.filter((r) => r.winner === 1).length} of ${b.length} (MATCH_SHARD=${process.env['MATCH_SHARD'] ?? '-'})`,
     ]);
     if (shbSharded()) return;
-    for (const r of rs) {
-      expect(r.ai[0].firstWaveAt).toBeGreaterThanOrEqual(0);
-      expect(r.ai[0].firstWaveAt).toBeLessThan(20 * 60 * 4);
-    }
-    expect(economy * 2).toBeGreaterThan(early);
-    expect(economy / Math.max(1, early)).toBeGreaterThan(bEconomy / Math.max(1, bEarly));
+    m.check();
   }, LONG);
 
   it.runIf(SHARDBORN)('SHB-38: as Shardborn, Doomsday techs up before Balanced, fields more tanks, lenses, walkers and heroes but keeps Shardlings, and wins its share against Balanced Aegis and Vrax', async () => {

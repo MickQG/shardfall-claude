@@ -137,10 +137,11 @@ describe('harassment discipline (AI-40)', () => {
     }
   }, LONG);
 
-  it('AI-40: one that cannot catch them pushes toward them as one body, never past the leash, and falls back after 10 s if it keeps losing value', () => {
+  it('AI-40: one that cannot catch them pushes toward them as one body, never past the leash, and falls back after 10 s if it keeps losing value (rules.commit off)', () => {
     // Twelve rifle squads (1200) against a Skimmer (950) by the hit one: weaker, out-ranging, and nothing catches it.
     const skim: Foe[] = [{ kind: 'ali_skimmer', tx: 26, ty: 24 }];
-    const { g, who, ids, log, home, fog } = standing(many('hum_rifleman', 12), skim);
+    // Away from its base it still falls back; the bench stands within 16 tiles of its buildings, where it now commits (AI-54).
+    const { g, who, ids, log, home, fog } = standing(many('hum_rifleman', 12), skim, 16, { commit: false });
     expect(who.stats.harassResponses.push).toBe(1);
     expect(who.stats.harassResponses.chase).toBe(0);
     // All of them go, in one body (a concave) whose middle stays within the leash, no unit sent farther than

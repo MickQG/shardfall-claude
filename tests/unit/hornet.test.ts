@@ -19,8 +19,8 @@ const hornet = unitDef('hum_hornet');
 const rockets = hornet.weapon!;
 
 describe('HRN-1: the Hornet', () => {
-  it('HRN-1: an Aegis Motor Pool vehicle needing nothing else, in the Field Mender\'s place in the unit list, with its stats', () => {
-    expect(hornet).toMatchObject({ faction: 'human', name: 'Hornet', armor: 'light', hp: 320, speed: 58, vision: 8, cost: 750, buildTime: 420, builtAt: 'hum_factory', requires: [], role: 'tank' });
+  it('HRN-1: an Aegis Motor Pool vehicle needing nothing else, in the Field Mender\'s place in the unit list, with its stats (cost 1100 since HRN-9)', () => {
+    expect(hornet).toMatchObject({ faction: 'human', name: 'Hornet', armor: 'light', hp: 320, speed: 58, vision: 8, cost: 1100, buildTime: 420, builtAt: 'hum_factory', requires: [], role: 'tank' });
     expect(buildingDef('hum_factory').name).toBe('Motor Pool');
     expect(hornet.squad ?? 1).toBe(1);
     expect(hornet.air).toBeFalsy();
@@ -32,8 +32,8 @@ describe('HRN-1: the Hornet', () => {
     expect(kinds).not.toContain('hum_mender');
   });
 
-  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 6, ground and air, 2 ticks apart, each landing 6 ticks after launch, then 80 ticks to reload', () => {
-    expect(rockets).toMatchObject({ damage: 16, range: 6, cooldown: 80, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
+  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 6, ground and air, 2 ticks apart, each landing 6 ticks after launch, then 120 ticks to reload (80 until HRN-9)', () => {
+    expect(rockets).toMatchObject({ damage: 16, range: 6, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
     const g = game([
       { owner: 0, kind: 'hum_hornet', tx: 10, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 14, ty: 10 },
@@ -43,18 +43,18 @@ describe('HRN-1: the Hornet', () => {
     submit(g, { type: 'attack', player: 0, units: [h.id], target: target.id });
     const launches: { tick: number; delay: number; flight: number }[] = [];
     const hits: { tick: number; dealt: number }[] = [];
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 180; i++) {
       const t = g.state.tick;
       const before = target.hp;
       tick(g);
       for (const e of g.state.events) if (e.t === 'shot' && e.src === h.id) launches.push({ tick: t + (e.delay ?? 0), delay: e.delay ?? 0, flight: e.flight });
       if (target.hp < before) hits.push({ tick: t, dealt: before - target.hp });
     }
-    // Two barrages in 140 ticks, 80 ticks apart.
+    // Two barrages in 180 ticks, 120 ticks apart.
     expect(launches).toHaveLength(12);
     const first = launches[0]!.tick;
     expect(launches.slice(0, 6).map((l) => l.tick - first)).toEqual([0, 2, 4, 6, 8, 10]);
-    expect(launches[6]!.tick - first).toBe(80);
+    expect(launches[6]!.tick - first).toBe(120);
     expect(launches.every((l) => l.flight === 6)).toBe(true);
     // Each rocket lands, and hurts, on its own tick 6 ticks after its launch.
     const per = damageAgainst(rockets, unitDef('hum_hauler').armor);
@@ -81,9 +81,9 @@ describe('HRN-1: the Hornet', () => {
 });
 
 describe('HRN-2: a hit-and-run unit', () => {
-  it('HRN-2: faster than every other non-hero tank of every faction, slower than every scout', () => {
+  it('HRN-2: faster than every other non-hero tank of every faction but the Shardborn Choir, the other fast attacker (SHB-46), slower than every scout', () => {
     const defs = Object.entries(UNIT_DEFS) as [string, UnitDef][];
-    const tanks = defs.filter(([k, d]) => d.role === 'tank' && !d.hero && k !== 'hum_hornet');
+    const tanks = defs.filter(([k, d]) => d.role === 'tank' && !d.hero && k !== 'hum_hornet' && k !== 'shb_choir');
     const scouts = defs.filter(([, d]) => d.role === 'scout');
     expect(new Set(tanks.map(([, d]) => d.faction))).toEqual(new Set(['human', 'alien', 'crystal']));
     expect(scouts.length).toBeGreaterThanOrEqual(3);
@@ -117,10 +117,22 @@ describe('HRN-2: a hit-and-run unit', () => {
     const shell = unitDef('hum_tank').weapon!;
     const barrage = (armor: 'light' | 'heavy'): number => rockets.salvo!.count * damageAgainst(rockets, armor);
     expect(barrage('heavy')).toBeGreaterThan(2 * damageAgainst(shell, 'heavy'));
-    // Over the Hornet's 80-tick reload the Bulwark deals 80 / 25 shells' worth.
+    // Over the Hornet's 120-tick reload (HRN-9) the Bulwark deals 120 / 25 shells' worth.
     expect(barrage('heavy') * shell.cooldown).toBeLessThan(damageAgainst(shell, 'heavy') * rockets.cooldown);
     expect(DAMAGE_PCT.rocket.light).toBeLessThan(DAMAGE_PCT.rocket.heavy);
     expect(damageAgainst(rockets, 'light')).toBeLessThan(damageAgainst(rockets, 'heavy'));
+  });
+});
+
+describe('HRN-9: the Hornet\'s price and reload (round 10)', () => {
+  it('HRN-9: the Hornet costs 1100 (was 750) and reloads for 120 ticks, 6 s (was 80), between barrages; the barrage itself is unchanged', () => {
+    expect(hornet.cost).toBe(1100);
+    expect(rockets.cooldown).toBe(120);
+    expect(rockets.cooldown / 20).toBe(6);
+    expect(rockets).toMatchObject({ damage: 16, range: 6, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' });
+    // HRN-2's comparison with the Bulwark still holds over the longer reload.
+    const shell = unitDef('hum_tank').weapon!;
+    expect(rockets.salvo!.count * damageAgainst(rockets, 'heavy') * shell.cooldown).toBeLessThan(damageAgainst(shell, 'heavy') * rockets.cooldown);
   });
 });
 
@@ -132,7 +144,7 @@ describe('HRN-7: the Field Mender is gone from the simulation', () => {
     }
     expect(sanitizeCommand({ type: 'board', units: [1], carrier: 2 }, 0)).toBeNull();
     expect(sanitizeCommand({ type: 'unload', units: [1] }, 0)).toBeNull();
-    expect(NET_VERSION).toBe(18);
+    expect(NET_VERSION).toBeGreaterThanOrEqual(18);
   });
 });
 

@@ -7,6 +7,12 @@ import { FP, maxHpOf, type Game } from '../../src/sim';
 import { ai, base, centreOf, LONG, many, reinforce, run, runUntil, teleport, tile, type Foe } from './aiWaveBench';
 
 /**
+ * The bench's staging point lies within 16 tiles of its buildings, where since round 10 the AI commits to its defence and
+ * never retreats (AI-54, HAR-14): the retreat rules are judged there with the old defence, as they still hold away from it.
+ */
+const OLD_DEFENCE = { commit: false } as const;
+
+/**
  * Judging strength, retreat and regroup (AI-35 to AI-38): the pure rules (strength.ts, retreat.ts) and the AI on the wave
  * bench (aiWaveBench.ts: a small human base on seed 6, its army at its staging point, what it sees put in its snapshot).
  */
@@ -86,10 +92,10 @@ describe('overwhelmed (AI-36)', () => {
     expect(even.who.stats.retreats).toBe(0);
   }, LONG);
 
-  it('AI-36: standing units answering an attack (AI-34) retreat when overwhelmed, and so does the army pulled home by base defence (AI-7)', () => {
+  it('AI-36: standing units answering an attack (AI-34) retreat when overwhelmed, and so does the army pulled home by base defence (AI-7), with the old defence (rules.commit off; AI-54 commits within 16 tiles of its buildings, where this bench stands)', () => {
     // Six rifle squads at the staging point (one hurt, 580) hit by four Spitters (880): overwhelmed.
     const g = base({ army: many('hum_rifleman', 6) });
-    const who = ai();
+    const who = ai('balanced', OLD_DEFENCE);
     const fog: Foe[] = [...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: 70 + (i % 4), ty: 40 + Math.floor(i / 4) }));
     run(g, who, 8, fog);
     const ids = g.state.units.filter((u) => u.owner === 0 && u.kind === 'hum_rifleman').map((u) => u.id);
@@ -102,7 +108,7 @@ describe('overwhelmed (AI-36)', () => {
     // Base defence: twelve Brutes by its refinery against six Bulwarks: it does not attack-move into them, it falls back.
     const home = (brutes: number) => {
       const b = base({ army: many('hum_tank', 6) });
-      const w = ai();
+      const w = ai('balanced', OLD_DEFENCE);
       const raid: Foe[] = [...Array(brutes)].map((_, i) => ({ kind: 'ali_brute', tx: 16 + (i % 4), ty: 13 + Math.floor(i / 4) }));
       const log = run(b, w, 8, [...raid, ...fog]);
       return { w, log };
@@ -158,10 +164,10 @@ describe('retreat (AI-37)', () => {
     expect(retreatStep(quiet, 100 + RETREAT_CLEAR, { x: 20, y: 30 }, to, false)).toEqual({ act: 'done' });
   });
 
-  it('AI-37: an overwhelmed group that can outrun the enemy runs with a plain move; one that cannot makes a fighting retreat in hops', () => {
+  it('AI-37: an overwhelmed group that can outrun the enemy runs with a plain move; one that cannot makes a fighting retreat in hops (away from its base: the old defence here, as AI-36)', () => {
     const play = (army: string[], attackers: Foe[]) => {
       const g = base({ army });
-      const who = ai();
+      const who = ai('balanced', OLD_DEFENCE);
       const fog: Foe[] = [...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: 70 + (i % 4), ty: 40 + Math.floor(i / 4) }));
       run(g, who, 8, fog);
       const ids = g.state.units.filter((u) => u.owner === 0 && unitDef(u.kind).weapon).map((u) => u.id);
@@ -194,7 +200,7 @@ describe('retreat (AI-37)', () => {
     // The pure rule's choice is the same for any faction, so the bench's Aegis AI is given Vrax units.
     const play = (army: string[], rules?: Partial<typeof DEFAULT_RULES>) => {
       const g = base({ army });
-      const who = ai('balanced', rules);
+      const who = ai('balanced', { ...OLD_DEFENCE, ...rules });
       const fog: Foe[] = [...Array(8)].map((_, i) => ({ kind: 'ali_brute', tx: 70 + (i % 4), ty: 40 + Math.floor(i / 4) }));
       run(g, who, 8, fog);
       const ids = g.state.units.filter((u) => u.owner === 0 && unitDef(u.kind).weapon).map((u) => u.id);

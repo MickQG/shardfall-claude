@@ -54,7 +54,8 @@ export function base(o: Base = {}): Game {
 }
 
 /** The bench's AI: one standing scout (AI-21 without rules.twoScouts), so the second does not take a unit from the army it is given. */
-export const ai = (personality: Personality = 'balanced', rules?: Partial<AiRules>, seed = SEED): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, seed, personality, { rules: { twoScouts: false, ...rules } });
+/** Raider on this bench plays its old raids (AI-14, AI-27 a): its harass squad (AI-57) is off. */
+export const ai = (personality: Personality = 'balanced', rules?: Partial<AiRules>, seed = SEED): AI => new AI(0, 'human', DIFFICULTIES.hard, MAP, seed, personality, { rules: { twoScouts: false, harassSquad: false, ...rules } });
 export const many = (kind: string, n: number): string[] => [...Array(n)].map(() => kind);
 
 /** An enemy unit it sees, at a tile. */

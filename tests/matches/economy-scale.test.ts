@@ -21,8 +21,12 @@ import { playMatches } from './pool';
 // The targets of AI-22 (production first), Medium against Medium:
 /** The second factory stands by this minute, at the median over every AI. */
 export const FACTORY2_BY = 3.5;
-/** Production buildings (barracks and factories) at minute 6, at the median, at least. */
-export const PRODUCTION_AT_6 = 6;
+/**
+ * Production buildings (barracks and factories) at minute 6, at the median, at least. Five since round 10 (was six):
+ * with haulers gathering half as fast (ECO-11) the median AI had five at minute 6 in two runs (and six to seven by
+ * minute 8), its second factory still by minute 2.6 (specs/039-round-10.md, Measurements).
+ */
+export const PRODUCTION_AT_6 = 5;
 /** HAR-2 violations per game, both AIs together, at most (the harness's own rule, scripts/harness.ts). */
 export const VIOLATIONS_PER_GAME = 2;
 
@@ -120,7 +124,7 @@ export function economyTally(rs: readonly MatchResult[]): EconomyTally {
       scaled: intact.filter(({ e }) => e.refineries >= 3 && e.haulers > 8).length,
     };
   });
-  const violations: Violations = { idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0 };
+  const violations: Violations = { idleHauler: 0, stuck: 0, powerOutage: 0, hoard: 0, undefended: 0, suicide: 0, lone: 0, homeRetreat: 0 };
   for (const r of rs) for (const v of r.violations) for (const k of Object.keys(violations) as (keyof Violations)[]) violations[k] += v[k];
   const len = lengthReport(rs.map((r) => r.ticks));
   const stood = (f: (log: EconomyLog) => number): { median: number; latest: number; never: number } => {
@@ -154,7 +158,7 @@ function report(t: EconomyTally, minutes: number): void {
 }
 
 describe('economy and production scale in full matches', () => {
-  it('AI-22: on every map and from both sides, the AI builds production first: its second factory by minute 3.5 and six production buildings by minute 6', async () => {
+  it('AI-22: on every map and from both sides, the AI builds production first: its second factory by minute 3.5 and five production buildings by minute 6', async () => {
     const started = Date.now();
     const rs = await playMatches(economyGames());
     const t = economyTally(rs);
