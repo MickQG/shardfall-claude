@@ -13,9 +13,12 @@ import { aiRules, rulesLine } from './aiRules';
  */
 
 const LONG = 1_500_000;
-/** Seeds `a-b` from PERSONALITY_SEEDS (default 1-4, eight games), each played from both sides; the Balance workflow measures more. */
-const [SEED_FROM, SEED_TO] = (process.env['PERSONALITY_SEEDS'] ?? '1-4').split('-').map(Number) as [number, number];
-// Eight games by default: Doomsday's superweapon is optional (AI-15), so it strikes in only some of them.
+/**
+ * Seeds `a-b` from PERSONALITY_SEEDS, each played from both sides: 1-12, 24 games, since round 12 (spec 041); 1-4, eight
+ * games, before. Eight games put Doomsday's share at the mercy of four seeds (2 of 8 on seeds 1-4, 11 of 24 on 1-12).
+ */
+const [SEED_FROM, SEED_TO] = (process.env['PERSONALITY_SEEDS'] ?? '1-12').split('-').map(Number) as [number, number];
+// Doomsday's superweapon is optional (AI-15), so it strikes in only some of them.
 const SIDES: readonly (readonly [number, readonly [Faction, Faction]])[] = Array.from({ length: SEED_TO - SEED_FROM + 1 }, (_, i) => SEED_FROM + i).flatMap(
   (seed) => [[seed, ['human', 'alien']], [seed, ['alien', 'human']]] as const,
 );
@@ -170,8 +173,8 @@ describe('AI personalities in full matches', () => {
     const long = d.filter((m, i) => m.ticks >= STRIKE_TIME && m.winner !== 1 && !tooSoon(m, i));
     expect(long.filter((m) => m.ai[0].strikeAt >= 0).length).toBeGreaterThanOrEqual(Math.min(2, long.length));
     if (arrivals.length > 0) expect(arrivals[Math.floor((arrivals.length - 1) / 2)]).toBeLessThanOrEqual(20 * 10);
-    // A fair opponent: it wins at least three of eight games against Balanced.
-    expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(3);
+    // A fair opponent: it wins at least three eighths of its games against Balanced (three of eight before round 12).
+    expect(d.filter((m) => m.winner === 0).length).toBeGreaterThanOrEqual(Math.ceil((3 * d.length) / 8));
   }, LONG);
 
   it.runIf(SHARDBORN)('SHB-38, AI-14, AI-57: as Shardborn, Raider\'s harass squad of Choirs sets out before minute 6 in every game, mostly at the enemy economy in its first twelve minutes, and destroys more than it loses (its early-wave marks went with round 10)', async () => {
