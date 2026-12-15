@@ -4,7 +4,7 @@ import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { angleDiff, bodyPose, gunYaw, readyToFire, restingMotion, turretOnBody, walkerFacing } from '../../src/render3d/motion';
 import { MAX_STEER, poseRig, rigTree, turretReach, walk, type RigDef, type RigPose, type RigTree } from '../../src/render3d/rig';
 import type { Shape } from '../../src/render3d/kit';
-import { PALADIN_SWIVEL, SKIMMER_HOVER, UNIT_RIGS } from '../../src/render3d/units3d';
+import { INFANTRY_FIGURE_SCALE, INFANTRY_KINDS, PALADIN_SWIVEL, SKIMMER_HOVER, UNIT_RIGS } from '../../src/render3d/units3d';
 import { kindStyle } from '../../src/render3d/factionStyle';
 
 const STILL: RigPose = { turret: 0, kick: 0, lunge: 0, pitch: 0, roll: 0, bob: 0, phase: 0, stride: 0, dist: 0, turnRate: 0, time: 0, reach: 0, walker: false };
@@ -172,7 +172,8 @@ describe('models do not clip', () => {
       for (const [name, pose] of poses) {
         for (const [key, d] of depths(t, ps, pose)) {
           const extra = (d - (rest.get(key) ?? 0)) * (def.scale ?? 1);
-          if (extra <= 0.03) continue;
+          // Infantry figures are drawn 1.3 times larger since round 11 (SQD-13): the same model, so the same allowance at their size.
+          if (extra <= 0.03 * (INFANTRY_KINDS.includes(kind) ? INFANTRY_FIGURE_SCALE : 1)) continue;
           // A barrel recoiling into its own mount is how a gun works (checked below to stay inside it).
           const [a, b] = key.split('|').map((x) => x.split('#')[0]);
           if (pose.kick > 0 && (a === 'barrel' || b === 'barrel') && ['turret', 'body', 'cradle', 'barrel'].includes(a === 'barrel' ? b! : a!)) continue;

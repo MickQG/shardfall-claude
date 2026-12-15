@@ -661,18 +661,24 @@ function flicker(): RigDef {
 export const CHOIR_RIM = 0.46;
 export const CHOIR_TOP = 0.1;
 export const CHOIR_BOTTOM = -0.07;
-/** Where the Choir's emitter crystal's point is, tiles before scale, at rest (pointing forward): its pulses leave here. */
-export const CHOIR_EMITTER: V3 = [0.68, -0.03, 0];
+/**
+ * Where the Choir's emitter's lowest point is, tiles before scale: the middle of the disk's underside (SHB-55). Its laser
+ * pulses leave here, straight down out of the saucer's belly and on to the target.
+ */
+export const CHOIR_EMITTER: V3 = [0, CHOIR_BOTTOM - 0.09, 0];
+/** The radius of the white-hot bead at the emitter's point, tiles before scale: its bottom is CHOIR_EMITTER. */
+const CHOIR_BEAD = 0.02;
 
 /**
- * Choir (SHB-49; owner, round 10: "a laser shooting fast attack unit ufo"): a flat faceted crystal saucer, far wider than
- * tall. Its top is a shallow eight-sided cone of teal crystal with a low pale canopy over its core and a star of violet and
- * pale facets round it; its edge is a team-coloured band; its underside glows teal and breathes. Under the front of the
- * rim hangs a long pink emitter crystal on a mount that turns to the target, each laser pulse leaving from its point. It
- * hovers high with a gentle bob and banks into its turns, as the other aircraft do.
+ * Choir (SHB-49, SHB-55; owner, round 10: "a laser shooting fast attack unit ufo"; round 11: "without the beak, but laser
+ * comes straight out from the bottom of the disk"): a flat faceted crystal saucer, far wider than tall. Its top is a
+ * shallow eight-sided cone of teal crystal with a low pale canopy over its core and a star of violet and pale facets round
+ * it; its edge is a team-coloured band; its underside glows teal and breathes. In the middle of the underside hangs a
+ * small glowing pink emitter, each laser pulse leaving from its lowest point; nothing sticks out past the rim. It hovers
+ * high with a gentle bob and banks into its turns, as the other aircraft do.
  */
 function choir(): RigDef {
-  const [ex, ey] = CHOIR_EMITTER;
+  const [, ey] = CHOIR_EMITTER;
   return {
     move: 'air',
     fly: SHB_FLY,
@@ -705,13 +711,15 @@ function choir(): RigDef {
         s.ring(0.32, 0.01, TEAL, { seg: 12, glow: true });
         return s;
       },
-      // The emitter: a dark mount under the middle, an arm to the front of the rim and the long pink crystal it fires from.
+      // The emitter (SHB-55): a dark collar in the middle of the underside and a short glowing pink crystal hanging from it,
+      // point down, ending in a white-hot bead whose bottom is where the pulses leave, the lowest point of the saucer.
+      // Round, so it looks the same however its mount turns.
       emitter: () => {
         const s = shape();
-        s.cyl(0.08, 0.03, SHARD_DEEP, { at: [0, CHOIR_BOTTOM - 0.01, 0], seg: 6 });
-        gem(s, [0.04, CHOIR_BOTTOM - 0.01, 0], [0.36, ey - 0.012, 0], 0.024, SHARD_DEEP, { tip: 0, seg: 4 });
-        gem(s, [0.3, ey, 0], [ex, ey, 0], 0.048, PINK, { base: 0.15, tip: 0.4, seg: 4 });
-        s.ball(0.034, CORE, { at: [0.36, ey, 0], seg: 4, glow: true });
+        const bead = ey + CHOIR_BEAD;
+        s.cyl(0.06, 0.02, SHARD_DEEP, { at: [0, CHOIR_BOTTOM - 0.008, 0], seg: 6 });
+        gem(s, [0, CHOIR_BOTTOM - 0.01, 0], [0, bead - 0.004, 0], 0.045, PINK, { base: 0.2, tip: 0.5, seg: 6, glow: true });
+        s.ball(CHOIR_BEAD, CORE, { at: [0, bead, 0], seg: 5, glow: true });
         return s;
       },
     },
@@ -722,7 +730,8 @@ function choir(): RigDef {
           geo: 'hull',
           kids: [
             { geo: 'glow', at: [0, CHOIR_BOTTOM - 0.004, 0], anim: { k: 'breathe', amp: 0.12, rate: 2.2 } },
-            { geo: 'emitter', anim: { k: 'turret' }, kids: [{ muzzle: true, at: [ex, ey, 0] }] },
+            // The emitter's mount turns to the target, so each pulse's flash points along its line (SHB-55).
+            { geo: 'emitter', anim: { k: 'turret' }, kids: [{ muzzle: true, at: [0, ey, 0] }] },
           ],
         },
       ],
