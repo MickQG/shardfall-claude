@@ -11,15 +11,16 @@ import { Rng } from '../sim';
 export type CommonName = 'zap' | 'rocket' | 'cannon' | 'slash' | 'laser' | 'lance' | 'rail' | 'boom' | 'pop' | 'bigboom' | 'crunch' | 'sw_launch' | 'sw_strike' | 'weld' | 'barrage';
 /**
  * World sounds only the Shardborn make (SHB-32): a prism beam's bounce, the Lens Arrays' joined Focus beam, Shatter's shard
- * patch, a building growing out of the ground and a Root Spire drawing shards up; and the Choir's laser pulse (SHB-50).
+ * patch, a building growing out of the ground and a Root Spire drawing shards up; the Choir's laser pulse (SHB-50); and the
+ * Heartstone's massive beam (LSR-3).
  */
-export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine' | 'colossus' | 'pulse';
+export type CrystalName = 'bounce' | 'focus' | 'shatter' | 'grow' | 'mine' | 'colossus' | 'pulse' | 'heartBeam';
 export type WorldName = CommonName | CrystalName;
 export type UiName = 'hover' | 'click' | 'built' | 'ready' | 'alert' | 'deny' | 'ack' | 'ackAttack';
 export type SoundName = WorldName | UiName;
 
 export const WORLD_SOUNDS: readonly CommonName[] = ['zap', 'rocket', 'cannon', 'slash', 'laser', 'lance', 'rail', 'boom', 'pop', 'bigboom', 'crunch', 'sw_launch', 'sw_strike', 'weld', 'barrage'];
-export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus', 'pulse'];
+export const CRYSTAL_ONLY: readonly CrystalName[] = ['bounce', 'focus', 'shatter', 'grow', 'mine', 'colossus', 'pulse', 'heartBeam'];
 /** Every world sound of the crystal palette (SHB-32). */
 export const CRYSTAL_SOUNDS: readonly WorldName[] = [...WORLD_SOUNDS, ...CRYSTAL_ONLY];
 export const UI_SOUNDS: readonly UiName[] = ['hover', 'click', 'built', 'ready', 'alert', 'deny', 'ack', 'ackAttack'];
@@ -188,8 +189,23 @@ const CRYSTAL: Record<WorldName, Recipe> = {
   slash: { layers: [cTap(1300, 0.04), osc('body', 'sine', 600, 450, 0, 0.07, 0.03, { ratios: [1, 2], attack: CRYSTAL_ATTACK }), cRing(480, undefined, 0.12, 0.014, 0.008)] },
   // The Splinter's shard volley: a heavier spinning shard that whirs away and rings.
   rocket: { layers: [cTap(800, 0.045), osc('body', 'sine', 450, 250, 0.004, 0.2, 0.04, { ratios: [1, 2], attack: 0.02 }), ...cBeat(350, 0.25, 0.016, 0.01)] },
-  // The Heartstone's blast leaving (spec 035): a deep resonant thump under a sung glass.
+  // A crystal cannon (AUD-6: every palette has every shared name; no Shardborn unit fires one since the Heartstone's beam,
+  // LSR-3): a deep resonant thump under a sung glass.
   cannon: { layers: [cTap(600, 0.06), cThump(120, 55, 0.25, 0.2), cBow(330, 220, 0.3, 0.04, 0.005, 'body', 0.1), ...cBeat(330, 0.5, 0.025, 0.01)] },
+  // The Heartstone's massive beam (LSR-3): a deep, powerful crystal beam, lower and louder than the Lens Array's held
+  // laser. A soft glass touch, a heavy low weight, a low glass and its fifth bowed and falling a little over the beam's
+  // half second, a dark low roar of light under them, and a low pair of glasses shimmering on as it fades.
+  heartBeam: {
+    layers: [
+      cTap(500, 0.06),
+      cThump(110, 45, 0.5, 0.22),
+      cBow(110, 98, 0.55, 0.07, 0.01, 'body', 0.15),
+      cBow(165, 147, 0.55, 0.05, 0.01, 'body', 0.15),
+      cBow(330, 294, 0.5, 0.025, 0.03, 'body', 0.2),
+      noise('body', [lp(900, 300)], 0.01, 0.5, 0.05, { attack: 0.03 }),
+      ...cBeat(220, 0.9, 0.03, 0.15),
+    ],
+  },
   // A Monolith or Heartstone falling (SHB-39): the body cracks with light, a bowed glass swelling and rising, then, as it
   // shatters (COLOSSUS_BURST), a great shatter, deeper and longer than any other death: a deep fall, a dark rush of
   // fragments a long while, and two low glasses ringing on.

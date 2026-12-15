@@ -267,7 +267,7 @@ describe('SHB-19: the Shardborn in the 3D match view', () => {
     expect(fx.particleCounts.glow).toBeGreaterThan(0);
     expect(fx.particleCounts.smoke).toBe(0);
     // Every Shardborn look stays within the brightest any shot may be (R3D-12).
-    for (const k of ['prism', 'lensBeam', 'focusBeam', 'shards', 'shardlets', 'crystalBlast'] as const) expect(LOOKS[k].intensity, k).toBeLessThanOrEqual(2.6);
+    for (const k of ['prism', 'lensBeam', 'focusBeam', 'shards', 'shardlets', 'heartBeam'] as const) expect(LOOKS[k].intensity, k).toBeLessThanOrEqual(2.6);
     // The Lens laser is soft (owner, 2026-12-05): dimmer than the pink prism beams, and the joined Focus beam still under the cap.
     expect(LOOKS.lensBeam.intensity).toBeLessThanOrEqual(1.2);
     expect(LOOKS.focusBeam.intensity).toBeLessThanOrEqual(1.6);
@@ -291,10 +291,10 @@ describe('SHB-45: the Shardborn beams charge before they fire', () => {
 
   it('SHB-45: every Shardborn unit whose shot is a beam charges a small glow at its muzzle before each shot, sized to the unit and shorter than its reload', () => {
     const beams = rigs.filter((r) => r.beam).map((r) => r.k).sort();
-    expect(beams).toEqual(['shb_facetguard', 'shb_flicker', 'shb_geode', 'shb_lens', 'shb_monolith']);
+    expect(beams).toEqual(['shb_facetguard', 'shb_flicker', 'shb_geode', 'shb_heartstone', 'shb_lens', 'shb_monolith']);
     for (const { k, def, beam } of rigs) {
       if (!beam) {
-        // The Heartstone hurls crystals, the Shardling and Splinter throw shards: no charge.
+        // The Shardling and Splinter throw shards: no charge.
         expect(def.charge, k).toBeUndefined();
         continue;
       }

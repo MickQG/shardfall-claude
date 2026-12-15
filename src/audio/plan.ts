@@ -7,10 +7,13 @@ export interface Sound {
   gain: number;
 }
 
-const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', rail: 'rail', prism: 'laser', laser: 'laser', lensFeed: 'laser' };
+const BY_WEAPON: Record<string, Sound['name']> = { pierce: 'zap', rocket: 'rocket', missile: 'rocket', blast: 'cannon', claw: 'slash', bite: 'slash', beam: 'laser', lance: 'lance', heartBeam: 'heartBeam', rail: 'rail', prism: 'laser', laser: 'laser', lensFeed: 'laser' };
 
 /** Kinds whose shots have a sound of their own, whatever their weapon type: the Hornet's barrage, one short launch a rocket (HRN-4). */
 export const SHOT_BY_KIND: Readonly<Record<string, Sound['name']>> = { hum_hornet: 'barrage' };
+
+/** How much louder the Heartstone's massive beam (LSR-3) sounds than any other shot. */
+export const HEART_BEAM_GAIN = 1.6;
 
 /** How loud a repair drone's crackle is against the Monolith's heal (DRN-3): quieter, as three drones per Motor Pool crackle at once. */
 export const DRONE_MEND_GAIN = 0.45;
@@ -48,13 +51,12 @@ export function soundFor(e: SimEvent, viewer: number): Sound {
 /**
  * The name of a Shardborn shot in the crystal palette (SHB-32): a prism beam and its bounce, the Lens Array's held laser and
  * the Focus beam its feeders join, the Choir's laser pulses (a `laser` shot that does not hold, one sound each, SHB-50), the
- * Geode's and Monolith's rail beams, the Heartstone's blasts (`beam`), the shard volleys.
+ * Geode's and Monolith's rail beams, the Heartstone's massive beam (LSR-3), the shard volleys.
  */
 function crystalShot(e: Extract<SimEvent, { t: 'shot' }>, base: WorldName): WorldName {
   if (e.bounce) return 'bounce';
   if (e.weapon === 'lensFeed' || (e.focus ?? 1) > 1) return 'focus';
   if (e.weapon === 'laser') return (e.hold ?? 0) > 0 ? 'lance' : 'pulse';
-  if (e.weapon === 'beam') return 'cannon';
   return base;
 }
 
@@ -86,7 +88,8 @@ export function worldSoundFor(e: SimEvent, viewer: number, who: SoundWho): World
       const k = who.kindOf(e.src);
       const faction = k ? factionOfKind(k) : who.factionOf(e.owner);
       // A feeding lens's beam is quieter than the Focus beam it joins (SHB-14).
-      const gain = e.weapon === 'lensFeed' ? base.gain * 0.5 : base.gain;
+      // The Heartstone's massive beam is louder than any other shot (LSR-3).
+      const gain = e.weapon === 'lensFeed' ? base.gain * 0.5 : e.weapon === 'heartBeam' ? base.gain * HEART_BEAM_GAIN : base.gain;
       const own = k ? SHOT_BY_KIND[k] : undefined;
       return { ...base, gain, name: own ?? (faction === 'crystal' ? crystalShot(e, base.name) : base.name), at, size: 1, faction };
     }
