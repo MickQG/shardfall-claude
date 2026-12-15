@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, homeFields } from '../../src/ai/ai';
 import { DIFFICULTIES } from './levels';
 import { aiRules } from './aiRules';
-import type { Faction } from '../../src/data/defs';
+import { unitDef, type Faction } from '../../src/data/defs';
 import { MAPS, mapStarts, skirmishConfig, type MapId } from '../../src/data/maps';
 import { createGame, FP, snapshot, submit, tick } from '../../src/sim';
 
@@ -13,6 +13,32 @@ import { createGame, FP, snapshot, submit, tick } from '../../src/sim';
 
 /** A side that lost this many haulers to the enemy on one home field from minute 4 on had that field overrun. */
 const OVERRUN_LOSSES = 2;
+
+/**
+ * A home field with this many armed enemy units within ARMY_REACH tiles of its tiles, at any check from minute 4 on, had an
+ * enemy army on it (round 11, spec 040): its haulers flee rather than die there (AI-52), so OVERRUN_LOSSES alone missed
+ * it, and such a field says nothing about how the AI shares its haulers out or how well they work.
+ */
+const ARMY_ON = 6;
+const ARMY_REACH = 3;
+
+/** For each player, for each home field: whether an enemy army (ARMY_ON armed units) stands on it or within ARMY_REACH tiles. */
+function armyOnFields(g: ReturnType<typeof createGame>, fields: Set<number>[][], W: number): boolean[][] {
+  return fields.map((fs, owner) =>
+    fs.map((f) => {
+      let n = 0;
+      for (const u of g.state.units) {
+        if (u.owner === owner || !unitDef(u.kind).weapon) continue;
+        const tx = Math.floor(u.x / FP);
+        const ty = Math.floor(u.y / FP);
+        let near = false;
+        for (let dy = -ARMY_REACH; dy <= ARMY_REACH && !near; dy++) for (let dx = -ARMY_REACH; dx <= ARMY_REACH && !near; dx++) near = f.has((ty + dy) * W + tx + dx);
+        if (near && ++n >= ARMY_ON) return true;
+      }
+      return false;
+    }),
+  );
+}
 
 /**
  * Distinct haulers each player had on each of its two home fields between minutes 5 and 6 of a Medium game. There is
@@ -31,11 +57,13 @@ function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): numbe
   // Haulers standing on one of their own home fields last tick, by id: [owner, field]. One gone the next tick was killed there.
   let standing = new Map<number, [number, number]>();
   const lost = fields.map((fs) => fs.map(() => 0));
+  let army = false;
   for (let t = 0; t < 20 * 60 * 6; t++) {
     for (const [p, ai] of ais.entries()) if ((t + p * 7) % ai.diff.thinkEvery === 0) for (const c of ai.think(snapshot(g, p))) submit(g, c);
     tick(g);
     if (g.state.over) return 'over before minute 6';
     if (t < 20 * 60 * 4) continue;
+    if (t % 20 === 0 && armyOnFields(g, fields, W).some((fs) => fs.some(Boolean))) army = true;
     const now = new Map<number, [number, number]>();
     const alive = new Set<number>();
     for (const u of g.state.units) {
@@ -51,7 +79,7 @@ function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): numbe
     for (const [id, [owner, k]] of standing) if (!alive.has(id)) lost[owner]![k]!++;
     standing = now;
   }
-  if (lost.some((fs) => fs.some((n) => n >= OVERRUN_LOSSES))) return 'a home field was overrun';
+  if (army || lost.some((fs) => fs.some((n) => n >= OVERRUN_LOSSES))) return 'a home field was overrun';
   return on.map((fs) => fs.map((s) => s.size));
 }
 
@@ -100,6 +128,7 @@ describe('AI economy in full matches', () => {
     const factions: [Faction, Faction] = ['human', 'alien'];
     // The first seed whose game reaches minute 6 (round 10): with slower gathering (ECO-11) seed 1 is won by a rush
     // before then, and a game that ends in the window measures the loser's idle haulers, not how well haulers work.
+    // Since round 11, also with no enemy army on a home field from minute 4 (ARMY_ON).
     for (const seed of SEEDS) {
       const cfg = skirmishConfig(seed, { map, factions });
       const g = createGame(cfg);
@@ -109,9 +138,11 @@ describe('AI economy in full matches', () => {
       const seen = new Map<number, Set<number>>();
       let at5 = 0;
       let haulerTicks = 0;
+      let army = false;
       for (let t = 0; t < 20 * 60 * 6 && !g.state.over; t++) {
         for (const [p, ai] of ais.entries()) if ((t + p * 7) % ai.diff.thinkEvery === 0) for (const c of ai.think(snapshot(g, p))) submit(g, c);
         tick(g);
+        if (t >= 20 * 60 * 4 && t % 20 === 0 && armyOnFields(g, fields, W).some((fs) => fs.some(Boolean))) army = true;
         if (t === 20 * 60 * 5) at5 = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0);
         if (t <= 20 * 60 * 5) continue;
         haulerTicks += g.state.units.filter((u) => u.kind === 'hum_hauler' || u.kind === 'ali_gorger').length;
@@ -125,6 +156,11 @@ describe('AI economy in full matches', () => {
       }
       if (g.state.over) {
         console.log(`ECO-8 seed ${seed}: over before minute 6`);
+        continue;
+      }
+      // An enemy army on a home field (round 11): its haulers flee, so the window measures the siege, not the haulers.
+      if (army) {
+        console.log(`ECO-8 seed ${seed}: a home field was overrun`);
         continue;
       }
       const income = g.state.players.reduce((a, p) => a + p.stats.shardsGathered, 0) - at5;
