@@ -40,10 +40,12 @@ import { createGame, snapshot } from '../../src/sim';
  * tick 8259. Owner's round 12 (issue #241): since the Hornet's reach of 7 (HRN-10), the Choir's of 7.5 (SHB-56), laser at
  * 100% against heavy armour and structures with the Glare Skimmer's lance doing laser damage (LSR-1) and the Heartstone's
  * single beam (LSR-2), 84928335, the Aegis win at tick 8102; since the Hornet and the Glare Skimmer take 30 s to build
- * (HRN-11, SKM-8; owner's round 12, issue #241), the Aegis win at tick 8322 (AEGIS_VRAX_TICKS).
+ * (HRN-11, SKM-8; owner's round 12, issue #241), 1090838502, the Aegis win at tick 8322; since the Hornet reloads in 5 s
+ * (HRN-12) and the Choir fires 22 x 4 every 4 s (SHB-58; owner's round 12, issue #241), running all 9000 ticks (AEGIS_VRAX_TICKS)
+ * with Aegis ahead at the cut-off (winner 0).
  */
-const AEGIS_VRAX_HASH = 1090838502;
-const AEGIS_VRAX_TICKS = 8322;
+const AEGIS_VRAX_HASH = 2589186157;
+const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {

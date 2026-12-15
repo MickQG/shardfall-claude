@@ -963,11 +963,11 @@ describe('The Monolith carries the old Choir\'s aura (SHB-47)', () => {
 describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
   const choirDef = unitDef('shb_choir');
 
-  it('SHB-46, SHB-57: a high-flying Shardborn aircraft from the Geode Forge: 500 hit points since SHB-57 (was 300), speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 600 ticks since SHB-57 (was 420), AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 7.5 since SHB-56 (was 5), ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
+  it('SHB-46, SHB-57: a high-flying Shardborn aircraft from the Geode Forge: 500 hit points since SHB-57 (was 300), speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 600 ticks since SHB-57 (was 420), AI role tank, resonant, no shatter; four laser pulses 3 ticks apart (22 damage since SHB-58, 18 before), range 7.5 since SHB-56 (was 5), ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
     expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 500, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
-    expect(choirDef.weapon).toEqual({ damage: 18, range: 7.5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
+    expect(choirDef.weapon).toEqual({ damage: 22, range: 7.5, cooldown: 80, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });
     expect(choirDef.weapon!.flight).toBeUndefined();
     // No heal, no boost, no link widening: those are the Monolith's now (SHB-47).
     expect(choirDef.repair).toBeUndefined();
@@ -999,10 +999,10 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
       t.cooldown = 1_000_000;
     }
     const per = damageAgainst(choirDef.weapon!, 'heavy');
-    expect(per).toBe(Math.floor((18 * DAMAGE_PCT.laser.heavy) / 100));
+    expect(per).toBe(Math.floor((22 * DAMAGE_PCT.laser.heavy) / 100));
     const first = fired[0]!;
     expect(fired.slice(0, 4).map((x) => x - first)).toEqual([0, 3, 6, 9]);
-    expect(fired[4]! - first).toBe(90);
+    expect(fired[4]! - first).toBe(80);
     // Each pulse hurts on its own launch tick (no flight).
     expect(hits.slice(0, 4)).toEqual(fired.slice(0, 4));
   });
@@ -1027,7 +1027,7 @@ describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
       attack(g, [one(g, 'shb_choir')], f);
       for (let i = 0; i < 40 && f.hp === 1_000_000; i++) run(g, 1);
       expect(1_000_000 - f.hp).toBe(damageAgainst(choirDef.weapon!, 'air'));
-      expect(damageAgainst(choirDef.weapon!, 'air')).toBe(18);
+      expect(damageAgainst(choirDef.weapon!, 'air')).toBe(22);
     } finally {
       flickerDef.hitOnlyBy = limit;
     }

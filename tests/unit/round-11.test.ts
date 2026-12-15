@@ -32,11 +32,11 @@ const brawl = (n: number): { hornets: Unit[]; choirs: Unit[] } => {
 };
 
 describe('The Choir in round 11 (SHB-53, SHB-54)', () => {
-  it('SHB-53: the Choir costs 1100 and deals as much damage per second as the Hornet: four 18-damage pulses every 90 ticks, 16 a second', () => {
+  it('SHB-53, SHB-58, HRN-12: the Choir costs 1100; since round 12 its four 22-damage pulses every 80 ticks deal 22 a second, the Hornet\'s six 16-damage rockets every 100 ticks 19.2 (both 16 in round 11)', () => {
     expect(unitDef('shb_choir').cost).toBe(1100);
-    expect(unitDef('shb_choir').weapon).toMatchObject({ damage: 18, cooldown: 90, salvo: { count: 4, gap: 3 } });
-    expect(dps('shb_choir')).toBe(16);
-    expect(dps('shb_choir')).toBe(dps('hum_hornet'));
+    expect(unitDef('shb_choir').weapon).toMatchObject({ damage: 22, cooldown: 80, salvo: { count: 4, gap: 3 } });
+    expect(dps('shb_choir')).toBe(22);
+    expect(dps('hum_hornet')).toBeCloseTo(19.2, 6);
     expect(NET_VERSION).toBeGreaterThanOrEqual(20);
   });
 
@@ -48,12 +48,12 @@ describe('The Choir in round 11 (SHB-53, SHB-54)', () => {
   });
 
   // Restated for round 12: with the Choir's 500 hit points (SHB-57) the Hornet wins with 152 of its 320 left, not more
-  // than half; more than two fifths.
-  it('SHB-54, SHB-57: one Hornet beats one Choir with more than two fifths of its hit points left (more than half before SHB-57)', () => {
+  // than half; more than two fifths, then (SHB-58, HRN-12) exactly two fifths: more than a third.
+  it('SHB-54, SHB-57: one Hornet beats one Choir with more than a third of its hit points left (more than half before SHB-57, two fifths before SHB-58)', () => {
     const { hornets, choirs } = brawl(1);
     expect(choirs).toHaveLength(0);
     expect(hornets).toHaveLength(1);
-    expect(hornets[0]!.hp).toBeGreaterThan((2 * unitDef('hum_hornet').hp) / 5);
+    expect(hornets[0]!.hp).toBeGreaterThan(unitDef('hum_hornet').hp / 3);
   });
 
   it('SHB-54: three Hornets beat three Choirs losing at most one', () => {

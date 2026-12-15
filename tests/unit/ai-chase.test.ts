@@ -78,6 +78,8 @@ interface Played {
   firstAt: number;
   /** Its army units ordered to attack-move at the raiders. */
   sent: Set<number>;
+  /** The kind of each unit in `sent`, read when it was sent (it may have died since: HRN-12's faster Hornet). */
+  kinds: Map<number, string>;
   /** Ticks from the start to the first hit on its hauler or refinery, or -1. */
   hitAt: number;
   /** Ticks from that first hit to the first attack-move at the raiders, or -1. */
@@ -91,6 +93,7 @@ function play(b: Bench, ticks: number, script: Script | ((t: number) => Script),
   let firstAt = -1;
   let hitAt = -1;
   const sent = new Set<number>();
+  const kinds = new Map<number, string>();
   const hp = (): number => (s.units.find((u) => u.id === b.hauler)?.hp ?? 0) + (s.buildings.find((x) => x.id === b.refinery)?.hp ?? 0);
   let was = hp();
   for (let i = 0; i < ticks; i++) {
@@ -117,14 +120,18 @@ function play(b: Bench, ticks: number, script: Script | ((t: number) => Script),
         const ids = c.units.filter((id) => b.army.includes(id));
         if (ids.length === 0) continue;
         if (firstAt < 0) firstAt = s.tick - from;
-        for (const id of ids) sent.add(id);
+        for (const id of ids) {
+          sent.add(id);
+          const kind = s.units.find((u) => u.id === id)?.kind;
+          if (kind !== undefined) kinds.set(id, kind);
+        }
       }
     }
     tick(g);
     if (hitAt < 0 && hp() < was) hitAt = s.tick - from;
     was = hp();
   }
-  return { log, firstAt, sent, hitAt, answer: firstAt >= 0 && hitAt >= 0 ? Math.max(0, firstAt - hitAt) : -1 };
+  return { log, firstAt, sent, kinds, hitAt, answer: firstAt >= 0 && hitAt >= 0 ? Math.max(0, firstAt - hitAt) : -1 };
 }
 
 /** Raiders still alive within GUARD_LEASH tiles of the AI's economy (its buildings' footprints and haulers). */
@@ -152,7 +159,7 @@ describe('raiders on its economy are chased away (AI-60)', () => {
     expect(p.answer).toBeGreaterThanOrEqual(0);
     expect(p.answer).toBeLessThanOrEqual(3 * SECONDS);
     // Units slower than the Hornets (58) went too: a raider that keeps firing has to stand within their reach.
-    const kinds = [...p.sent].map((id) => b.g.state.units.find((u) => u.id === id)?.kind ?? '');
+    const kinds = [...p.kinds.values()];
     expect(p.sent.size).toBeGreaterThanOrEqual(3);
     expect(b.who.stats.chases).toBeGreaterThanOrEqual(1);
     expect(kinds.some((k) => unitDef(k).speed < unitDef('hum_hornet').speed)).toBe(true);

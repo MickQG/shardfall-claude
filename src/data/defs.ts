@@ -301,7 +301,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
     // Its rockets track vehicles but fly unguided at infantry (HRN-8; owner, round 9).
     // Range 7 (was 6) since HRN-10 (owner, round 12).
-    weapon: { damage: 16, range: 7, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
+    weapon: { damage: 16, range: 7, cooldown: 100, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
   },
   // Aegis heavy infantry (HVY-1; owner, round 7): a pair of chrome battle robots with blaster arms (round 8), trained at the Garrison once a
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).

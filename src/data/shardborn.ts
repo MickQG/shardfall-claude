@@ -115,7 +115,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // damage per second as the Hornet, which counters it (SHB-54).
   // Range 7.5 (was 5) since SHB-56 (owner, round 12); 500 hit points (was 300) and 30 s to build (was 420 ticks) since
   // SHB-57 (owner, round 12: "change choir hp to 500. choir, skimmer and hornet takes 30 seconds to build").
-  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 500, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 18, range: 7.5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
+  shb_choir: { faction: f, name: 'Choir', speed: 60, hp: 500, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, hitOnlyBy: HIGH_FLYER, firesMoving: true, role: 'tank', ...r, weapon: { damage: 22, range: 7.5, cooldown: 80, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } } },
   // Shardborn heavy infantry (HVY-1; owner, round 7): a crystal-clad pair with crystal lances, trained at the Facet Garden
   // once a Resonance Vault stands. Tanks and walkers cannot crush it (HVY-2). Rail, not prism: it stops armour (HVY-3).
   // Too small to shatter (SHB-11).

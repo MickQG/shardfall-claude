@@ -32,8 +32,8 @@ describe('HRN-1: the Hornet', () => {
     expect(kinds).not.toContain('hum_mender');
   });
 
-  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 7 since HRN-10 (was 6), ground and air, 2 ticks apart, each landing 6 ticks after launch, then 120 ticks to reload (80 until HRN-9)', () => {
-    expect(rockets).toMatchObject({ damage: 16, range: 7, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
+  it('HRN-1: its weapon is a barrage of six rockets, 16 damage each, range 7 since HRN-10 (was 6), ground and air, 2 ticks apart, each landing 6 ticks after launch, then 100 ticks to reload since HRN-12 (120 since HRN-9, 80 before)', () => {
+    expect(rockets).toMatchObject({ damage: 16, range: 7, cooldown: 100, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 } });
     const g = game([
       { owner: 0, kind: 'hum_hornet', tx: 10, ty: 10 },
       { owner: 1, kind: 'hum_hauler', tx: 14, ty: 10 },
@@ -50,11 +50,11 @@ describe('HRN-1: the Hornet', () => {
       for (const e of g.state.events) if (e.t === 'shot' && e.src === h.id) launches.push({ tick: t + (e.delay ?? 0), delay: e.delay ?? 0, flight: e.flight });
       if (target.hp < before) hits.push({ tick: t, dealt: before - target.hp });
     }
-    // Two barrages in 180 ticks, 120 ticks apart.
+    // Two barrages in 180 ticks, 100 ticks apart (HRN-12).
     expect(launches).toHaveLength(12);
     const first = launches[0]!.tick;
     expect(launches.slice(0, 6).map((l) => l.tick - first)).toEqual([0, 2, 4, 6, 8, 10]);
-    expect(launches[6]!.tick - first).toBe(120);
+    expect(launches[6]!.tick - first).toBe(100);
     expect(launches.every((l) => l.flight === 6)).toBe(true);
     // Each rocket lands, and hurts, on its own tick 6 ticks after its launch.
     const per = damageAgainst(rockets, unitDef('hum_hauler').armor);
@@ -125,10 +125,10 @@ describe('HRN-2: a hit-and-run unit', () => {
 });
 
 describe('HRN-9: the Hornet\'s price and reload (round 10)', () => {
-  it('HRN-9: the Hornet costs 1100 (was 750) and reloads for 120 ticks, 6 s (was 80), between barrages; the barrage itself is unchanged', () => {
+  it('HRN-9, HRN-12: the Hornet costs 1100 (was 750) and reloads for 100 ticks, 5 s (6 s from HRN-9, 4 s before), between barrages; the barrage itself is unchanged', () => {
     expect(hornet.cost).toBe(1100);
-    expect(rockets.cooldown).toBe(120);
-    expect(rockets.cooldown / 20).toBe(6);
+    expect(rockets.cooldown).toBe(100);
+    expect(rockets.cooldown / 20).toBe(5);
     expect(rockets).toMatchObject({ damage: 16, range: 7, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' });
     // HRN-2's comparison with the Bulwark still holds over the longer reload.
     const shell = unitDef('hum_tank').weapon!;
