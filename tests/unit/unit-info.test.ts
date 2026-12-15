@@ -76,9 +76,12 @@ describe('unit info cards', () => {
     expect(vs('crystal', 'crystal', 'Flicker').weak).not.toContain('Flicker');
   });
 
-  it('SKM-1, INF-2, INF-3, INF-4: the Glare Skimmer card: a very tough, long-range anti-armour unit, strong against heavy armour, ground only', () => {
+  it('SKM-1, INF-2, INF-3, INF-4, LSR-1: the Glare Skimmer card: a very tough, long-range anti-armour unit, strong against heavy armour and (laser at 100%) buildings, ground only', () => {
     expect(card('alien', 'Glare Skimmer')).toMatchObject({ cost: 1000, role: 'Anti-armour', toughness: 'Very tough', speed: 'Average', range: 'Long', hitsAir: false, regenerates: true, canAttack: true });
-    expect(card('alien', 'Glare Skimmer').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] }]);
+    expect(card('alien', 'Glare Skimmer').strong).toEqual([
+      { armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] },
+      { armour: 'Buildings', units: [] },
+    ]);
     // At range 8 (owner, round 7) it no longer out-ranges the Sentinel's range-8 rail gun, so cannot kite it; its lance
     // does not hurt the light Hornet, so it cannot kite that either (HRN-2).
     expect(card('alien', 'Glare Skimmer').weak).toEqual(['Rocketeer', 'Hornet', 'Sentinel']);
