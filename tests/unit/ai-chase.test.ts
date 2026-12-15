@@ -195,9 +195,16 @@ describe('raiders on its economy are chased away (AI-60)', () => {
     expect(firstMove!.tick - 3000 - p.hitAt).toBeLessThanOrEqual(3 * SECONDS);
     expect(CHASE_BLIND).toBe(100);
     expect(stillRaiding(on)).toBe(0);
+    // With rules.chase off nothing goes while the Skimmers fire from out of sight: the first attack-move of its army comes
+    // later than the blind chase's. Owner's round 12 (issue #241): this said nothing goes at all for 10 seconds. With the lance
+    // now laser damage (LSR-1: 100% against the hauler's heavy armour, was 160%) the hauler lives through a third volley, by
+    // which time the Skimmers have closed into sight, so AI-52's hauler guard (not part of AI-60) answers them, about 2.4 s
+    // after the first hit; before, the hauler died in two volleys, unseen, and nothing was left to guard.
     const off = bench('human', 'alien', army, 'ali_skimmer', 3, { tx: 47, ty: 12 }, { chase: false });
     const q = play(off, 10 * SECONDS, 'hauler');
-    expect(q.log.some((l) => l.cmd.type === 'attackmove' && l.cmd.units.some((id) => off.army.includes(id)))).toBe(false);
+    const offFirst = q.log.find((l) => l.cmd.type === 'attackmove' && l.cmd.units.some((id) => off.army.includes(id)));
+    expect(off.who.stats.blindChases).toBe(0);
+    if (offFirst) expect(offFirst.tick).toBeGreaterThan(firstMove!.tick);
   }, LONG);
 
   it('AI-60: a blind chase sends a few units to look, worth no more than twice CHASE_BLIND_WORTH and one unit more, however big the standing army; the chase grows once the shooters are seen', () => {

@@ -247,15 +247,28 @@ export type KiteVariant = 'skimmer' | 'bulwark';
 
 /**
  * What a Hard AI has standing by the time harassers come: a power plant behind its headquarters and two defences a few
- * tiles in front of it, toward the harassers (Pulse Turrets for Aegis, Spine Spires for Vrax).
+ * tiles in front of it, toward the harassers (Pulse Turrets for Aegis, Spine Spires for Vrax); Aegis has three since
+ * owner's round 12 (KITE_THIRD_TURRET).
  */
 export const KITE_DEFENCES: [number, number][] = [
   [16, 18],
   [18, 16],
 ];
+/**
+ * The third Pulse Turret of the Skimmer variant, between the other two. Owner's round 12 (issue #241): the Skimmer's lance
+ * does laser damage now (LSR-1), 100% against structures (it was 60%), so four Skimmers burn two Pulse Turrets (900 hit
+ * points each) down from beyond their reach (8 against 7) in about 15 s, where they used to need 25, and two turrets
+ * killed them first. With two turrets the Aegis army lost all 4,200 and killed no Skimmer on seeds 1 to 3, with the
+ * discipline or without it and whichever of its rules were switched off (commit, harass, harassCover, groupResponse,
+ * harassRecall, formation): no answer of an army of Riflemen, Rocketeers and two Bulwarks to four faster Skimmers that
+ * out-range it is left once its cover is gone, so the bench no longer told the discipline apart. A third turret restores
+ * what the bench measures: cover that holds long enough for the Skimmers that come into its reach to die there.
+ */
+export const KITE_THIRD_TURRET: [number, number] = [17, 17];
+
 export const kiteBase = (f: Faction): { kind: string; tx: number; ty: number }[] => [
   { kind: f === 'human' ? 'hum_reactor' : 'ali_generator', tx: 5, ty: 10 },
-  ...KITE_DEFENCES.map(([tx, ty]) => ({ kind: f === 'human' ? 'hum_turret' : 'ali_spire', tx, ty })),
+  ...[...KITE_DEFENCES, ...(f === 'human' ? [KITE_THIRD_TURRET] : [])].map(([tx, ty]) => ({ kind: f === 'human' ? 'hum_turret' : 'ali_spire', tx, ty })),
 ];
 
 /**
@@ -272,7 +285,7 @@ export const AEGIS_ARMY: string[] = [...rep('hum_rifleman', 11), ...rep('hum_roc
 export const VRAX_ARMY: string[] = [...rep('ali_brute', 3), ...rep('ali_spitter', 5), ...rep('ali_skitter', 6)];
 
 /**
- * The kite scenario (HAR-9): the AI's army, with its base's power plant and two defences (kiteBase), against four harassers, for `seconds` of game time (90 by default).
+ * The kite scenario (HAR-9): the AI's army, with its base's power plant and two defences (three Pulse Turrets for Aegis; kiteBase), against four harassers, for `seconds` of game time (90 by default).
  * 'skimmer': Aegis AI (seat 0) against four Glare Skimmers (Vrax); 'bulwark': Vrax AI (seat 1) against four Bulwark Tanks.
  */
 export function kiteBench(variant: KiteVariant, o: { seconds?: number; seed?: number; rules?: Partial<AiRules>; watch?: BenchSetup['watch'] } = {}): BenchResult {
