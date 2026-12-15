@@ -662,6 +662,24 @@ export const GUARD_STEP = 40;
 export const GUARD_RETURN = 20 * 4;
 
 /**
+ * Raiders on its economy are chased away (AI-60; owner, round 11: "it's not chasing them away and just pulling
+ * harvesters"). An enemy unit that fired at one of its haulers or buildings (it had one as its target, or stood within its
+ * reach + HAULER_HIT_SLACK of one that lost health) is remembered as a raider for CHASE_MEMORY ticks. While it sees one
+ * within GUARD_LEASH tiles of its economy (a building's footprint or a hauler), standing units that can hit it, worth
+ * CHASE_RATIO times the raiders (all it has when fewer), attack-move at the raiders, renewed every GUARD_STEP ticks or when
+ * they move CHASE_MOVED tiles. A hauler or building that lost health with no enemy in sight that could have hit it marks
+ * the spot for CHASE_BLIND ticks, and the chase goes there, as a player sends units to see what shoots at his hauler.
+ * Chasers more than GUARD_LEASH + 1 tiles from its economy come home; with nothing to chase for GUARD_RETURN ticks they all
+ * do. At most HARASSERS_MAX raiders, worth less than its standing army, are chased; more is an attack (AI-7, AI-54).
+ */
+export const CHASE_MEMORY = 20 * 20;
+export const CHASE_RATIO = 2;
+export const CHASE_MOVED = 3;
+export const CHASE_BLIND = 20 * 5;
+/** What a raider it has not seen is taken to be worth, when it has no raider in memory to judge by (AI-60): a fast attacker and a half. */
+export const CHASE_BLIND_WORTH = 1600;
+
+/**
  * Standing units answer an attack as a group (AI-34). Its units not out on a wave, raid or strike group that lost health
  * since its last decision, with the armed enemy units it sees within RESPONSE_R tiles of them, call in its other such
  * units within RESPONSE_R tiles. A counter-attack goes no farther than RESPONSE_LEASH tiles from where the group stood and
@@ -814,6 +832,10 @@ export interface AiStats {
   counterOrders: number;
   /** Times a group of its units retreated from a fight within HOME_R tiles of its buildings (HAR-14): 0 with rules.commit. */
   homeRetreats: number;
+  /** Chases of raiders off its economy (AI-60): chases begun, units sent (summed), and chases begun toward an unseen shooter. */
+  chases: number;
+  chasers: number;
+  blindChases: number;
   /** Raider's harass squad (AI-57, AI-58): its set-outs, the first one's tick, its targets chosen in the first twelve minutes and how many were economy, and its pullbacks. */
   harass: SquadStats;
 }
@@ -924,6 +946,8 @@ export interface AiRules {
   commit: boolean;
   /** (AI-57, AI-58) Raider keeps a harass squad of fast attackers and its army follows Balanced's mix and waves; off: Raider's old raids (AI-14, AI-27 a). */
   harassSquad: boolean;
+  /** (AI-60) Raiders that fired at its haulers or buildings are chased away by standing units that can hit them, as far as the guard leash; off: AI-52 to AI-56 alone. */
+  chase: boolean;
 }
 
 export const DEFAULT_RULES: Readonly<AiRules> = {
@@ -970,6 +994,7 @@ export const DEFAULT_RULES: Readonly<AiRules> = {
   expand: true,
   commit: true,
   harassSquad: true,
+  chase: true,
 };
 
 /** Its infantry squads within SCATTER_R tiles of an enemy crusher it sees scatter (AI-24), each at most once in SCATTER_GAP ticks. */
@@ -1042,7 +1067,7 @@ type Ctx = {
 export class AI {
   readonly kit: Kit;
   protected readonly doctrine: Doctrine = FULL_DOCTRINE;
-  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0, homeRetreats: 0, harass: { sorties: 0, firstAt: -1, targets: 0, economy: 0, pullbacks: 0 } };
+  readonly stats: AiStats = { waves: 0, retreats: 0, suicides: 0, lone: 0, scoutedAt: -1, defends: 0, superweaponShots: 0, firstWaveAt: -1, earlyWaves: 0, economyWaves: 0, superweaponAt: -1, strikeAt: -1, strikeArrival: -1, labAt: -1, produced: { inf: 0, at: 0, tank: 0, art: 0, air: 0, scout: 0, walker: 0, hvy: 0, hero: 0 }, superweaponOrder: null, scoutsLost: 0, scoutLifetimes: [], scoutingSince: [], intelThinks: 0, intelFresh: 0, standingLives: [], standingSince: -1, approaches: { straight: 0, left: 0, right: 0 }, approachLog: [], splitRaids: 0, strikeGroups: 0, raiderScouts: 0, ballRaids: 0, counters: 0, withdrawals: 0, regroups: 0, fightingRetreats: 0, harassResponses: { chase: 0, push: 0, fallBack: 0, hold: 0 }, sightTurns: 0, cover: { chase: 0, run: 0, hold: 0 }, strikeNotes: [], walkerPasses: { lab: 0, armoured: 0, wanted: 0, short: 0, instead: {} }, hornets: 0, detachments: 0, detached: 0, haulerGuards: 0, haulerGuarded: 0, haulerFlights: 0, counterOrders: 0, homeRetreats: 0, chases: 0, chasers: 0, blindChases: 0, harass: { sorties: 0, firstAt: -1, targets: 0, economy: 0, pullbacks: 0 } };
   /** Raider's harass squad of fast attackers (AI-57, AI-58); empty for every other AI. */
   private readonly squad: HarassSquad;
   /** Tanks (heroes aside, Hornets included) it has ordered, for its Hornet share (HRN-5); its Hornets are stats.hornets. */
@@ -1176,6 +1201,16 @@ export class AI {
   private fled = new Map<number, { until: number; field: number; from: { x: number; y: number } }>();
   /** Enemy units that hit its haulers, by id: their kind and when (AI-53). */
   private raiders = new Map<number, { kind: string; t: number }>();
+  /** Enemy units that fired at its haulers or buildings (AI-60), by id: their kind and when last. */
+  private ecoHits = new Map<number, { kind: string; t: number }>();
+  /** Spots where a hauler or building of its lost health with no enemy in sight to explain it (AI-60). */
+  private blind: { x: number; y: number; t: number }[] = [];
+  /** Its buildings' health at its last decision (AI-60). */
+  private lastBuildingHp = new Map<number, number>();
+  /** Its units chasing raiders off its economy (AI-60): their ids, when it last had something to chase, and its last order. */
+  private chase: { ids: Set<number>; last: number; order: { tick: number; x: number; y: number } } | null = null;
+  /** The tick its base defence (AI-7, AI-49) last took units; the chase, the hauler guard and the group answers yield to it. */
+  private defendedAt = -100000;
 
   constructor(
     readonly player: number,
@@ -1239,7 +1274,11 @@ export class AI {
     this.driveRetreats(c, out);
     this.holdLeash(c, out);
     this.placeReady(c, out);
+    // What fired at its haulers and buildings (AI-60), before the base defence reads it.
+    this.noteEconomyHits(c);
     this.defendBase(c, out);
+    // Raiders on its economy are chased away (AI-60), unless the base defence has its units.
+    this.chaseRaiders(c, out);
     // Raiders on its haulers (AI-52): after the base defence, which takes precedence, and before AI-34 reads its units' health.
     this.guardHaulers(c, out);
     // Its standing units answer an attack as a group (AI-34); the base defence above takes precedence.
@@ -1568,7 +1607,7 @@ export class AI {
   private respond(c: Ctx, out: Command[]): void {
     const before = this.lastHp;
     this.lastHp = new Map(c.own.map((u) => [u.id, u.hp]));
-    if (!this.rules.groupResponse || !this.doctrine.retreats || this.lastThreat === c.tick) {
+    if (!this.rules.groupResponse || !this.doctrine.retreats || this.defendedAt === c.tick) {
       this.responses = [];
       return;
     }
@@ -2821,10 +2860,19 @@ export class AI {
       this.detachHome(c, out);
       return;
     }
+    // A few raiders that fired at its haulers or buildings are chased away by the units that can hit them (AI-60), not
+    // met by the whole defence: they neither call a wave home nor hold the next one back, so they cannot bait its army
+    // away from its attacks. They still count as an attack for its defences (AI-14). A small threat keeps its detachment (AI-49).
+    if (commit && this.raidersOnly(c, threats, power)) {
+      this.detachHome(c, out);
+      if (c.tick - Math.max(this.lastThreat, this.chase?.last ?? -100000) > 600) this.attacks++;
+      return;
+    }
     // A small threat is an attack like any other for its defences (AI-14) and holds its next wave back; only the units
     // sent differ (AI-49).
     if (c.tick - this.lastThreat > 600) this.attacks++;
     this.lastThreat = c.tick;
+    this.defendedAt = c.tick;
     if (this.smallThreat(c, threats, power)) {
       this.detach(c, threats, power, out);
       return;
@@ -2872,8 +2920,10 @@ export class AI {
       // Firing at its buildings or haulers, they are chased up to HOME_R tiles from its buildings; else, as AI-45, no
       // farther than HARASS_LEASH tiles from where its army belongs.
       const firing = threats.some((f) => this.hitsEconomy(c, f));
-      const a = harassAnswer(units, threats);
-      const chasers = a.mode === 'chase' ? a.chasers : firing ? catchers(units, threats) : [];
+      // Only units that can hit them chase (AI-60): Riflemen reach as far as a Choir but cannot hit it (SHB-40).
+      const hitters = this.rules.chase ? units.filter((u) => this.canHitAny(u, threats)) : units;
+      const a = harassAnswer(hitters, threats);
+      const chasers = a.mode === 'chase' ? a.chasers : firing ? catchers(hitters, threats) : [];
       const anchor = this.anchor(c);
       if (chasers.length > 0) {
         this.stats.harassResponses.chase++;
@@ -3003,9 +3053,207 @@ export class AI {
     return this.detachment?.ids ?? new Set();
   }
 
+  /** Whether the chase is on (AI-60): rules.chase, an ordinary AI (never the steamroll or tank-spam opponents, HAR-5, HAR-7). */
+  private get chaseOn(): boolean {
+    return this.rules.chase && this.rules.commit && this.doctrine.retreats;
+  }
+
+  /** Whether a unit of its can hit one of these enemy units: air or ground, and SHB-40's limit on high flyers. */
+  private canHitAny(u: UnitSnap, foes: readonly UnitSnap[]): boolean {
+    const d = unitDef(u.kind);
+    const w = d.weapon;
+    return !!w && foes.some((f) => {
+      const fd = unitDef(f.kind);
+      return (fd.armor === 'air' ? w.antiAir : w.antiGround) && mayHit(w.type, !!d.hero, fd.hitOnlyBy, !!w.highReach);
+    });
+  }
+
+  /** Whether an enemy unit fired at its haulers or buildings within CHASE_MEMORY ticks (AI-60). */
+  private raiderOnEconomy(c: Ctx, f: UnitSnap): boolean {
+    const h = this.ecoHits.get(f.id);
+    return h !== undefined && c.tick - h.t <= CHASE_MEMORY;
+  }
+
+  /**
+   * Whether the threats to its base are raiders for the chase (AI-60) rather than an attack for the base defence (AI-7):
+   * at most HARASSERS_MAX units, every one of which fired at its haulers or buildings lately, worth less than its standing
+   * army, harassers by AI-45's test (most of their power fires on the move, or half of them kite on purpose), and no small
+   * threat (AI-49 keeps that).
+   */
+  private raidersOnly(c: Ctx, threats: readonly UnitSnap[], power: number): boolean {
+    if (!this.chaseOn || threats.length === 0 || threats.length > HARASSERS_MAX) return false;
+    if (!threats.every((f) => this.raiderOnEconomy(c, f))) return false;
+    if (power >= this.armyPower(c.army)) return false;
+    // Harassers (they fire on the move or kite, AI-45), not a body that stands and fights: that the whole defence meets (AI-54).
+    if (!provenHarasser(threats, (id) => this.kites.kiting(id, c.tick))) return false;
+    return !this.smallThreat(c, threats, power);
+  }
+
+  /** How far a point (tiles) lies from its economy (AI-60): the nearest of its buildings' footprints and its haulers. */
+  private economyDist(c: Ctx, x: number, y: number): number {
+    let d = Infinity;
+    for (const b of c.buildings) d = Math.min(d, edgeDist(b, x, y));
+    for (const h of c.haulers) d = Math.min(d, dist(h.x / FP, h.y / FP, x, y));
+    return d;
+  }
+
+  /**
+   * What fired at its economy (AI-60), at each decision: the armed enemy units it sees with one of its haulers or
+   * buildings (not its defences) as their target, or within their reach + HAULER_HIT_SLACK of one that lost health since its last decision,
+   * are remembered as raiders. A hauler or building that lost health with none such in sight marks a blind spot there.
+   */
+  private noteEconomyHits(c: Ctx): void {
+    const hurt: { x: number; y: number; id: number }[] = [];
+    for (const h of c.haulers) {
+      const was = this.lastHp.get(h.id);
+      if (was !== undefined && h.hp < was) hurt.push({ x: h.x / FP, y: h.y / FP, id: h.id });
+    }
+    // Its defences are no economy: harassers picking at them meet AI-45's cover (HAR-9).
+    const economy = c.buildings.filter((b) => !buildingDef(b.kind).weapon);
+    const bhp = new Map<number, number>();
+    for (const b of economy) {
+      bhp.set(b.id, b.hp);
+      const was = this.lastBuildingHp.get(b.id);
+      const d = buildingDef(b.kind);
+      if (was !== undefined && b.hp < was) hurt.push({ x: b.tx + d.w / 2, y: b.ty + d.h / 2, id: b.id });
+    }
+    this.lastBuildingHp = bhp;
+    for (const [id, h] of this.ecoHits) if (c.tick - h.t > CHASE_MEMORY) this.ecoHits.delete(id);
+    this.blind = this.blind.filter((b) => c.tick - b.t <= CHASE_BLIND);
+    if (!this.chaseOn) return;
+    const mine = new Set([...c.haulers.map((h) => h.id), ...economy.map((b) => b.id)]);
+    const armed = c.foes.filter((f) => unitDef(f.kind).weapon && unitDef(f.kind).capacity === undefined);
+    const near = (f: UnitSnap, p: { x: number; y: number; id: number }): boolean => {
+      const b = c.buildings.find((x) => x.id === p.id);
+      const d = b ? edgeDist(b, f.x / FP, f.y / FP) : dist(f.x / FP, f.y / FP, p.x, p.y);
+      return d <= reachOf(f.kind) + HAULER_HIT_SLACK;
+    };
+    for (const f of armed) if ((f.target >= 0 && mine.has(f.target)) || hurt.some((p) => near(f, p))) this.ecoHits.set(f.id, { kind: f.kind, t: c.tick });
+    for (const p of hurt) if (!armed.some((f) => near(f, p))) this.blind.push({ x: p.x, y: p.y, t: c.tick });
+  }
+
+  /** Whether it is chasing raiders off its economy at this decision (AI-60). */
+  private chasing(c: Ctx): boolean {
+    return this.chase !== null && this.chase.ids.size > 0 && this.chase.last === c.tick;
+  }
+
+  /**
+   * Raiders on its economy are chased away (AI-60). The raiders: the enemy units that fired at its haulers or buildings
+   * within CHASE_MEMORY ticks (noteEconomyHits) and that it sees within GUARD_LEASH tiles of its economy; with none in
+   * sight, the newest blind spot (a hauler or building hit by something it cannot see). Its standing units (none out on a
+   * wave, raid, strike group, retreat or harass squad, nor detached against a small threat, AI-49) that can hit them,
+   * quickest to reach them first, are sent until worth CHASE_RATIO times the raiders (all it has when fewer; against a
+   * blind spot, the raiders it remembers, or CHASE_BLIND_WORTH), slower units too: a raider that keeps firing has to stand
+   * within their reach. They attack-move at the raiders' middle (or the blind spot), the order renewed every GUARD_STEP
+   * ticks or when that point moves CHASE_MOVED tiles. Chasers more than GUARD_LEASH + 1 tiles from its economy, and not on
+   * their way back within it, come back where its army belongs; with nothing to chase for GUARD_RETURN ticks the chase is
+   * over and they all do. The base defence (AI-7, AI-49), when it answers, has the units.
+   */
+  private chaseRaiders(c: Ctx, out: Command[]): void {
+    if (!this.chaseOn) {
+      this.chase = null;
+      return;
+    }
+    const byId = new Map(c.army.map((u) => [u.id, u]));
+    const order = (type: 'move' | 'attackmove', ids: readonly number[], p: { x: number; y: number }): void => {
+      if (ids.length > 0) out.push({ type, player: this.player, units: [...ids], x: Math.floor(p.x) * FP + FP / 2, y: Math.floor(p.y) * FP + FP / 2 });
+    };
+    const ch = this.chase;
+    if (this.defendedAt === c.tick) {
+      this.chase = null;
+      return;
+    }
+    const busy = new Set([
+      ...(this.wave?.members ?? []),
+      ...this.squads.flatMap((s) => [...s.members]),
+      ...this.retreats.flatMap((r) => [...r.members]),
+      ...(this.detachment?.ids ?? []),
+    ]);
+    const members = ch ? [...ch.ids].map((id) => byId.get(id)).filter((u): u is UnitSnap => u !== undefined && !busy.has(u.id)) : [];
+    if (ch) ch.ids = new Set(members.map((u) => u.id));
+    const marks = c.foes.filter((f) => unitDef(f.kind).weapon && this.raiderOnEconomy(c, f) && this.economyDist(c, f.x / FP, f.y / FP) <= GUARD_LEASH);
+    const spot = marks.length === 0 ? this.blind.filter((b) => this.economyDist(c, b.x, b.y) <= GUARD_LEASH).sort((a, b) => b.t - a.t)[0] : undefined;
+    if (marks.length === 0 && !spot) {
+      if (ch && c.tick - ch.last >= GUARD_RETURN) {
+        order('move', members.map((u) => u.id), this.anchor(c));
+        this.chase = null;
+      }
+      return;
+    }
+    const to = marks.length > 0 ? this.middle(marks) : { x: spot!.x, y: spot!.y };
+    let power: number;
+    if (marks.length > 0) power = this.armyPower(marks);
+    else {
+      const remembered = [...this.ecoHits.values()].filter((h) => c.tick - h.t <= CHASE_MEMORY).reduce((sum, h) => sum + unitDef(h.kind).cost, 0);
+      power = remembered > 0 ? remembered : CHASE_BLIND_WORTH;
+    }
+    const reaches = (u: UnitSnap): boolean => {
+      const d = unitDef(u.kind);
+      const w = d.weapon;
+      if (!w || (w.minRange ?? 0) > 0) return false;
+      if (marks.length === 0) return w.antiGround;
+      return this.canHitAny(u, marks);
+    };
+    const fresh = ch === null;
+    const chase = ch ?? { ids: new Set<number>(), last: c.tick, order: { tick: -Infinity, x: 0, y: 0 } };
+    chase.last = c.tick;
+    this.chase = chase;
+    // Those it sent that cannot hit what it chases now (a Choir among them, say) go home.
+    const useless = members.filter((u) => !reaches(u));
+    const kept = members.filter((u) => reaches(u));
+    // Chasers beyond the leash, not on their way back within it, come back (as AI-51).
+    const far = (x: number, y: number): boolean => this.economyDist(c, x, y) > GUARD_LEASH + 1;
+    const strays = kept.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5)));
+    order('move', [...useless, ...strays].map((u) => u.id), this.anchor(c));
+    for (const u of useless) chase.ids.delete(u.id);
+    let worth = this.armyPower(kept);
+    const added: UnitSnap[] = [];
+    if (worth < CHASE_RATIO * power) {
+      const taken = new Set([...busy, ...chase.ids, ...this.squad.ids]);
+      const eta = (u: UnitSnap): number => dist(u.x / FP, u.y / FP, to.x, to.y) / Math.max(1, unitDef(u.kind).speed);
+      const pool = c.army.filter((u) => !taken.has(u.id) && reaches(u)).sort((a, b) => eta(a) - eta(b) || a.id - b.id);
+      for (const u of pool) {
+        if (worth >= CHASE_RATIO * power) break;
+        added.push(u);
+        worth += this.armyPower([u]);
+      }
+    }
+    if (added.length > 0) {
+      if (chase.ids.size === 0) {
+        this.stats.chases++;
+        if (marks.length === 0) this.stats.blindChases++;
+      }
+      this.stats.chasers += added.length;
+      for (const u of added) chase.ids.add(u.id);
+      // They leave any group answer and concave they were part of.
+      const ids = new Set(added.map((u) => u.id));
+      for (const r of this.responses) for (const id of ids) r.members.delete(id);
+      this.responses = this.responses.filter((r) => r.members.size > 0);
+      this.leaveConcaves(ids);
+    }
+    if (chase.ids.size === 0) {
+      if (fresh) this.chase = null;
+      return;
+    }
+    const stray = new Set(strays.map((u) => u.id));
+    const going = [...kept.filter((u) => !stray.has(u.id)), ...added];
+    if (going.length === 0) return;
+    const renew = added.length > 0 || c.tick - chase.order.tick >= GUARD_STEP || dist(to.x, to.y, chase.order.x, chase.order.y) > CHASE_MOVED;
+    if (!renew) return;
+    chase.order = { tick: c.tick, x: to.x, y: to.y };
+    order('attackmove', going.map((u) => u.id), to);
+  }
+
+  /** Its units chasing raiders off its economy now (AI-60). For tests only. */
+  get chasers(): number[] {
+    return [...(this.chase?.ids ?? [])];
+  }
+
   /** Its units guarding its haulers from a raid (AI-52). */
   private guarding(): ReadonlySet<number> {
-    return this.raid?.ids ?? new Set();
+    const chase = this.chase?.ids;
+    if (!chase || chase.size === 0) return this.raid?.ids ?? new Set();
+    return new Set([...(this.raid?.ids ?? []), ...chase]);
   }
 
   /**
@@ -3085,7 +3333,13 @@ export class AI {
     const strays = members.filter((u) => far(u.x / FP, u.y / FP) && (!u.dest || far(u.dest[0] + 0.5, u.dest[1] + 0.5)));
     order('move', strays.map((u) => u.id), raid.at);
     if (foes.length === 0) return;
-    if (this.lastThreat === c.tick) {
+    if (this.defendedAt === c.tick) {
+      raid.ids = new Set();
+      return;
+    }
+    // Chasing the raiders off (AI-60), its chase has the units: the detachment is let go.
+    if (this.chasing(c)) {
+      if (raid.ids.size > 0) order('move', members.filter((u) => !this.chase!.ids.has(u.id)).map((u) => u.id), this.anchor(c));
       raid.ids = new Set();
       return;
     }

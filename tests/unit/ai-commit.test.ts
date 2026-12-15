@@ -112,9 +112,10 @@ describe('harassers at the base are chased (AI-55)', () => {
     const army = [...many('hum_tank', 4), ...many('hum_hornet', 2)];
     // Within 16 tiles of its headquarters' corner, more than HARASS_LEASH tiles from where its army stands.
     const at = { tx: 4, ty: 24 };
+    // With AI-60 on, harassers that fired at its economy are chased by its chase (ai-chase.test.ts); AI-55 is measured without it.
     const play = (firing: boolean) => {
       const g = base({ army });
-      const who = withRules();
+      const who = withRules({ chase: false });
       run(g, who, 8);
       const ref = refinery(g);
       const skim: Seen[] = [0, 1].map((i) => ({ kind: 'ali_skimmer', tx: at.tx, ty: at.ty + i, target: firing ? ref : -1 }));
