@@ -165,7 +165,9 @@ describe('AI personalities in full matches', () => {
     const tooSoon = (m: MatchResult, i: number): boolean => {
       if (m.winner !== 0 || m.ai[0].strikeAt >= 0) return false;
       const f = SIDES[i]![1][0];
-      if (m.ai[0].superweaponAt >= 0) return m.ticks < m.ai[0].superweaponAt + charge(f) + STRIKE_HOLD;
+      // Charged (low power slows a charge, round 9): held STRIKE_HOLD from then; standing, not yet charged: from its earliest charge.
+      if (m.ai[0].superweaponChargedAt >= 0) return m.ticks < m.ai[0].superweaponChargedAt + STRIKE_HOLD;
+      if (m.ai[0].superweaponAt >= 0) return true;
       const o = m.ai[0].superweaponOrder;
       return o !== null && m.ticks < o.tick + build(f) + charge(f) + STRIKE_HOLD;
     };
