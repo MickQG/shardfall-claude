@@ -47,11 +47,13 @@ describe('The Choir in round 11 (SHB-53, SHB-54)', () => {
     expect(unitDef('shb_choir').hitOnlyBy?.types).toContain('rocket');
   });
 
-  it('SHB-54: one Hornet beats one Choir with more than half its hit points left', () => {
+  // Restated for round 12: with the Choir's 500 hit points (SHB-57) the Hornet wins with 152 of its 320 left, not more
+  // than half; more than two fifths.
+  it('SHB-54, SHB-57: one Hornet beats one Choir with more than two fifths of its hit points left (more than half before SHB-57)', () => {
     const { hornets, choirs } = brawl(1);
     expect(choirs).toHaveLength(0);
     expect(hornets).toHaveLength(1);
-    expect(hornets[0]!.hp).toBeGreaterThan(unitDef('hum_hornet').hp / 2);
+    expect(hornets[0]!.hp).toBeGreaterThan((2 * unitDef('hum_hornet').hp) / 5);
   });
 
   it('SHB-54: three Hornets beat three Choirs losing at most one', () => {

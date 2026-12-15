@@ -295,9 +295,10 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   // A fast hit-and-run rocket tank (HRN-1; owner, round 8, in the Field Mender's place): it looses a barrage of six
   // rockets, keeps firing on the move (HRN-2) and pulls back while it reloads. Light armour, no crushing. Cost 1100 (was
-  // 750) and a 6 s reload (120 ticks, was 80) since HRN-9 (owner, round 10).
+  // 750) and a 6 s reload (120 ticks, was 80) since HRN-9 (owner, round 10). 30 s to build (was 420 ticks) since HRN-11
+  // (owner, round 12).
   hum_hornet: {
-    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 420, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
+    faction: 'human', name: 'Hornet', speed: 58, hp: 320, radius: 100, vision: 8, cost: 1100, buildTime: 600, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'tank',
     // Its rockets track vehicles but fly unguided at infantry (HRN-8; owner, round 9).
     // Range 7 (was 6) since HRN-10 (owner, round 12).
     weapon: { damage: 16, range: 7, cooldown: 120, type: 'rocket', antiAir: true, antiGround: true, flight: 6, salvo: { count: 6, gap: 2 }, unguidedVs: 'infantry' },
@@ -350,8 +351,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // A hovering anti-armour skimmer (SKM-1): out-ranges tanks with a lance beam it fires on the move (SKM-3); crushes nothing.
   // Cost 1000 (was 950) since SKM-7 (owner, round 10). Its lance does `laser` damage since LSR-1 (owner, round 12: "remove
   // lance damage type and change it to laser for glare skimmer"); its shots still look and sound like the lance (`look`).
+  // 30 s to build (was 520 ticks) since SKM-8 (owner, round 12).
   ali_skimmer: {
-    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 1000, buildTime: 520, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
+    faction: 'alien', name: 'Glare Skimmer', speed: 38, hp: 400, radius: 104, vision: 9, cost: 1000, buildTime: 600, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, firesMoving: true, role: 'antiarmor',
     weapon: { damage: 60, range: 8, cooldown: 40, type: 'laser', antiAir: false, antiGround: true, look: 'lance' },
   },
   // Vrax heavy infantry (HVY-1; owner, round 7): a chitin-plated pair hurling large acid blobs, trained at the Spawn Nest once an

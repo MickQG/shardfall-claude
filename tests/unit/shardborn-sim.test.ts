@@ -963,8 +963,8 @@ describe('The Monolith carries the old Choir\'s aura (SHB-47)', () => {
 describe('The Choir, a fast attacker (SHB-46, SHB-48)', () => {
   const choirDef = unitDef('shb_choir');
 
-  it('SHB-46: a high-flying Shardborn aircraft from the Geode Forge: 300 hit points, speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 420 ticks, AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 7.5 since SHB-56 (was 5), ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
-    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 300, vision: 8, cost: 1100, buildTime: 420, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
+  it('SHB-46, SHB-57: a high-flying Shardborn aircraft from the Geode Forge: 500 hit points since SHB-57 (was 300), speed 60, vision 8, cost 1100 since SHB-53 (800 in round 10, 900 in the first draft), 600 ticks since SHB-57 (was 420), AI role tank, resonant, no shatter; four 18-damage laser pulses 3 ticks apart, range 7.5 since SHB-56 (was 5), ground and air, 90 ticks to reload since SHB-53 (was 60); it fires on the move', () => {
+    expect(choirDef).toMatchObject({ faction: 'crystal', name: 'Choir', speed: 60, hp: 500, vision: 8, cost: 1100, buildTime: 600, builtAt: 'shb_forge', requires: [], armor: 'air', air: true, firesMoving: true, role: 'tank', resonant: true });
     expect(choirDef.hitOnlyBy).toEqual(HIGH_FLYER);
     expect(choirDef.shatter).toBeUndefined();
     expect(choirDef.weapon).toEqual({ damage: 18, range: 7.5, cooldown: 90, type: 'laser', antiAir: true, antiGround: true, highReach: true, salvo: { count: 4, gap: 3 } });

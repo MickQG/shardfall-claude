@@ -19,8 +19,8 @@ const hornet = unitDef('hum_hornet');
 const rockets = hornet.weapon!;
 
 describe('HRN-1: the Hornet', () => {
-  it('HRN-1: an Aegis Motor Pool vehicle needing nothing else, in the Field Mender\'s place in the unit list, with its stats (cost 1100 since HRN-9)', () => {
-    expect(hornet).toMatchObject({ faction: 'human', name: 'Hornet', armor: 'light', hp: 320, speed: 58, vision: 8, cost: 1100, buildTime: 420, builtAt: 'hum_factory', requires: [], role: 'tank' });
+  it('HRN-1: an Aegis Motor Pool vehicle needing nothing else, in the Field Mender\'s place in the unit list, with its stats (cost 1100 since HRN-9, 600 ticks to build since HRN-11)', () => {
+    expect(hornet).toMatchObject({ faction: 'human', name: 'Hornet', armor: 'light', hp: 320, speed: 58, vision: 8, cost: 1100, buildTime: 600, builtAt: 'hum_factory', requires: [], role: 'tank' });
     expect(buildingDef('hum_factory').name).toBe('Motor Pool');
     expect(hornet.squad ?? 1).toBe(1);
     expect(hornet.air).toBeFalsy();
