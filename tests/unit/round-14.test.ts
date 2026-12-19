@@ -207,8 +207,8 @@ describe("Owner's round 14: heroes and the Monolith (HERO-13, SHB-59)", () => {
     for (const k of heroes) expect(unitDef(k), k).toMatchObject({ hp: 9000, cost: 4000, buildTime: 900 });
   });
 
-  it('SHB-59: the Monolith costs 1500; its hit points are unchanged', () => {
-    expect(unitDef('shb_monolith')).toMatchObject({ cost: 1500, hp: 1250 });
+  it('SHB-59: the Monolith costs 1700; its hit points are unchanged', () => {
+    expect(unitDef('shb_monolith')).toMatchObject({ cost: 1700, hp: 1250 });
   });
 
   it('BLD-1, BUG-3, WLK-18, HERO-13, SHB-59, HVY-9, HVY-10: the network version is at least 23, since the simulation changed', () => {
