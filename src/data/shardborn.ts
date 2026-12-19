@@ -53,21 +53,22 @@ export const HIGH_FLYER = { types: ['rocket'], heroes: true, highReach: true } a
 const r = { resonant: true } as const;
 const shatters = { shatter: SHATTER_PCT } as const;
 
+// Half again the hit points (BLD-1, owner's round 14).
 export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>> = {
-  shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 1450, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
-  shb_well: { faction: f, name: 'Prism Well', w: 2, h: 2, hp: 550, cost: 275, buildTime: 300, requires: ['shb_core'], power: 65, vision: 8, tier: 1 },
+  shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 2175, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
+  shb_well: { faction: f, name: 'Prism Well', w: 2, h: 2, hp: 825, cost: 275, buildTime: 300, requires: ['shb_core'], power: 65, vision: 8, tier: 1 },
   // Rooted economy (spec 035): mines the shard tiles under it and within 3 tiles of it, and docks Tumblers.
-  shb_root: { faction: f, name: 'Root Spire', w: 3, h: 2, hp: 850, cost: 600, buildTime: 500, requires: ['shb_well'], power: -14, vision: 9, refinery: true, tier: 1, mines: { every: ROOT_MINE_EVERY, take: ROOT_MINE_TAKE, reach: ROOT_MINE_REACH } },
-  shb_garden: { faction: f, name: 'Facet Garden', w: 2, h: 2, hp: 650, cost: 375, buildTime: 400, requires: ['shb_well'], power: -9, vision: 9, tier: 1 },
-  shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1050, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 9, tier: 2 },
+  shb_root: { faction: f, name: 'Root Spire', w: 3, h: 2, hp: 1275, cost: 600, buildTime: 500, requires: ['shb_well'], power: -14, vision: 9, refinery: true, tier: 1, mines: { every: ROOT_MINE_EVERY, take: ROOT_MINE_TAKE, reach: ROOT_MINE_REACH } },
+  shb_garden: { faction: f, name: 'Facet Garden', w: 2, h: 2, hp: 975, cost: 375, buildTime: 400, requires: ['shb_well'], power: -9, vision: 9, tier: 1 },
+  shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1575, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 9, tier: 2 },
   shb_refractor: {
-    faction: f, name: 'Refractor', w: 1, h: 1, hp: 800, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 11, needsPower: true, tier: 1,
+    faction: f, name: 'Refractor', w: 1, h: 1, hp: 1200, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 11, needsPower: true, tier: 1,
     // Reaches high flyers since CMB-22 (owner, round 11: "base defences should be able to shoot air").
     weapon: { damage: 40, range: 7, cooldown: 24, type: 'prism', antiAir: true, antiGround: true, highReach: true },
   },
-  shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 9, tier: 3 },
+  shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 1020, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 9, tier: 3 },
   shb_cascade: {
-    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 9, needsPower: true, tier: 3,
+    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 1425, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 9, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 230, damage: 850, radius: 4.5, seeds: CASCADE_SEEDS },
   },
 };
@@ -124,19 +125,20 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
     weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
   },
   shb_monolith: {
-    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 2000, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
+    faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,
     // Three pink beams, one from each shard spike on its top (owner, 2026-12-05). Rail, as the other walkers: weak against
     // infantry (owner, 2026-12-05); still drawn as pink beams (SHB-19). 40 a beam, 120 a volley: more than the Aegis
     // Sentinel's and Vrax Thresher's 110 at the same cooldown, with the Sentinel's hit points and no regeneration (owner,
     // 2026-12-06: the Monolith's firepower should lead the walkers'; it was 34, 102 a volley).
     weapon: { damage: 40, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, salvo: { count: 3, gap: 2 }, vsInfantry: WALKER_VS_INFANTRY },
-    // Cost 2000 (was 1500; SHB-47, round 10's faction tuning): it carries the old Choir's aura, so it is worth more.
+    // Cost 1500 (SHB-59; owner, round 14: "monolith costs 1500"); round 10 had raised it to 2000 for the old Choir's aura (SHB-47).
     // The old Choir's aura (SHB-47; owner, round 10): it regrows and lifts the damage of its owner's units near it, itself
     // included, and widens Resonance (SHB-9).
     repair: { rate: MONOLITH_HEAL.rate, range: MONOLITH_HEAL.range, self: 0, area: true }, boost: MONOLITH_BOOST, link: MONOLITH_LINK,
   },
+  // The Shardborn hero: 9000 hit points for 4000 (HERO-13; owner, round 14).
   shb_heartstone: {
-    faction: f, name: 'Heartstone', speed: 19, hp: 6000, radius: 160, vision: 10, cost: 3000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,
+    faction: f, name: 'Heartstone', speed: 19, hp: 9000, radius: 160, vision: 10, cost: 4000, buildTime: 900, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 232, turnRate: 4, role: 'tank', ...r, ...shatters,
     // One massive laser beam every 3 s (LSR-2; owner, round 12: "heartsone shoots a massive beam instead and with laser
     // damage type"; it was three crystal blasts of 65 of the beam type, 100% against every armour): one shot, burning over an area where it
     // lands (it lands the next tick, so the splash rule applies). Drawn and heard as its own beam (`look`). 240 (was 195,

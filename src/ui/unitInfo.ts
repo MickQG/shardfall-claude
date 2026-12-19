@@ -17,6 +17,8 @@ export interface UnitCard {
   work: string | null;
   /** It keeps firing while it moves (SKM-3, WLK-5, HRN-2, HRN-6). */
   firesMoving: boolean;
+  /** It fires over buildings (a walker, WLK-18). */
+  firesOver: boolean;
   /** A hero's aura (HERO-9) in plain words, or null. */
   aura: string | null;
   /** An armed unit's healing and boosting aura (the Monolith, SHB-47, SHB-52) in plain words, or null. */
@@ -98,6 +100,8 @@ const ROCKET_TANK = 'Rocket tank';
 
 /** What a fast skirmisher that fires on the move says of it (HRN-6). */
 export const FIRES_MOVING_TEXT = 'Fires on the move';
+/** The tag of a unit that fires over buildings (WLK-18). */
+export const FIRES_OVER_TEXT = 'Fires over buildings';
 
 /** A hero's aura (HERO-9) in plain words, or null. */
 export const auraOf = (d: UnitDef): string | null => (d.aura ? `Boosts the firepower of friendly units within ${d.aura.range} tiles by ${d.aura.pct}%` : null);
@@ -173,6 +177,7 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         canAttack: !!w,
         work: workOf(d),
         firesMoving: !!d.firesMoving && !!w,
+        firesOver: !!d.walker && !!w,
         aura: auraOf(d),
         mends: mendsOf(d),
         crushes: crushesOf(d),

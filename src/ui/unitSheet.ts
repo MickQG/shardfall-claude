@@ -1,7 +1,7 @@
 import { FACTIONS, type Faction } from '../data/defs';
 import type { UnitPreview } from '../render3d/preview3d';
 import { defaultEnemy } from './factionPick';
-import { FIRES_MOVING_TEXT, statFill, statMax, unitCards, type UnitCard, type UnitStats } from './unitInfo';
+import { FIRES_MOVING_TEXT, FIRES_OVER_TEXT, statFill, statMax, unitCards, type UnitCard, type UnitStats } from './unitInfo';
 
 /**
  * The unit sheet (INF-1..8): faction tabs, a list of the faction's units with a picture of each one's 3D model, and a
@@ -84,7 +84,7 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 
 /** The detail pane's facts for one unit (INF-2..4, INF-6, INF-7). */
 export function factsHtml(c: UnitCard, max: UnitStats = statMax()): string {
-  const tags = [c.toughness, c.speed, c.range ? `${c.range} range` : 'Unarmed', c.canAttack ? (c.hitsAir ? 'Hits air' : 'Ground only') : '', c.regenerates ? 'Regenerates' : '', c.firesMoving ? FIRES_MOVING_TEXT : ''].filter(Boolean);
+  const tags = [c.toughness, c.speed, c.range ? `${c.range} range` : 'Unarmed', c.canAttack ? (c.hitsAir ? 'Hits air' : 'Ground only') : '', c.regenerates ? 'Regenerates' : '', c.firesMoving ? FIRES_MOVING_TEXT : '', c.firesOver ? FIRES_OVER_TEXT : ''].filter(Boolean);
   const strong = c.canAttack ? (c.strong.length ? c.strong.map((s) => (s.units.length ? `${s.armour} (${s.units.join(', ')})` : s.armour)).join('; ') : 'Nothing in particular') : 'Cannot attack';
   const bars = STAT_ROWS.map(([k, label, fmt]) => `<span>${label}</span><div class="bar"><i style="width:${(statFill(c.stats[k], max[k]) * 100).toFixed(1)}%"></i></div><em>${fmt(c.stats[k])}</em>`).join('');
   const where = `${c.trainedAt}${c.needs.length ? ` · needs ${c.needs.join(', ')}` : ''}`;

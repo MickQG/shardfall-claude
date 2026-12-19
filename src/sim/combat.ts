@@ -1,4 +1,4 @@
-import { buildingDef, counters, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
+import { buildingDef, counters, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
@@ -444,11 +444,15 @@ function buildingTiles(s: State): Int32Array {
 
 /**
  * Whether a shot from (x, y) can reach `t` (CMB-14): direct fire is blocked by any building between them other than
- * the target itself; lobbed weapons (artillery), aircraft, and shots at aircraft go over buildings. Walks the line in
- * quarter-tile steps, in fixed point, so it is deterministic.
+ * the target itself; lobbed weapons (artillery), shooters that fire over buildings (`over`: aircraft, and walkers, WLK-18),
+ * and shots at aircraft go over buildings. Walks the line in quarter-tile steps, in fixed point, so it is deterministic.
  */
-export function lineOfFire(s: State, occ: Int32Array, x: number, y: number, t: Entity, w: WeaponDef, shooterAir: boolean): boolean {
-  if (w.indirect || shooterAir || armorOf(t) === 'air') return true;
+/** Whether a unit of this kind fires over buildings (CMB-14, WLK-18): aircraft, and walkers (owner, round 14: "all walker
+ * units can shoot over buildings so they are good for defence"). */
+export const firesOver = (d: UnitDef): boolean => !!d.air || !!d.walker;
+
+export function lineOfFire(s: State, occ: Int32Array, x: number, y: number, t: Entity, w: WeaponDef, over: boolean): boolean {
+  if (w.indirect || over || armorOf(t) === 'air') return true;
   const p = pos(t);
   const dx = p.x - x;
   const dy = p.y - y;
@@ -518,8 +522,8 @@ function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, re
  */
 function counterSwitch(s: State, u: Unit, w: WeaponDef, t: Entity | undefined, byId: Map<number, Entity>, occ: Int32Array, hero: boolean): Entity | undefined {
   if (!t || countered(w, t) || (s.tick + u.id) % 5 !== 0) return t;
-  const air = !!unitDef(u.kind).air;
-  const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege, 'only');
+  const over = firesOver(unitDef(u.kind));
+  const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, over), hero, !u.siege, 'only');
   return id >= 0 ? byId.get(id) : t;
 }
 
@@ -549,17 +553,17 @@ const rechase = (s: State, u: Unit, t: Entity): boolean => (u.path.length === 0 
  */
 function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity>, occ: Int32Array): void {
   let t = u.target >= 0 ? byId.get(u.target) : undefined;
-  const air = !!unitDef(u.kind).air;
+  const over = firesOver(unitDef(u.kind));
   const hero = heroic(u);
   if (t && (t.owner === u.owner || !canHit(w, t, hero) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w) || !mayPick(u, t))) t = undefined;
   if (!t && (s.tick + u.id) % 5 === 0) {
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege, 'counter');
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, over), hero, !u.siege, 'counter');
     t = id >= 0 ? byId.get(id) : undefined;
   } else t = counterSwitch(s, u, w, t, byId, occ, hero);
   u.target = t ? t.id : -1;
   const pod = unitDef(u.kind).weapon2;
   if (t && pod) firePod(s, u, pod, t);
-  if (t && u.cooldown === 0 && faces(u, t) && lineOfFire(s, occ, u.x, u.y, t, w, air)) {
+  if (t && u.cooldown === 0 && faces(u, t) && lineOfFire(s, occ, u.x, u.y, t, w, over)) {
     fire(s, { x: u.x, y: u.y, owner: u.owner, id: u.id }, w, t, u);
     u.cooldown = w.cooldown;
   }
@@ -599,8 +603,8 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   if (!t && (u.mode === 'idle' || u.mode === 'amove') && (s.tick + u.id) % 5 === 0) {
     const bonus = u.mode === 'amove' ? 4 : 2;
     // Targets behind a building are passed over while a clear one is in reach (CMB-14).
-    const air = !!def.air;
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass, !u.siege, 'counter');
+    const over = firesOver(def);
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, over), pass, !u.siege, 'counter');
     if (id >= 0) {
       u.target = id;
       t = byId.get(id);
@@ -626,7 +630,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
   const d = distTo(u.x, u.y, t);
   if (def.weapon2) firePod(s, u, def.weapon2, t);
   // In range but behind a building: move for a clear shot instead of firing through it (CMB-14).
-  if (d <= rangeFp(w) && !lineOfFire(s, occ, u.x, u.y, t, w, !!def.air)) {
+  if (d <= rangeFp(w) && !lineOfFire(s, occ, u.x, u.y, t, w, firesOver(def))) {
     if (rechase(s, u, t)) chase(s, u, t);
     return;
   }

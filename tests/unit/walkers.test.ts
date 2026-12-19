@@ -97,7 +97,8 @@ describe('the walkers in the simulation', () => {
     expect(g.state.projectiles).toHaveLength(0);
   });
 
-  it('WLK-3: a building between a walker and its target blocks the rail (CMB-14)', () => {
+  // Owner's round 14 (WLK-18, spec 043): walkers fire over buildings, so a building between no longer blocks the rail.
+  it('WLK-3, WLK-18: a building between a walker and its target no longer blocks the rail (CMB-14 as amended)', () => {
     const shotsAt = (wall: boolean): number => {
       const g = game([
         { owner: 0, kind: SEN, tx: 5, ty: 10 },
@@ -110,7 +111,7 @@ describe('the walkers in the simulation', () => {
       return n;
     };
     expect(shotsAt(false)).toBeGreaterThan(0);
-    expect(shotsAt(true)).toBe(0);
+    expect(shotsAt(true)).toBeGreaterThan(0);
   });
 
   it('WLK-4, WLK-16: a walker crushes every enemy ground unit but heroes and other walkers, heavy infantry included; a hero crushes walkers; tanks still crush only squads', () => {

@@ -46,5 +46,6 @@ Requirements live here, one file per area. Format: a bullet `- **ID**: text` (ID
 | `040-round-11.md` | Owner's round 11: Choir 1100 with the Hornet's damage per second, countered by the Hornet, no beak; defences hit air; walkers crush all infantry; larger, closer infantry figures; the AI chases raiders away | 40 |
 | `041-round-12.md` | Owner's round 12: Hornet range 7, Choir range 7.5; the Hornet-against-Choir numbers | 41 |
 | `042-round-13.md` | Owner's round 13: buildings see 3 tiles further; one unit order for sidebar and sheet; units fire at what they counter; Ctrl + right-click fires at the ground; Ctrl + C stops, Ctrl + X scatters; the Armoured Buggy; the Vrax rebalanced for counter targeting | 42 |
+| `043-round-14.md` | Owner's round 14: buildings have half again the hit points; the Armoured Buggy fires on the move; walkers fire over buildings; heroes 9000 hit points for 4000; the Monolith 1500 | 43 |
 
 Umbrella spec: GitHub issue #1.

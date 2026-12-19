@@ -151,7 +151,7 @@ describe('the Dreadstrider hero', () => {
 });
 
 describe('hero looks and deaths', () => {
-  it('HERO-1 HERO-2 BAL-15: the Paladin is a four-legged walker about twice the size of a tank, with 6000 hit points', async () => {
+  it('HERO-1 HERO-2 BAL-15: the Paladin is a four-legged walker about twice the size of a tank, with 9000 hit points (HERO-13)', async () => {
     const { UNIT_RIGS } = await import('../../src/render3d/units3d');
     const p = UNIT_RIGS.hum_paladin!();
     const tank = UNIT_RIGS.hum_tank!();
@@ -188,8 +188,9 @@ describe('hero looks and deaths', () => {
     expect(sizeOf.leg!.y).toBeLessThan(sizeOf.hull!.x);
     expect(Math.min(sizeOf.leg!.x, sizeOf.leg!.z)).toBeGreaterThanOrEqual(0.25);
     expect(sizeOf.pod).toBeDefined(); // the missile pods are parts of their own (HERO-3)
-    expect(unitDef('hum_paladin').hp).toBe(6000);
-    expect(unitDef('ali_strider').hp).toBe(6000);
+    // 9000 since the owner's round 14 (HERO-13, spec 043; 6000 before).
+    expect(unitDef('hum_paladin').hp).toBe(9000);
+    expect(unitDef('ali_strider').hp).toBe(9000);
   });
 
   it('HERO-3: a hero dies in a long chain of blasts, a final shockwave with debris, lasting fires and a hard shake', async () => {

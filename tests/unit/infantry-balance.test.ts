@@ -469,11 +469,12 @@ describe('heroes as meat shields', () => {
     }
   };
 
-  it('BAL-15: heroes have 6000 hit points and the cannon hits for 120 (105 for the Paladin, HERO-8), at a cost of 3000; a hero in front keeps a line of artillery almost unharmed', () => {
+  // Owner's round 14 (HERO-13, spec 043): heroes have 9000 hit points (was 6000) and cost 4000 (was 3000).
+  it('BAL-15, HERO-13: heroes have 9000 hit points and the cannon hits for 120 (105 for the Paladin, HERO-8), at a cost of 4000; a hero in front keeps a line of artillery almost unharmed', () => {
     for (const kind of ['hum_paladin', 'ali_strider']) {
-      expect(unitDef(kind).hp).toBe(6000);
+      expect(unitDef(kind).hp).toBe(9000);
       expect(unitDef(kind).weapon!.damage).toBe(kind === 'hum_paladin' ? 105 : 120);
-      expect(unitDef(kind).cost).toBe(3000);
+      expect(unitDef(kind).cost).toBe(4000);
       expect(unitDef(kind).speed).toBe(20);
     }
     for (const [hero, back, enemy] of [
@@ -492,12 +493,14 @@ describe('heroes as meat shields', () => {
   it('BAL-15: a lone hero lasts at least a fifth longer than before against a fixed force, and 30% longer on average, yet still falls to it', () => {
     const gains: number[] = [];
     for (const [hero, enemy] of [
-      ['hum_paladin', ['ali_brute', 13]],
-      ['ali_strider', ['hum_tank', 13]],
-      // Forty Spitters and thirty-four Rocketeers (31 and 25 before HERO-11): the heroes' blast cannons now hurt infantry
-      // at 110%, so a lone hero outlasted the smaller crowds' four minutes.
-      ['hum_paladin', ['ali_spitter', 40]],
-      ['ali_strider', ['hum_rocketeer', 34]],
+      // Round 14 (HERO-13, spec 043): the forces grew by a third with the hero's cost (3000 to 4000) and hit points (6000 to
+      // 9000): at the old sizes (13 Brutes, 13 tanks, 40 Spitter and 34 Rocketeer squads) the hero outlasted the crowds.
+      ['hum_paladin', ['ali_brute', 17]],
+      ['ali_strider', ['hum_tank', 17]],
+      // Fifty-three Spitters and forty-five Rocketeers (40 and 34 before round 14; 31 and 25 before HERO-11): the heroes'
+      // blast cannons hurt infantry at 110%, so a lone hero outlasted the smaller crowds' four minutes.
+      ['hum_paladin', ['ali_spitter', 53]],
+      ['ali_strider', ['hum_rocketeer', 45]],
     ] as [string, Spawn][]) {
       const now = stand(hero, null, enemy).lived;
       // It still falls to that force (the fight is capped at four minutes).
@@ -506,7 +509,7 @@ describe('heroes as meat shields', () => {
       expect(now, `${hero} against ${enemy[0]}`).toBeGreaterThanOrEqual(before * 1.2);
       gains.push(now / before);
     }
-    // Measured: 1.44 to 1.71, 1.58 on average. The forces grew with the hero's cost (2000 to 3000, issue #213): at the old
+    // Measured in round 14: 1.59 to 1.97, 1.80 on average (1.44 to 1.71, 1.58 on average, with 6000 hit points). The forces grew with the hero's cost (2000 to 3000, issue #213): at the old
     // sizes (nine tanks, twenty-one Spitter and seventeen Rocketeer squads) the 6000-hit-point hero now wins outright;
     // the Paladin also beats eleven Brutes and twenty-five Spitter squads, the Dreadstrider seventeen Rocketeer squads.
     expect(gains.reduce((a, b) => a + b, 0) / gains.length).toBeGreaterThanOrEqual(1.3);
@@ -514,14 +517,16 @@ describe('heroes as meat shields', () => {
 });
 
 describe('defences', () => {
-  it('BAL-13: a lone powered defence holds against twice its cost of any one early attacker, and falls to four times its cost', () => {
+  // Round 14 (BLD-1, spec 043): buildings have half again the hit points, so a defence falls to five times its cost, not
+  // four (measured: four times its cost in Rocketeers no longer takes a Spine Spire; every other attacker still does).
+  it('BAL-13, BLD-1: a lone powered defence holds against twice its cost of any one early attacker, and falls to five times its cost', () => {
     for (const [defence, attackers] of [
       ['hum_turret', ['ali_skitter', 'ali_spitter', 'ali_brute']],
       ['ali_spire', ['hum_rifleman', 'hum_rocketeer', 'hum_tank']],
     ] as const) {
       for (const a of attackers) {
         expect(siege(defence, a, 2 * defenceCost(defence)).stands, `${defence} vs 2x ${a}`).toBe(true);
-        expect(siege(defence, a, 4 * defenceCost(defence)).stands, `${defence} vs 4x ${a}`).toBe(false);
+        expect(siege(defence, a, 5 * defenceCost(defence)).stands, `${defence} vs 5x ${a}`).toBe(false);
       }
     }
     expect(BUILDING_DEFS.hum_turret!.weapon!.type).toBe('beam');
