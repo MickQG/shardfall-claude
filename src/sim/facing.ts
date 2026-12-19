@@ -82,6 +82,7 @@ export function turnUnit(s: State, u: Unit): void {
   const rate = unitDef(u.kind).turnRate ?? 0;
   if (rate <= 0) return;
   let want = wayDir(s, u);
+  if (want < 0 && u.mode === 'fireground') want = dirOf(u.gx - u.x, u.gy - u.y);
   if (want < 0 && u.target >= 0) {
     const t = s.units.find((v) => v.id === u.target) ?? s.buildings.find((b) => b.id === u.target);
     if (t) want = dirTo(u, t);
@@ -102,5 +103,12 @@ export function mayWalk(s: State, u: Unit): boolean {
 export function faces(u: Unit, e: Unit | Building, arc = FIRE_ARC): boolean {
   if (!turnsSlowly(u)) return true;
   const d = dirTo(u, e);
+  return d < 0 || Math.abs(dirDiff(u.facing, d)) <= arc;
+}
+
+/** Whether a slow turner faces the point (x, y), fixed-point, closely enough to fire at it (HERO-5, CMB-24). */
+export function facesPoint(u: Unit, x: number, y: number, arc = FIRE_ARC): boolean {
+  if (!turnsSlowly(u)) return true;
+  const d = dirOf(x - u.x, y - u.y);
   return d < 0 || Math.abs(dirDiff(u.facing, d)) <= arc;
 }

@@ -56,6 +56,8 @@ export type Command =
   | { type: 'attack'; player: number; units: number[]; target: number }
   /** Move to x, y (fixed-point), engaging enemies met on the way. */
   | { type: 'attackmove'; player: number; units: number[]; x: number; y: number }
+  /** Fire at the ground point (x, y), fixed-point, until another order (CMB-24). */
+  | { type: 'attackground'; player: number; units: number[]; x: number; y: number }
   /** Fire a charged superweapon at x, y (fixed-point). */
   | { type: 'superweapon'; player: number; building: number; x: number; y: number };
 

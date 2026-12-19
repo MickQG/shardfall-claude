@@ -42,7 +42,7 @@ export const CASCADE_SEEDS = { radius: 1.5, amount: 120 } as const;
 
 /**
  * The Shardborn aircraft, the Flicker and the Choir, fly high (SHB-2): only rocket weapons, heroes' weapons (owner,
- * 2026-12-06; SHB-40) and weapons marked `highReach`, the Scout Buggy's (owner, 2026-12-06, round 5), can hit them.
+ * 2026-12-06; SHB-40) and weapons marked `highReach`, the Armoured Buggy's (the Scout Buggy's until round 13; owner, 2026-12-06, round 5), can hit them.
  */
 export const HIGH_FLYER = { types: ['rocket'], heroes: true, highReach: true } as const;
 
@@ -54,20 +54,20 @@ const r = { resonant: true } as const;
 const shatters = { shatter: SHATTER_PCT } as const;
 
 export const SHARDBORN_BUILDINGS: Readonly<Record<string, ShardbornBuildingDef>> = {
-  shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 1450, cost: 0, buildTime: 0, requires: [], power: 20, vision: 9, hq: true, tier: 1 },
-  shb_well: { faction: f, name: 'Prism Well', w: 2, h: 2, hp: 550, cost: 275, buildTime: 300, requires: ['shb_core'], power: 65, vision: 5, tier: 1 },
+  shb_core: { faction: f, name: 'Seed Core', w: 3, h: 3, hp: 1450, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
+  shb_well: { faction: f, name: 'Prism Well', w: 2, h: 2, hp: 550, cost: 275, buildTime: 300, requires: ['shb_core'], power: 65, vision: 8, tier: 1 },
   // Rooted economy (spec 035): mines the shard tiles under it and within 3 tiles of it, and docks Tumblers.
-  shb_root: { faction: f, name: 'Root Spire', w: 3, h: 2, hp: 850, cost: 600, buildTime: 500, requires: ['shb_well'], power: -14, vision: 6, refinery: true, tier: 1, mines: { every: ROOT_MINE_EVERY, take: ROOT_MINE_TAKE, reach: ROOT_MINE_REACH } },
-  shb_garden: { faction: f, name: 'Facet Garden', w: 2, h: 2, hp: 650, cost: 375, buildTime: 400, requires: ['shb_well'], power: -9, vision: 6, tier: 1 },
-  shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1050, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 6, tier: 2 },
+  shb_root: { faction: f, name: 'Root Spire', w: 3, h: 2, hp: 850, cost: 600, buildTime: 500, requires: ['shb_well'], power: -14, vision: 9, refinery: true, tier: 1, mines: { every: ROOT_MINE_EVERY, take: ROOT_MINE_TAKE, reach: ROOT_MINE_REACH } },
+  shb_garden: { faction: f, name: 'Facet Garden', w: 2, h: 2, hp: 650, cost: 375, buildTime: 400, requires: ['shb_well'], power: -9, vision: 9, tier: 1 },
+  shb_forge: { faction: f, name: 'Geode Forge', w: 3, h: 3, hp: 1050, cost: 875, buildTime: 700, requires: ['shb_root', 'shb_garden'], power: -23, vision: 9, tier: 2 },
   shb_refractor: {
-    faction: f, name: 'Refractor', w: 1, h: 1, hp: 800, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 8, needsPower: true, tier: 1,
+    faction: f, name: 'Refractor', w: 1, h: 1, hp: 800, cost: 425, buildTime: 340, requires: ['shb_garden'], power: -14, vision: 11, needsPower: true, tier: 1,
     // Reaches high flyers since CMB-22 (owner, round 11: "base defences should be able to shoot air").
     weapon: { damage: 40, range: 7, cooldown: 24, type: 'prism', antiAir: true, antiGround: true, highReach: true },
   },
-  shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 6, tier: 3 },
+  shb_vault: { faction: f, name: 'Resonance Vault', w: 2, h: 2, hp: 680, cost: 1050, buildTime: 780, requires: ['shb_forge'], power: -38, vision: 9, tier: 3 },
   shb_cascade: {
-    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 6, needsPower: true, tier: 3,
+    faction: f, name: 'Starfall Engine', w: 3, h: 3, hp: 950, cost: 2900, buildTime: 1450, requires: ['shb_vault'], power: -85, vision: 9, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 230, damage: 850, radius: 4.5, seeds: CASCADE_SEEDS },
   },
 };

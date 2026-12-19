@@ -68,10 +68,13 @@ export interface Unit {
   cooldown: number;
   /** Ticks until the second weapon (missile pods) can fire again (HERO-7). */
   cooldown2: number;
-  /** How the unit is currently acting: idle (auto-engage), a plain move, attack-move or a focused attack. */
+  /** How the unit is currently acting: idle (auto-engage), a plain move, attack-move, a focused attack or firing at the ground (CMB-24). */
   mode: Mode;
   /** Attack-move destination tile index, or -1. */
   amove: number;
+  /** Where a unit told to fire at the ground (CMB-24) aims, fixed-point; -1 when it has no such order. */
+  gx: number;
+  gy: number;
   /**
    * Sieging (CMB-20): set by an attack-move and kept until its next order other than an attack-move (move, stop, scatter,
    * harvest; an attack order leaves it as it is). Only a sieging unit picks unarmed enemy buildings as targets on its own.
@@ -88,7 +91,7 @@ export interface Unit {
   fired: number;
 }
 
-export type Mode = 'idle' | 'move' | 'amove' | 'attack';
+export type Mode = 'idle' | 'move' | 'amove' | 'attack' | 'fireground';
 
 export interface Projectile {
   hit: number;
@@ -113,6 +116,11 @@ export interface Projectile {
    * standing within UNGUIDED_HIT_RADIUS of it then. (x, y) are part of the state hash for such a shot.
    */
   ground?: true;
+  /**
+   * Fired at the ground (CMB-25): with `ground`, it hurts any enemy ground unit standing within UNGUIDED_HIT_RADIUS of
+   * its point, not only infantry. Not part of the state hash (its point is).
+   */
+  forced?: true;
   /**
    * An unguided volley shot still to launch (HRN-8): on tick `at` it takes the target's position then as its point and
    * its `shot` event goes out, from its shooter `src` (an entity id) where it stands then, else from (x, y); `volley` is
@@ -257,7 +265,7 @@ export function addUnit(s: State, owner: number, kind: string, x: number, y: num
   const d = unitDef(kind);
   const u: Unit = {
     id: s.nextId++, owner, kind, x, y, hp: d.hp, path: [], goal: -1, waiting: false, queued: false, urgent: false, group: null,
-    auto: d.capacity !== undefined, hv: Hv.Idle, load: 0, dock: -1, queuedAt: 0, dockTries: 0, home: -1, sinceHurt: 1000, target: -1, cooldown: 0, cooldown2: 0, mode: 'idle', amove: -1, siege: false, xp: 0, rank: 0,
+    auto: d.capacity !== undefined, hv: Hv.Idle, load: 0, dock: -1, queuedAt: 0, dockTries: 0, home: -1, sinceHurt: 1000, target: -1, cooldown: 0, cooldown2: 0, mode: 'idle', amove: -1, gx: -1, gy: -1, siege: false, xp: 0, rank: 0,
     // A slow turner starts facing the middle of the map, where the fight is (HERO-5).
     facing: d.turnRate ? Math.max(0, dirOf(((s.grid.width * FP) >> 1) - x, ((s.grid.height * FP) >> 1) - y)) : 0,
     plant: 0,

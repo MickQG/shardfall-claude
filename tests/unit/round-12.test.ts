@@ -21,7 +21,7 @@ const duel = (gap: number): { hornet: number; choir: number } => {
 describe('Owner\'s round 12: ranges (HRN-10, SHB-56)', () => {
   it('HRN-10: the Hornet\'s rockets reach 7 tiles; the rest of its barrage is unchanged', () => {
     expect(unitDef('hum_hornet').weapon).toMatchObject({ damage: 16, range: 7, cooldown: 100, type: 'rocket', salvo: { count: 6, gap: 2 } });
-    expect(NET_VERSION).toBe(21);
+    expect(NET_VERSION).toBeGreaterThanOrEqual(21); // 22 since round 13 (CMB-23, CMB-24)
   });
 
   it('SHB-56: the Choir\'s pulses reach 7.5 tiles, half a tile past the Hornet; the rest of its burst is unchanged', () => {

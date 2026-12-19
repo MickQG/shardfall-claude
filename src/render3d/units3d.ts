@@ -715,9 +715,11 @@ function artillery(): RigDef {
 }
 
 /**
- * Scout Buggy (R3D-33): a fast, light, high-tech scout car, an original design. A low wedge of armour on four
- * long-travel wheels with visible suspension arms, a closed cab under a tinted canopy, a sensor mast at the back and a
- * small remote weapon station with twin barrels. No driver or crew figure.
+ * Armoured Buggy (R3D-33, BUG-2): a fast, high-tech car, an original design. A low wedge of armour on four long-travel
+ * wheels with visible suspension arms, a closed cab under a tinted canopy, a sensor mast at the back and a small remote
+ * weapon station with twin barrels. Since round 13 it is armoured up to soak up fire: bolted skirt plates along its
+ * sides over the suspension, a steel ram plate across the nose, armour slats over the windscreen, a thick plate on the
+ * roof and a broader gun shield. No driver or crew figure.
  */
 const CANOPY = 0x2c3a48;
 /** The buggy is drawn at about three quarters of the tank's footprint: it is the light scout. Wheels roll by the scaled radius. */
@@ -757,10 +759,20 @@ function buggy(): RigDef {
             s.box(0.05, 0.03, 0.1, STEEL2, { at: [x, 0.292, z * 0.22], bevel: 0.2 }); // and the stay that holds each to the body
           }
         }
-        // The tinted canopy over a closed cab, with a roof plate.
+        // Armour (BUG-2): bolted skirt plates along each side, between the wheel arches and over the suspension arms.
+        for (const z of [1, -1]) {
+          s.box(0.36, 0.12, 0.03, BUGGY_SAND2, { at: [0, 0.215, z * 0.235], bevel: 0.2 });
+          s.box(0.36, 0.02, 0.034, STEEL2, { at: [0, 0.28, z * 0.235], bevel: 0 }); // the plate's top edge
+          for (const x of [-0.14, 0, 0.14]) s.box(0.018, 0.018, 0.01, DARK, { at: [x, 0.215, z * 0.252], bevel: 0 }); // bolts
+        }
+        // A steel ram plate across the nose, on two stays.
+        s.box(0.04, 0.1, 0.46, STEEL2, { at: [0.62, 0.22, 0], bevel: 0.25 });
+        for (const z of [0.12, -0.12]) s.box(0.08, 0.03, 0.03, DARK, { at: [0.57, 0.2, z], bevel: 0 });
+        // The tinted canopy over a closed cab, slats of armour across its windscreen and a thick plate on its roof.
         s.slab([[-0.22, 0.31], [0.26, 0.31], [0.1, 0.44], [-0.14, 0.45], [-0.22, 0.4]], 0.28, CANOPY, { bevel: 0.015 });
-        s.box(0.26, 0.015, 0.25, BUGGY_SAND2, { at: [-0.02, 0.452, 0], bevel: 0.2 });
-        s.box(0.28, 0.018, 0.07, BUGGY_STRIPE, { at: [-0.02, 0.456, 0], bevel: 0 });
+        for (const t of [0.3, 0.55, 0.8]) s.box(0.024, 0.014, 0.29, DARK, { at: [0.262 - 0.16 * t, 0.312 + 0.13 * t, 0], bevel: 0 });
+        s.box(0.3, 0.035, 0.29, BUGGY_SAND2, { at: [-0.02, 0.462, 0], bevel: 0.2 });
+        s.box(0.32, 0.018, 0.07, BUGGY_STRIPE, { at: [-0.02, 0.482, 0], bevel: 0 });
         // Sensor mast at the back, with a small cyan lens.
         s.cyl(0.012, 0.3, DARK, { at: [-0.38, 0.45, 0], seg: 6 });
         s.box(0.06, 0.03, 0.08, GUN, { at: [-0.38, 0.61, 0], bevel: 0.3 });
@@ -774,7 +786,7 @@ function buggy(): RigDef {
       turret: () => {
         const s = shape();
         s.box(0.12, 0.07, 0.12, GUN, { at: [0, 0.03, 0] });
-        s.box(0.03, 0.09, 0.14, STEEL2, { at: [0.07, 0.05, 0], bevel: 0.3 }); // gun shield
+        s.box(0.035, 0.11, 0.2, STEEL2, { at: [0.075, 0.055, 0], bevel: 0.3 }); // a broad gun shield (BUG-2)
         return s;
       },
       barrel: () => {

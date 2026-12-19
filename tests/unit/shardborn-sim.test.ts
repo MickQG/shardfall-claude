@@ -755,9 +755,9 @@ describe('High flyers (SHB-40)', () => {
     return { lost: unitDef(target).hp - foe.hp, aimed };
   };
 
-  it('SHB-40: the Flicker and Choir are hit only by rocket weapons, heroes and `highReach` weapons (the Scout Buggy weapon), as data; no Aegis or Vrax kind has such a limit', () => {
+  it('SHB-40: the Flicker and Choir are hit only by rocket weapons, heroes and `highReach` weapons (the Armoured Buggy weapon), as data; no Aegis or Vrax kind has such a limit', () => {
     for (const k of HIGH) expect(unitDef(k).hitOnlyBy, k).toEqual({ types: ['rocket'], heroes: true, highReach: true });
-    // The owner's round 5 (2026-12-06): the Scout Buggy shoots up; since round 10 (SHB-46: "hornet can shoot air") the
+    // The owner's round 5 (2026-12-06): the Armoured Buggy shoots up; since round 10 (SHB-46: "hornet can shoot air") the
     // Choir's laser does too; since round 11 (CMB-22: "base defences should be able to shoot air") every base defence.
     expect(unitDef('hum_buggy').weapon).toMatchObject({ type: 'pierce', antiAir: true, antiGround: true, highReach: true });
     expect([...Object.entries(UNIT_DEFS), ...Object.entries(BUILDING_DEFS)].filter(([, d]) => d.weapon?.highReach).map(([k]) => k)).toEqual(['hum_buggy', 'shb_choir', 'hum_turret', 'ali_spire', 'shb_refractor']);
@@ -789,7 +789,7 @@ describe('High flyers (SHB-40)', () => {
     }
   });
 
-  it('SHB-40, CMB-22: rocket weapons, heroes, the Scout Buggy and every base defence target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider, Heartstone and Scout Buggy)', () => {
+  it('SHB-40, CMB-22: rocket weapons, heroes, the Armoured Buggy and every base defence target and damage them (the Rocketeer, Spitter, Splinter, Paladin, Dreadstrider, Heartstone and Armoured Buggy)', () => {
     for (const k of allowed) {
       for (const t of HIGH) {
         expect(duel(k, t, true).lost, `${k} on ${t}, ordered`).toBeGreaterThan(0);

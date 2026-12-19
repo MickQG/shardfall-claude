@@ -9,12 +9,12 @@ const card = (faction: 'human' | 'alien', name: string): UnitCard => {
 };
 
 describe('unit info cards', () => {
-  it('INF-1, INF-6, WLK-13: one card per unit kind of the chosen faction, by tier and in definition order within a tier', () => {
-    expect(unitCards('human').map((c) => c.name)).toEqual(['Rifleman', 'Shard Hauler', 'Rocketeer', 'Scout Buggy', 'Bulwark Tank', 'Hornet', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin']);
-    expect(unitCards('alien').map((c) => c.name)).toEqual(['Skitterer', 'Gorger', 'Spitter', 'Stalker', 'Brute', 'Glare Skimmer', 'Lobber', 'Carapace', 'Thresher', 'Dreadstrider']);
-    // The tier 2 support and hover units come before tier 3 artillery (owner's request, 2026-12-04).
-    expect(unitCards('human').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
-    expect(unitCards('alien').map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([1, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
+  it('INF-1, INF-6, INF-9, WLK-13: one card per unit kind of the chosen faction: harvester, infantry squads with the heavy infantry after them, the rest by tier', () => {
+    expect(unitCards('human').map((c) => c.name)).toEqual(['Shard Hauler', 'Rifleman', 'Rocketeer', 'Bastion', 'Armoured Buggy', 'Bulwark Tank', 'Hornet', 'Hammer Artillery', 'Sentinel', 'Paladin']);
+    expect(unitCards('alien').map((c) => c.name)).toEqual(['Gorger', 'Skitterer', 'Spitter', 'Carapace', 'Stalker', 'Brute', 'Glare Skimmer', 'Lobber', 'Thresher', 'Dreadstrider']);
+    // Past the infantry, the tier 2 units still come before tier 3 artillery (owner's request, 2026-12-04).
+    expect(unitCards('human').slice(4).map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([2, 2, 2, 3, 3, 3]);
+    expect(unitCards('alien').slice(4).map((c) => unitTier(UNIT_DEFS[c.kind]!))).toEqual([2, 2, 2, 3, 3, 3]);
   });
 
   it('INF-2: words, not numbers, for toughness, speed and range; cost, role, air and regeneration', () => {
@@ -28,11 +28,11 @@ describe('unit info cards', () => {
     expect(card('human', 'Rocketeer').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
     // The heroes' cannons fire blast since HERO-11 (round 7): strong against infantry and buildings, not armour.
     expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
-    expect(card('alien', 'Dreadstrider').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Scout Buggy', 'Hornet'] }, { armour: 'Buildings', units: [] }]);
+    expect(card('alien', 'Dreadstrider').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Armoured Buggy', 'Hornet'] }, { armour: 'Buildings', units: [] }]);
     expect(card('alien', 'Dreadstrider')).toMatchObject({ role: 'Hero tank', toughness: 'Very tough', hitsAir: true, regenerates: true });
     // Strong against light armour too since BAL-19 (round 6): blast does 110% to it.
     expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
-    expect(card('alien', 'Brute').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Scout Buggy', 'Hornet'] }]);
+    expect(card('alien', 'Brute').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Armoured Buggy', 'Hornet'] }]);
   });
 
   it('INF-3: a unit without a weapon says it cannot attack', () => {
@@ -67,9 +67,9 @@ describe('unit info cards', () => {
     // The Rifleman's pierce does full damage to aircraft, but may not hit these: no air row.
     expect(air(vs('human', 'crystal', 'Rifleman'))).toEqual([]);
     expect(air(vs('human', 'crystal', 'Rocketeer'))).toEqual(['Flicker', 'Choir']);
-    // The Scout Buggy shoots up and reaches them (owner, 2026-12-06, round 5).
-    expect(air(vs('human', 'crystal', 'Scout Buggy'))).toEqual(['Flicker', 'Choir']);
-    expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Scout Buggy']));
+    // The Armoured Buggy shoots up and reaches them (owner, 2026-12-06, round 5).
+    expect(air(vs('human', 'crystal', 'Armoured Buggy'))).toEqual(['Flicker', 'Choir']);
+    expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Armoured Buggy']));
     expect(air(vs('alien', 'crystal', 'Spitter'))).toEqual(['Flicker', 'Choir']);
     expect(vs('crystal', 'human', 'Flicker').weak).not.toContain('Rifleman');
     expect(vs('crystal', 'human', 'Flicker').weak).toEqual(expect.arrayContaining(['Rocketeer']));

@@ -14,6 +14,21 @@ export function attackMoveIds(units: readonly { id: number; owner: number; kind:
   return combatUnitIds(units.filter((u) => selected.includes(u.id)), player);
 }
 
+/** The units among `selected` a ground-fire order goes to (CMB-24): the player's own whose weapon reaches the ground. */
+export function groundFireIds(units: readonly { id: number; owner: number; kind: string }[], selected: readonly number[], player: number): number[] {
+  return units.filter((u) => u.owner === player && selected.includes(u.id) && unitDef(u.kind).weapon?.antiGround).map((u) => u.id);
+}
+
+/** Whether a click on the map fires at the ground there (CMB-24): a right-click (button 2) with Ctrl held. */
+export const groundFireClick = (button: number, ctrl: boolean): boolean => button === 2 && ctrl;
+
+/** The order a key gives the selected units (CTL-24): Ctrl+C or Z stops them, Ctrl+X or X scatters them; else null. */
+export function orderKey(key: string, ctrl: boolean): 'stop' | 'scatter' | null {
+  if (key === 'z' || (ctrl && key === 'c')) return 'stop';
+  if (key === 'x') return 'scatter';
+  return null;
+}
+
 /** With attack-move armed, a right-click (button 2) orders it; a left-click disarms and then acts as a normal left-click. */
 export function amoveClick(button: number): 'order' | 'disarm' {
   return button === 2 ? 'order' : 'disarm';

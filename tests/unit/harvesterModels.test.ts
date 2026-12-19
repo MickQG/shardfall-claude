@@ -536,7 +536,7 @@ describe('R3D-32: the Hammer Artillery', () => {
   });
 });
 
-describe('R3D-33: the Scout Buggy', () => {
+describe('R3D-33: the Armoured Buggy', () => {
   const def = UNIT_RIGS.hum_buggy!();
 
   it('R3D-33: it has no driver or crew figure anywhere, only a closed cab under a tinted canopy', () => {

@@ -9,7 +9,7 @@ import { createGame, FP, snapshot, submit, tick, type BuildingSpawn, type Comman
 const LONG = 600_000;
 const FACTIONS = ['human', 'alien'] as const;
 const other = (f: Faction): Faction => (f === 'human' ? 'alien' : 'human');
-/** A faction's scout unit: Scout Buggy or Stalker. */
+/** A faction's scout unit: Armoured Buggy or Stalker. */
 const scoutOf = (f: Faction): string => Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === f && unitDef(k).role === 'scout')!;
 const config = (faction: Faction, seed = 6, credits?: number): GameConfig => skirmishConfig(seed, { factions: [faction, other(faction)], credits });
 
