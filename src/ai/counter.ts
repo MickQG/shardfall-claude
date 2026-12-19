@@ -1,4 +1,4 @@
-import { canCrush, DAMAGE_PCT, mayHit, UNIT_DEFS, unitDef, type Faction } from '../data/defs';
+import { canCrush, mayHit, pctOf, UNIT_DEFS, unitDef, type Faction } from '../data/defs';
 import { catchers } from './harass';
 
 /**
@@ -28,7 +28,7 @@ export function dpsAgainst(kind: string, target: string): number {
   if (!mayHit(w.type, !!d.hero, t.hitOnlyBy, !!w.highReach)) return 0;
   // The walkers' rails do less to infantry squads (WLK-17).
   const inf = w.vsInfantry !== undefined && !t.air && (t.squad ?? 1) > 1 ? w.vsInfantry / 100 : 1;
-  return (w.damage * (d.squad ?? 1) * DAMAGE_PCT[w.type][t.armor] * inf * 20) / (100 * w.cooldown);
+  return (w.damage * (d.squad ?? 1) * pctOf(w, t.armor, !t.air && (t.squad ?? 1) > 1) * inf * 20) / (100 * w.cooldown);
 }
 
 /**
@@ -50,7 +50,7 @@ export function damageShare(attacker: string, kind: string): number {
   const w = a.weapon;
   const t = unitDef(kind);
   if (!w || !(t.armor === 'air' || t.air ? w.antiAir : w.antiGround) || !mayHit(w.type, !!a.hero, t.hitOnlyBy, !!w.highReach)) return COUNTER_UNHIT;
-  return Math.max(COUNTER_UNHIT, DAMAGE_PCT[w.type][t.armor] / 100);
+  return Math.max(COUNTER_UNHIT, pctOf(w, t.armor, !t.air && (t.squad ?? 1) > 1) / 100);
 }
 
 /**

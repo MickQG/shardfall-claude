@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_DEFS, UNIT_DEFS, unitDef } from '../../src/data/defs';
+import { BUILDING_DEFS, counters, DAMAGE_PCT, HEAVY_INFANTRY_PCT, HVY_PCT, pctOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
+import { damageAgainst, firesOver } from '../../src/sim/combat';
 import { NET_VERSION } from '../../src/net/protocol';
 import { createGame, FP, submit, tick, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
-import { firesOver } from '../../src/sim/combat';
 import { factsHtml } from '../../src/ui/unitSheet';
-import { FIRES_MOVING_TEXT, FIRES_OVER_TEXT, unitCards } from '../../src/ui/unitInfo';
-import { open } from './battle';
+import { FIRES_MOVING_TEXT, FIRES_OVER_TEXT, unitCards, unitTier } from '../../src/ui/unitInfo';
+import { mean, open, rounds } from './battle';
 
 /** Owner's round 14 (spec 043, issue #245). */
 const game = (units: UnitSpawn[], buildings: { owner: number; kind: string; tx: number; ty: number }[] = []): Game =>
@@ -110,6 +110,94 @@ describe("Owner's round 14: walkers fire over buildings (WLK-18)", () => {
   });
 });
 
+describe("Owner's round 14: heavy infantry (HVY-9, HVY-10)", () => {
+  const HEAVY = ['hum_bastion', 'ali_carapace', 'shb_facetguard'];
+  const tier12 = (f: string): string[] =>
+    Object.keys(UNIT_DEFS).filter((k) => {
+      const d = unitDef(k);
+      return d.faction !== f && !d.air && !!d.weapon && d.role !== 'heavyinf' && !d.walker && !d.hero && unitTier(d) <= 2;
+    });
+
+  it('HVY-9: every heavy infantry weapon does 110% to light armour and 140% or more to heavy, so it is strong against every tier 1 and 2 ground unit', () => {
+    expect(HVY_PCT).toEqual({ light: 110 });
+    for (const h of HEAVY) {
+      const w = unitDef(h).weapon!;
+      expect(w.pct, h).toBe(HVY_PCT);
+      expect(pctOf(w, 'light'), h).toBe(110);
+      expect(pctOf(w, 'heavy'), h).toBe(DAMAGE_PCT[w.type].heavy);
+      expect(pctOf(w, 'heavy'), h).toBeGreaterThanOrEqual(140);
+      // Structures as before.
+      expect(pctOf(w, 'structure'), h).toBe(DAMAGE_PCT[w.type].structure);
+      const foes = tier12(unitDef(h).faction);
+      expect(foes.length, h).toBeGreaterThanOrEqual(6);
+      for (const e of foes) expect(counters(w, unitDef(e).armor, (unitDef(e).squad ?? 1) > 1), `${h} vs ${e}`).toBe(true);
+    }
+    // The same rail elsewhere keeps its type's figure: the Sentinel's does 60% to light armour.
+    expect(pctOf(unitDef('hum_sentinel').weapon!, 'light')).toBe(60);
+  });
+
+  it('HVY-9: the unit sheet lists every tier 1 and 2 enemy ground unit under "Strong against" for the heavy infantry', () => {
+    for (const h of HEAVY) {
+      const f = unitDef(h).faction;
+      for (const versus of (['human', 'alien', 'crystal'] as const).filter((x) => x !== f)) {
+        const listed = unitCards(f, versus).find((c) => c.kind === h)!.strong.flatMap((s) => s.units);
+        const foes = tier12(f).filter((k) => unitDef(k).faction === versus);
+        expect(foes.length, `${h} vs ${versus}`).toBeGreaterThanOrEqual(3);
+        for (const e of foes) expect(listed, `${h} lists ${e}`).toContain(unitDef(e).name);
+      }
+    }
+  });
+
+  it('HVY-9: at equal cost the Carapace beats the Armoured Buggy and the Bastion the Stalker; a large swarm of Skitterers still overwhelms Bastions', () => {
+    expect(mean(rounds({ ali_carapace: 1 }, { hum_buggy: 1 }), 'margin')).toBeGreaterThan(40);
+    expect(mean(rounds({ hum_bastion: 1 }, { ali_stalker: 1 }), 'margin')).toBeGreaterThan(40);
+    expect(mean(rounds({ hum_bastion: 1 }, { ali_skitter: 1 }, false, [6400]), 'margin')).toBeLessThan(-30);
+  }, 120_000);
+
+  it('HVY-10: a heavy-armoured infantry squad takes 140% from blast; heavy vehicles still take 90%, and other damage is unchanged', () => {
+    expect(HEAVY_INFANTRY_PCT).toEqual({ blast: 140 });
+    const shell = unitDef('hum_artillery').weapon!;
+    expect(shell.type).toBe('blast');
+    expect(pctOf(shell, 'heavy', true)).toBe(140);
+    expect(pctOf(shell, 'heavy', false)).toBe(90);
+    expect(pctOf(shell, 'light', true)).toBe(DAMAGE_PCT.blast.light);
+    expect(damageAgainst(shell, 'heavy', true)).toBe(Math.floor((shell.damage * 140) / 100));
+    expect(pctOf(unitDef('hum_tank').weapon!, 'heavy', true)).toBe(DAMAGE_PCT.rocket.heavy);
+    expect(counters(shell, 'heavy', true)).toBe(true);
+    expect(counters(shell, 'heavy', false)).toBe(false);
+  });
+
+  it('HVY-10: an artillery shell landing on a Bastion squad does 140% of its damage to it', () => {
+    const g = game([
+      { owner: 1, kind: 'ali_lobber', tx: 4, ty: 10 },
+      { owner: 0, kind: 'hum_bastion', tx: 12, ty: 10 },
+      { owner: 0, kind: 'hum_tank', tx: 12, ty: 16 },
+    ]);
+    const bastion = g.state.units.find((u) => u.kind === 'hum_bastion')!;
+    const lobber = g.state.units.find((u) => u.kind === 'ali_lobber')!;
+    submit(g, { type: 'attack', player: 1, units: [lobber.id], target: bastion.id });
+    const w = unitDef('ali_lobber').weapon!;
+    let landed = false;
+    for (let i = 0; i < 400 && !landed; i++) {
+      tick(g);
+      landed = g.state.events.some((e) => e.t === 'boom');
+    }
+    expect(landed).toBe(true);
+    // A direct hit: the splash falls off with distance, from 100% at the point it lands on.
+    const lost = unitDef('hum_bastion').hp - bastion.hp;
+    expect(lost).toBeGreaterThan(Math.floor((w.damage * 90) / 100));
+    expect(lost).toBeLessThanOrEqual(Math.floor((w.damage * 140) / 100));
+  });
+
+  it('HVY-10: the unit sheet lists the blast units among what heavy infantry is weak against', () => {
+    const bastion = unitCards('human', 'alien').find((c) => c.kind === 'hum_bastion')!;
+    expect(bastion.weak).toContain(unitDef('ali_lobber').name);
+    expect(bastion.weak).toContain(unitDef('ali_strider').name);
+    const tank = unitCards('human', 'alien').find((c) => c.kind === 'hum_tank')!;
+    expect(tank.weak).not.toContain(unitDef('ali_lobber').name);
+  });
+});
+
 describe("Owner's round 14: heroes and the Monolith (HERO-13, SHB-59)", () => {
   it('HERO-13: every hero has 9000 hit points and costs 4000', () => {
     const heroes = Object.keys(UNIT_DEFS).filter((k) => unitDef(k).hero);
@@ -121,7 +209,7 @@ describe("Owner's round 14: heroes and the Monolith (HERO-13, SHB-59)", () => {
     expect(unitDef('shb_monolith')).toMatchObject({ cost: 1500, hp: 1250 });
   });
 
-  it('BLD-1, BUG-3, WLK-18, HERO-13, SHB-59: the network version is at least 23, since the simulation changed', () => {
+  it('BLD-1, BUG-3, WLK-18, HERO-13, SHB-59, HVY-9, HVY-10: the network version is at least 23, since the simulation changed', () => {
     expect(NET_VERSION).toBeGreaterThanOrEqual(23);
   });
 });

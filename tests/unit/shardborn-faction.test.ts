@@ -47,9 +47,10 @@ import { createGame, snapshot } from '../../src/sim';
  * with the Vrax rebalanced for it (BAL-20: Brute 660 hit points, Spitter 33 damage, Stalker 150 hit points), 881037139,
  * running all 9000 ticks; since owner's round 14 (issue #245: buildings have half again the hit points, BLD-1; the
  * Armoured Buggy fires on the move, BUG-3; walkers fire over buildings, WLK-18; heroes 9000 hit points for 4000,
- * HERO-13), 3590460381, running all 9000 ticks.
+ * HERO-13; heavy infantry strong against light armour and weak against blast, HVY-9, HVY-10), 1228115481, running all
+ * 9000 ticks.
  */
-const AEGIS_VRAX_HASH = 3590460381;
+const AEGIS_VRAX_HASH = 1228115481;
 const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {

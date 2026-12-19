@@ -1,4 +1,4 @@
-import { buildingDef, counters, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
+import { buildingDef, counters, isInfantry, pctOf, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type UnitDef, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
@@ -64,8 +64,8 @@ const mayHurt = (e: Entity, by?: By): boolean => !by || isBuilding(e) || mayHit(
 const heroic = (u?: Unit): boolean => !!u && !!unitDef(u.kind).hero;
 
 /** Base damage scaled by the damage-type/armor matrix; at least 1 unless the matchup is immune. */
-export function damageAgainst(w: Pick<WeaponDef, 'damage' | 'type' | 'vsInfantry'>, armor: ArmorType, infantry = false): number {
-  const pct = DAMAGE_PCT[w.type][armor];
+export function damageAgainst(w: Pick<WeaponDef, 'damage' | 'type' | 'vsInfantry' | 'pct'>, armor: ArmorType, infantry = false): number {
+  const pct = pctOf(w, armor, infantry);
   if (pct === 0) return 0;
   // A weapon weaker against infantry squads (WLK-17: the walkers' rails).
   const inf = infantry && w.vsInfantry !== undefined ? w.vsInfantry : 100;
@@ -225,7 +225,7 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
     for (let i = 0; i < count; i++) {
       const delay = i * gap;
       if (ground) {
-        const p: Projectile = { hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ground: true, ...hero };
+        const p: Projectile = { hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, ...(w.pct ? { pct: w.pct } : {}), splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ground: true, ...hero };
         if (delay === 0) s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, volley: i, ground: true, ...elite });
         else p.launch = { at: s.tick + delay, src: shooter.id, x: shooter.x, y: shooter.y, volley: i, ...elite };
         s.projectiles.push(p);
@@ -233,14 +233,14 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
       }
       s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, delay, volley: i, ...elite });
       if (delay === 0 && (w.flight ?? 0) === 0) strike(s, t, shooter, w, damage, unit);
-      else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
+      else s.projectiles.push({ hit: s.tick + delay + (w.flight ?? 0), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, ...(w.pct ? { pct: w.pct } : {}), splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero });
     }
     return;
   }
   const flies = (w.flight ?? 0) > 0;
   s.events.push({ t: 'shot', x: shooter.x, y: shooter.y, tx: tp.x, ty: tp.y, weapon: w.look ?? w.type, owner: shooter.owner, air, flight: w.flight ?? 0, src: shooter.id, ...elite, ...extra, ...(ground && flies ? { ground: true as const } : {}) });
   if (flies) {
-    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero, ...(ground ? { ground: true as const } : {}) });
+    s.projectiles.push({ hit: s.tick + (w.flight as number), x: tp.x, y: tp.y, targetId: t.id, owner: shooter.owner, damage, type: w.type, ...(w.pct ? { pct: w.pct } : {}), splash: w.splash ?? 0, air, shooter: unit ? unit.id : -1, ...prism, ...hero, ...(ground ? { ground: true as const } : {}) });
   } else {
     strike(s, t, shooter, w, damage, unit);
   }
@@ -260,7 +260,7 @@ function fireAt(s: State, u: Unit, w: WeaponDef, x: number, y: number, extra?: S
   for (let i = 0; i < count; i++) {
     const delay = i * gap;
     s.events.push({ t: 'shot', x: u.x, y: u.y, tx: x, ty: y, weapon: w.look ?? w.type, owner: u.owner, air: false, flight: w.flight ?? 0, src: u.id, delay, ...(w.salvo ? { volley: i } : {}), ground: true, ...elite, ...extra });
-    s.projectiles.push({ hit: s.tick + delay + flight, x, y, targetId: -1, owner: u.owner, damage, type: w.type, splash: w.splash ?? 0, air: false, shooter: u.id, ground: true, forced: true, ...hero });
+    s.projectiles.push({ hit: s.tick + delay + flight, x, y, targetId: -1, owner: u.owner, damage, type: w.type, ...(w.pct ? { pct: w.pct } : {}), splash: w.splash ?? 0, air: false, shooter: u.id, ground: true, forced: true, ...hero });
   }
 }
 
@@ -297,7 +297,7 @@ function fireGround(s: State, u: Unit, w: WeaponDef): void {
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
   const hero = heroic(unit);
   const infantry = !isBuilding(t) && isInfantry(t.kind);
-  hurt(s, t, damageAgainst({ damage, type: w.type, vsInfantry: w.vsInfantry }, armorOf(t), infantry), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
+  hurt(s, t, damageAgainst({ damage, type: w.type, vsInfantry: w.vsInfantry, pct: w.pct }, armorOf(t), infantry), shooter.id, unit, shooter.owner, { type: w.type, hero, high: !!w.highReach });
   if (w.type === 'prism' && !isBuilding(t)) bounce(s, t, shooter.owner, shooter.id, { ...w, damage }, unit, hero);
 }
 
@@ -355,7 +355,7 @@ function firePod(s: State, u: Unit, w: WeaponDef, t: Entity): void {
   for (let i = 0; i < count; i++) {
     const delay = i * gap;
     s.events.push({ t: 'shot', x: u.x, y: u.y, tx: tp.x, ty: tp.y, weapon: 'missile', owner: u.owner, air, flight: w.flight ?? 0, src: u.id, delay, ...(u.rank >= MAX_RANK ? { elite: true } : {}) });
-    s.projectiles.push({ hit: s.tick + delay + Math.max(1, w.flight ?? 1), x: tp.x, y: tp.y, targetId: t.id, owner: u.owner, damage, type: w.type, splash: w.splash ?? 0, air, shooter: u.id, ...(heroic(u) ? { hero: true } : {}) });
+    s.projectiles.push({ hit: s.tick + delay + Math.max(1, w.flight ?? 1), x: tp.x, y: tp.y, targetId: t.id, owner: u.owner, damage, type: w.type, ...(w.pct ? { pct: w.pct } : {}), splash: w.splash ?? 0, air, shooter: u.id, ...(heroic(u) ? { hero: true } : {}) });
   }
   u.cooldown2 = w.cooldown;
 }
@@ -405,7 +405,8 @@ function groundHit(p: Projectile, byId: Map<number, Entity>, by: By): Unit | und
 
 function land(s: State, p: Projectile, byId: Map<number, Entity>): void {
   const credit = p.shooter >= 0 ? byId.get(p.shooter) : undefined;
-  const w = { damage: p.damage, type: p.type as WeaponDef['type'] };
+  const w = { damage: p.damage, type: p.type as WeaponDef['type'], pct: p.pct };
+  const inf = (e: Entity): boolean => !isBuilding(e) && isInfantry(e.kind);
   // The `hitOnlyBy` limit (SHB-40) holds for the blast, the aimed hit and the bounce alike.
   const by: By = { type: w.type, hero: !!p.hero, high: !!p.high };
   if (p.splash > 0) {
@@ -416,7 +417,7 @@ function land(s: State, p: Projectile, byId: Map<number, Entity>): void {
       const d = distTo(p.x, p.y, e);
       if (d > R) continue;
       const fall = 100 - Math.floor((50 * d) / R);
-      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e)) * fall) / 100)), -1, credit, p.owner, by);
+      hurt(s, e, Math.max(1, Math.floor((damageAgainst(w, armorOf(e), inf(e)) * fall) / 100)), -1, credit, p.owner, by);
     }
     // The blast spares aircraft, but a shot aimed at one still hits it (HERO-4: hero shots burst and stay anti-air).
     const aimed = byId.get(p.targetId);
@@ -426,7 +427,7 @@ function land(s: State, p: Projectile, byId: Map<number, Entity>): void {
   // An unguided shot hurts only infantry standing where it lands (HRN-8), with no splash and no falloff.
   const t = p.ground ? groundHit(p, byId, by) : byId.get(p.targetId);
   if (!t) return;
-  hurt(s, t, damageAgainst(w, armorOf(t)), -1, credit, p.owner, by);
+  hurt(s, t, damageAgainst(w, armorOf(t), inf(t)), -1, credit, p.owner, by);
   // A prism shot landing on a unit bounces (SHB-8).
   if (p.hits && !isBuilding(t)) bounce(s, t, p.owner, p.shooter, { ...w, ...p.hits, highReach: by.high }, credit, by.hero);
 }

@@ -1,4 +1,6 @@
-import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS, WALKER_VS_INFANTRY } from './shardborn';
+import { HVY_PCT, SHARDBORN_BUILDINGS, SHARDBORN_UNITS, WALKER_VS_INFANTRY } from './shardborn';
+
+export { HVY_PCT };
 
 export { WALKER_VS_INFANTRY };
 
@@ -42,6 +44,11 @@ export interface WeaponDef {
    * owner, round 11: "walker rail units should be weaker against infantry"). Applies to shots that hit at once.
    */
   vsInfantry?: number;
+  /**
+   * Its damage against these armour classes, in percent, in place of its damage type's (HVY-9; owner, round 14: "heavy
+   * infantry should be strong against tier 1 and 2 units"). Carried by its projectiles.
+   */
+  pct?: Partial<Record<ArmorType, number>>;
   /**
    * How its shots are drawn and heard, in place of its damage type: the `weapon` of its shot events (LSR-1: the Glare
    * Skimmer's lance, `laser` damage since round 12, still drawn and heard as its held lance beam, SKM-4, SKM-5).
@@ -219,14 +226,29 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
 };
 
 /**
+ * What heavy-armoured infantry squads (the heavy infantry, HVY-1) take from these damage types, in percent, in place of
+ * heavy armour's share (HVY-10; owner, round 14: heavy infantry "should still be weak against blast").
+ */
+export const HEAVY_INFANTRY_PCT: Readonly<Partial<Record<DamageType, number>>> = { blast: 140 };
+
+/**
+ * The percent of its damage weapon `w` does to `armor` (the damage table, DAMAGE_PCT): its own figure for that armour
+ * if it has one (HVY-9), and what heavy-armoured `infantry` squads take from its damage type if that differs (HVY-10).
+ */
+export function pctOf(w: Pick<WeaponDef, 'type' | 'pct'>, armor: ArmorType, infantry = false): number {
+  const hvy = infantry && armor === 'heavy' ? HEAVY_INFANTRY_PCT[w.type] : undefined;
+  return hvy ?? w.pct?.[armor] ?? DAMAGE_PCT[w.type][armor];
+}
+
+/**
  * Whether weapon `w` counters `armor` (CMB-23, INF-3): it can aim at it (air or ground) and does full damage or more to
- * it, after a weaker-against-infantry factor (`vsInfantry`, WLK-17) when the target is `infantry`. The unit sheet's
+ * it (pctOf), after a weaker-against-infantry factor (`vsInfantry`, WLK-17) when the target is `infantry`. The unit sheet's
  * "Strong against" list and the units' own choice of target both go by it.
  */
-export function counters(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'vsInfantry'>, armor: ArmorType, infantry = false): boolean {
+export function counters(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'vsInfantry' | 'pct'>, armor: ArmorType, infantry = false): boolean {
   if (!(armor === 'air' ? w.antiAir : w.antiGround)) return false;
   const inf = infantry && w.vsInfantry !== undefined ? w.vsInfantry : 100;
-  return DAMAGE_PCT[w.type][armor] * inf >= 100 * 100;
+  return pctOf(w, armor, infantry) * inf >= 100 * 100;
 }
 
 // Every building has half again the hit points it had (BLD-1; owner, round 14: "buildings should have 50% more health").
@@ -322,7 +344,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
   hum_bastion: {
     faction: 'human', name: 'Bastion', speed: 32, hp: 360, radius: 88, vision: 8, cost: 450, buildTime: 300, builtAt: 'hum_barracks', requires: ['hum_lab'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf',
-    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true, pct: HVY_PCT },
   },
   // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
@@ -380,7 +402,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.
   ali_carapace: {
     faction: 'alien', name: 'Carapace', speed: 36, hp: 330, radius: 88, vision: 8, cost: 430, buildTime: 300, builtAt: 'ali_nest', requires: ['ali_evolver'], armor: 'heavy', regen: 2, squad: 2, uncrushable: true, role: 'heavyinf',
-    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6 },
+    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6, pct: HVY_PCT },
   },
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.

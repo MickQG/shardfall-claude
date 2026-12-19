@@ -394,9 +394,13 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
     expect(factsHtml(card('alien', 'Glare Skimmer'))).not.toContain('Crushes');
   });
 
-  it('WLK-13: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
-    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] }]);
+  // The rail does half to infantry squads (WLK-17), 70% to heavy infantry: since round 14 the sheet counts that (HVY-9), so
+  // the heavy infantry is no longer listed, and is listed among what the walker is weak against.
+  it('WLK-13, HVY-9: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
+    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
+    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Sentinel', 'Paladin'] }]);
+    expect(card('human', 'Sentinel').weak).toContain('Carapace');
+    expect(card('alien', 'Thresher').weak).toContain('Bastion');
     expect(card('human', 'Sentinel').weak).toContain('Spitter');
     expect(card('alien', 'Thresher').weak).toContain('Rocketeer');
     expect(card('human', 'Sentinel').weak).not.toContain('Brute');

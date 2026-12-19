@@ -1,4 +1,4 @@
-import { buildingDef, choosePad, nearestShard2, unitDef, type Faction } from '../data/defs';
+import { buildingDef, choosePad, nearestShard2, unitDef, type ArmorType, type Faction } from '../data/defs';
 import { dirOf } from './facing';
 import { centerOf, FP } from './fixed';
 import { createFog } from './fog';
@@ -107,6 +107,8 @@ export interface Projectile {
   shooter: number;
   /** A prism shot (SHB-8): what its weapon can hit, for the bounce. */
   hits?: { antiAir: boolean; antiGround: boolean };
+  /** Its weapon's own damage percentages against armour classes (HVY-9). Not part of the state hash (its shooter's kind sets it). */
+  pct?: Partial<Record<ArmorType, number>>;
   /** Fired by a hero, whose shots pass a unit's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */
   hero?: boolean;
   /** Fired by a `highReach` weapon, which passes a high flyer's `hitOnlyBy` limit (SHB-40). Not part of the state hash. */

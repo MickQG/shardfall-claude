@@ -75,6 +75,8 @@ const ARMOUR: readonly [ArmorType, string][] = [
 
 /** Whether `w` is strong against an armour class (INF-3): the counter rule units pick their targets by (CMB-23). */
 const hurts = (w: WeaponDef, armour: ArmorType): boolean => counters(w, armour);
+/** Whether `w` is strong against units of kind `e` (CMB-23): their armour, and whether they are infantry (WLK-17, HVY-10). */
+const hurtsUnit = (w: WeaponDef, e: UnitDef): boolean => counters(w, e.armor, !e.air && (e.squad ?? 1) > 1);
 
 /** The longest reach of any of a unit's weapons, tiles. */
 const reachOf = (d: UnitDef): number => Math.max(d.weapon?.range ?? 0, d.weapon2?.range ?? 0);
@@ -83,7 +85,7 @@ const reachOf = (d: UnitDef): number => Math.max(d.weapon?.range ?? 0, d.weapon2
  * Whether unit `d` beats enemy `e` by kiting it (INF-4, SKM-4): it fires on the move, out-ranges every weapon of `e` and
  * hurts `e`'s armour, so it can wear `e` down while backing off. Such an enemy is no weakness of `d`'s.
  */
-const kites = (d: UnitDef, e: UnitDef): boolean => !!d.firesMoving && !!d.weapon && hurts(d.weapon, e.armor) && d.weapon.range > reachOf(e);
+const kites = (d: UnitDef, e: UnitDef): boolean => !!d.firesMoving && !!d.weapon && hurtsUnit(d.weapon, e) && d.weapon.range > reachOf(e);
 
 const toughness = (hp: number): UnitCard['toughness'] => (hp < 150 ? 'Fragile' : hp < 400 ? 'Sturdy' : 'Very tough');
 const speed = (s: number): UnitCard['speed'] => (s < 30 ? 'Slow' : s < 50 ? 'Average' : 'Fast');
@@ -183,16 +185,17 @@ export function unitCards(faction: Faction, versus: Faction = defaultEnemy(facti
         crushes: crushesOf(d),
         uncrushable: d.uncrushable ? UNCRUSHABLE_TEXT : null,
         // Unit armour classes the enemy fields no unit of (no aircraft, since the heroes replaced them) are left out.
+        // A class is listed with the enemy kinds of it the weapon is strong against (heavy infantry take more from blast,
+        // HVY-10; walkers' rails do less to squads, WLK-17); structures when it is strong against them.
         strong: w
-          ? ARMOUR.filter(([a]) => hurts(w, a))
-              .map(([a, label]) => ({ armour: label, units: enemies.filter((e) => e.armor === a && mayHit(w.type, !!d.hero, e.hitOnlyBy, !!w.highReach)).map((e) => e.name), structure: a === 'structure' }))
-              .filter((x) => x.structure || x.units.length > 0)
+          ? ARMOUR.map(([a, label]) => ({ armour: label, units: enemies.filter((e) => e.armor === a && hurtsUnit(w, e) && mayHit(w.type, !!d.hero, e.hitOnlyBy, !!w.highReach)).map((e) => e.name), structure: a === 'structure' }))
+              .filter((x) => (x.structure ? hurts(w, 'structure') : x.units.length > 0))
               .map(({ armour, units }) => ({ armour, units }))
           : [],
         trainedAt: BUILDING_DEFS[d.builtAt]?.name ?? d.builtAt,
         needs: d.requires.map((r) => BUILDING_DEFS[r]?.name ?? r),
         stats: unitStats(d),
-        weak: enemies.filter((e) => e.weapon && hurts(e.weapon, d.armor) && mayHit(e.weapon.type, !!e.hero, d.hitOnlyBy, !!e.weapon.highReach) && !kites(d, e)).map((e) => e.name),
+        weak: enemies.filter((e) => e.weapon && hurtsUnit(e.weapon, d) && mayHit(e.weapon.type, !!e.hero, d.hitOnlyBy, !!e.weapon.highReach) && !kites(d, e)).map((e) => e.name),
       };
     });
 }
