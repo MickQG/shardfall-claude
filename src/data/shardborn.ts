@@ -13,6 +13,12 @@ export const WALKER_VS_INFANTRY = 50;
  * this table loads before defs.ts.
  */
 export const HVY_PCT: Readonly<{ light: number }> = { light: 110 };
+/**
+ * The Facetguard's rail against light armour (HVY-9): 100%, not HVY_PCT's 110%, to hold SHB-34 (owner's choice, round 14:
+ * at 110% the Shardborn won 15 of 24 decided games, over 60%; its Resonance link shares its damage, so it did better in
+ * large fights than the other heavy infantry).
+ */
+export const FACETGUARD_PCT: Readonly<{ light: number }> = { light: 100 };
 
 /**
  * The Shardborn, a third faction (spec 035): the roster as data (SHB-1). Since milestone 1 these kinds are part of
@@ -129,7 +135,7 @@ export const SHARDBORN_UNITS: Readonly<Record<string, ShardbornUnitDef>> = {
   // Too small to shatter (SHB-11).
   shb_facetguard: {
     faction: f, name: 'Facetguard', speed: 33, hp: 340, radius: 88, vision: 8, cost: 460, buildTime: 300, builtAt: 'shb_garden', requires: ['shb_vault'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf', ...r,
-    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true, pct: HVY_PCT },
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true, pct: FACETGUARD_PCT },
   },
   shb_monolith: {
     faction: f, name: 'Monolith', speed: 26, hp: 1250, radius: 128, vision: 8, cost: 1500, buildTime: 700, builtAt: 'shb_forge', requires: ['shb_vault'], armor: 'heavy', crusher: true, walker: true, firesMoving: true, role: 'walker', ...r, ...shatters,

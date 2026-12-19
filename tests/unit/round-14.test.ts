@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_DEFS, counters, DAMAGE_PCT, HEAVY_INFANTRY_PCT, HVY_PCT, pctOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
+import { BUILDING_DEFS, counters, DAMAGE_PCT, FACETGUARD_PCT, HEAVY_INFANTRY_PCT, HVY_PCT, pctOf, UNIT_DEFS, unitDef } from '../../src/data/defs';
 import { damageAgainst, firesOver } from '../../src/sim/combat';
 import { NET_VERSION } from '../../src/net/protocol';
 import { createGame, FP, submit, tick, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
@@ -118,12 +118,14 @@ describe("Owner's round 14: heavy infantry (HVY-9, HVY-10)", () => {
       return d.faction !== f && !d.air && !!d.weapon && d.role !== 'heavyinf' && !d.walker && !d.hero && unitTier(d) <= 2;
     });
 
-  it('HVY-9: every heavy infantry weapon does 110% to light armour and 140% or more to heavy, so it is strong against every tier 1 and 2 ground unit', () => {
+  // The Facetguard's is 100% (owner's choice, to hold SHB-34): the Shardborn won 15 of 24 decided games with 110%.
+  it('HVY-9: every heavy infantry weapon does 110% to light armour (the Facetguard 100%) and 140% or more to heavy, so it is strong against every tier 1 and 2 ground unit', () => {
     expect(HVY_PCT).toEqual({ light: 110 });
+    expect(FACETGUARD_PCT).toEqual({ light: 100 });
     for (const h of HEAVY) {
       const w = unitDef(h).weapon!;
-      expect(w.pct, h).toBe(HVY_PCT);
-      expect(pctOf(w, 'light'), h).toBe(110);
+      expect(w.pct, h).toBe(h === 'shb_facetguard' ? FACETGUARD_PCT : HVY_PCT);
+      expect(pctOf(w, 'light'), h).toBe(h === 'shb_facetguard' ? 100 : 110);
       expect(pctOf(w, 'heavy'), h).toBe(DAMAGE_PCT[w.type].heavy);
       expect(pctOf(w, 'heavy'), h).toBeGreaterThanOrEqual(140);
       // Structures as before.
