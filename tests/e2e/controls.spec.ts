@@ -47,7 +47,7 @@ test('CTL-6 CTL-7 CTL-8 CTL-9 CTL-10 CTL-11 CUR-1 CUR-3: Q selects combat units,
   const moveCursor = await page.locator('canvas').first().evaluate((c) => (c as HTMLCanvasElement).style.cursor);
   const cursor = (): Promise<string> => page.locator('canvas').first().evaluate((c) => (c as HTMLCanvasElement).style.cursor);
   const modes = (): Promise<{ placing: boolean; targeting: boolean; amove: boolean }> => page.evaluate(() => (window as unknown as { __shardfall: Hook }).__shardfall.modes());
-  // Panning keys and Ctrl never arm an order or show the attack-move cursor.
+  // Panning keys never arm an order or show the attack-move cursor.
   for (const key of ['a', 'd', 'w', 's']) {
     await page.keyboard.down(key);
     await page.waitForTimeout(150);
@@ -58,10 +58,13 @@ test('CTL-6 CTL-7 CTL-8 CTL-9 CTL-10 CTL-11 CUR-1 CUR-3: Q selects combat units,
   const back = await page.evaluate((t) => (window as unknown as { __shardfall: Hook }).__shardfall.tileScreen(t[0], t[1]), tile);
   await page.mouse.move(back.x, back.y);
   await expect.poll(cursor).toBe(moveCursor);
+  // Holding Ctrl with combat units selected shows the attack cursor for firing at the ground (CMB-24), arming nothing.
   await page.keyboard.down('Control');
   await page.waitForTimeout(150);
-  expect(await cursor()).toBe(moveCursor);
+  expect(await cursor()).not.toBe(moveCursor);
+  expect(await modes()).toEqual({ placing: false, targeting: false, amove: false });
   await page.keyboard.up('Control');
+  await expect.poll(cursor).toBe(moveCursor);
 
   // CTL-10: Ctrl+S, Ctrl+D and Ctrl+A (they pan the map) must not reach the browser's save, bookmark and select-all, so the game cancels those key presses.
   await page.evaluate(() => {

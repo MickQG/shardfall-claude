@@ -111,6 +111,11 @@ function buggy(): UnitModel {
   box(m, 3, 4, 4, 2, 2, 3, 2); // gun mount
   box(m, 5, 4, 6, 7, 1, 1, 6);
   box(m, 5, 5, 6, 7, 1, 1, 6);
+  // Armour (BUG-2): skirt plates between the wheels, a ram plate across the nose and a plate on the cage.
+  box(m, 6, 1, 1, 4, 1, 3, 2);
+  box(m, 6, 8, 1, 4, 1, 3, 2);
+  box(m, 15, 2, 1, 1, 6, 3, 2);
+  box(m, 5, 2, 8, 5, 6, 1, 1);
   return { hull: m };
 }
 

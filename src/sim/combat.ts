@@ -1,9 +1,9 @@
-import { buildingDef, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
+import { buildingDef, counters, DAMAGE_PCT, isInfantry, mayHit, UNGUIDED_HIT_RADIUS, unitDef, type ArmorType, type DamageType, type WeaponDef } from '../data/defs';
 import { FP, isqrt, tileOf } from './fixed';
 import { VISIBLE } from './fog';
 import { clearOrder, orderMove } from './movement';
 import { isLowPower } from './economy';
-import { faces } from './facing';
+import { faces, facesPoint } from './facing';
 import { removeBuilding } from './production';
 import type { Building, GroupRoute, Projectile, State, Strike, Unit } from './state';
 import { centreDist, FOCUS_HEAVY_PCT, FOCUS_MAX, FOCUS_PCT, FOCUS_RANGE, PLANT_TICKS, PRISM_BOUNCE_PCT, PRISM_BOUNCE_RANGE, resonanceBonus, seedPatch, shareOut, shatter } from './crystal';
@@ -246,6 +246,53 @@ function fire(s: State, shooter: { x: number; y: number; owner: number; id: numb
   }
 }
 
+/**
+ * Fire `w` at the ground point (x, y) (CMB-24, CMB-25): every shot of it, a volley's each on its own tick, lands on that
+ * point, at the earliest the next tick, and hurts what its splash reaches, or else an enemy ground unit standing within
+ * UNGUIDED_HIT_RADIUS of the point.
+ */
+function fireAt(s: State, u: Unit, w: WeaponDef, x: number, y: number, extra?: ShotExtra): void {
+  const damage = ownDamage(s, u);
+  const elite = u.rank >= MAX_RANK ? { elite: true } : {};
+  const hero = { ...(heroic(u) ? { hero: true } : {}), ...(w.highReach ? { high: true } : {}) };
+  const flight = Math.max(1, w.flight ?? 0);
+  const { count, gap } = w.salvo ?? { count: 1, gap: 0 };
+  for (let i = 0; i < count; i++) {
+    const delay = i * gap;
+    s.events.push({ t: 'shot', x: u.x, y: u.y, tx: x, ty: y, weapon: w.look ?? w.type, owner: u.owner, air: false, flight: w.flight ?? 0, src: u.id, delay, ...(w.salvo ? { volley: i } : {}), ground: true, ...elite, ...extra });
+    s.projectiles.push({ hit: s.tick + delay + flight, x, y, targetId: -1, owner: u.owner, damage, type: w.type, splash: w.splash ?? 0, air: false, shooter: u.id, ground: true, forced: true, ...hero });
+  }
+}
+
+/**
+ * A unit told to fire at the ground (CMB-24): it heads for the point until it is within its weapon's range (and past its
+ * minimum range, CMB-19), then stands and fires at it whenever its weapon is ready and it faces it (HERO-5), until it is
+ * given another order. A channelled laser plants first (SHB-13) and fires its own beam alone. A hero's missile pods keep
+ * to units.
+ */
+function fireGround(s: State, u: Unit, w: WeaponDef): void {
+  u.target = -1;
+  const dx = u.gx - u.x;
+  const dy = u.gy - u.y;
+  const d = isqrt(dx * dx + dy * dy);
+  if (d > rangeFp(w)) {
+    // Out of reach: keep heading for it; asked again every 20 ticks once a route has run out (an unreachable point).
+    if (u.path.length === 0 && !u.waiting && (s.tick + u.id) % 20 === 0) orderMove(s, u, tileOf(u.gy) * s.grid.width + tileOf(u.gx));
+    return;
+  }
+  if (u.path.length > 0 || u.waiting) {
+    u.path = [];
+    u.waiting = false;
+  }
+  if (d < minRangeFp(w) || u.cooldown > 0 || !facesPoint(u, u.gx, u.gy)) return;
+  if (w.channel) {
+    if (u.plant < PLANT_TICKS) return;
+    fireAt(s, u, w, u.gx, u.gy, { hold: w.cooldown });
+    u.fired = s.tick;
+  } else fireAt(s, u, w, u.gx, u.gy);
+  u.cooldown = w.cooldown;
+}
+
 /** An instant hit of `damage` on `t`, and a prism's bounce off it (SHB-8). */
 function strike(s: State, t: Entity, shooter: { owner: number; id: number }, w: WeaponDef, damage: number, unit?: Unit): void {
   const hero = heroic(unit);
@@ -333,14 +380,15 @@ function launchShot(s: State, p: Projectile, l: NonNullable<Projectile['launch']
 /**
  * Where an unguided shot lands (HRN-8): the enemy infantry-class unit it hurts, if any, of those alive whose centre is
  * within UNGUIDED_HIT_RADIUS of its point and that its weapon may hurt (SHB-40): its own target when that is one of them,
- * else the nearest, ties to the lowest id.
+ * else the nearest, ties to the lowest id. A shot fired at the ground (CMB-25) takes any enemy ground unit there.
  */
 function groundHit(p: Projectile, byId: Map<number, Entity>, by: By): Unit | undefined {
   const R = UNGUIDED_HIT_RADIUS;
   let best: Unit | undefined;
   let bd = Infinity;
   for (const e of byId.values()) {
-    if (isBuilding(e) || e.owner === p.owner || e.hp <= 0 || !isInfantry(e.kind) || !mayHurt(e, by)) continue;
+    // A shot fired at the ground (CMB-25) hurts any enemy ground unit there; an unguided one at a unit, only infantry (HRN-8).
+    if (isBuilding(e) || e.owner === p.owner || e.hp <= 0 || !(p.forced ? armorOf(e) !== 'air' : isInfantry(e.kind)) || !mayHurt(e, by)) continue;
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
@@ -423,19 +471,35 @@ export function lineOfFire(s: State, occ: Int32Array, x: number, y: number, t: E
  */
 const mayPick = (u: Unit, t: Entity): boolean => u.siege || !isBuilding(t) || !!buildingDef(t.kind).weapon;
 
+/** Whether `w` counters enemy `t` (CMB-23): a unit, not a building, whose armour it does full damage or more to. */
+const countered = (w: WeaponDef, t: Entity): boolean => !isBuilding(t) && counters(w, armorOf(t), isInfantry(t.kind));
+
 /**
- * Best visible enemy this weapon (a `hero`'s or not, SHB-40) can hit within `reach` (fixed-point): armed targets first, then
- * nearest. With `armedBuildingsOnly`, unarmed buildings are passed over (a unit not sieging, CMB-20).
+ * How a unit picks a target for itself (CMB-23): `counter` takes the nearest enemy unit its weapon counters and, failing
+ * one, the usual pick; `only` takes a countered unit or nothing; `plain` is the usual pick alone (turrets).
  */
-function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true, hero = false, armedBuildingsOnly = false): number {
+type Prefer = 'plain' | 'counter' | 'only';
+
+/**
+ * Best visible enemy this weapon (a `hero`'s or not, SHB-40) can hit within `reach` (fixed-point). With `prefer`, the
+ * nearest enemy unit it counters (CMB-23); otherwise, or with none, armed targets first, then nearest. With
+ * `armedBuildingsOnly`, unarmed buildings are passed over (a unit not sieging, CMB-20). Ties go to the lower id.
+ */
+function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, reach: number, clear: (e: Entity) => boolean = () => true, hero = false, armedBuildingsOnly = false, prefer: Prefer = 'plain'): number {
   let best = -1;
   let bs = Infinity;
+  let pick = -1;
+  let pd = Infinity;
   const consider = (e: Entity, armed: boolean): void => {
     if (e.owner === owner || !canHit(w, e, hero)) return;
     if (armedBuildingsOnly && !armed && isBuilding(e)) return;
     const d = distTo(x, y, e);
     // Nothing inside its minimum range (CMB-19).
     if (d > reach || d < minRangeFp(w) || !visibleTo(s, owner, e) || !clear(e)) return;
+    if (prefer !== 'plain' && countered(w, e) && (d < pd || (d === pd && e.id < pick))) {
+      pd = d;
+      pick = e.id;
+    }
     const score = d + (armed ? 0 : isBuilding(e) ? 6 * FP : 3 * FP);
     if (score < bs || (score === bs && e.id < best)) {
       bs = score;
@@ -444,7 +508,19 @@ function acquire(s: State, owner: number, x: number, y: number, w: WeaponDef, re
   };
   for (const u of s.units) consider(u, !!unitDef(u.kind).weapon);
   for (const b of s.buildings) consider(b, !!buildingDef(b.kind).weapon);
+  if (pick >= 0 || prefer === 'only') return pick;
   return best;
+}
+
+/**
+ * A unit shooting at a target it picked itself that its weapon does not counter looks, every 5 ticks, for one it does
+ * within its range and with a clear shot, and turns to it (CMB-23). It never leaves one countered target for another.
+ */
+function counterSwitch(s: State, u: Unit, w: WeaponDef, t: Entity | undefined, byId: Map<number, Entity>, occ: Int32Array, hero: boolean): Entity | undefined {
+  if (!t || countered(w, t) || (s.tick + u.id) % 5 !== 0) return t;
+  const air = !!unitDef(u.kind).air;
+  const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege, 'only');
+  return id >= 0 ? byId.get(id) : t;
 }
 
 /** The tile a unit chasing `t` heads for: the one it stands on (a building's, its middle). */
@@ -477,9 +553,9 @@ function fireOnTheMove(s: State, u: Unit, w: WeaponDef, byId: Map<number, Entity
   const hero = heroic(u);
   if (t && (t.owner === u.owner || !canHit(w, t, hero) || !visibleTo(s, u.owner, t) || distTo(u.x, u.y, t) > rangeFp(w) || !mayPick(u, t))) t = undefined;
   if (!t && (s.tick + u.id) % 5 === 0) {
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege);
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w), (e) => lineOfFire(s, occ, u.x, u.y, e, w, air), hero, !u.siege, 'counter');
     t = id >= 0 ? byId.get(id) : undefined;
-  }
+  } else t = counterSwitch(s, u, w, t, byId, occ, hero);
   u.target = t ? t.id : -1;
   const pod = unitDef(u.kind).weapon2;
   if (t && pod) firePod(s, u, pod, t);
@@ -504,6 +580,7 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     if (u.mode === 'move') u.target = -1;
     return;
   }
+  if (u.mode === 'fireground') return fireGround(s, u, w);
 
   // A hero's weapons pass the `hitOnlyBy` limit (SHB-40).
   const pass = !!def.hero;
@@ -523,11 +600,15 @@ function tickUnit(s: State, u: Unit, byId: Map<number, Entity>, occ: Int32Array)
     const bonus = u.mode === 'amove' ? 4 : 2;
     // Targets behind a building are passed over while a clear one is in reach (CMB-14).
     const air = !!def.air;
-    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass, !u.siege);
+    const id = acquire(s, u.owner, u.x, u.y, w, rangeFp(w) + bonus * FP, (e) => distTo(u.x, u.y, e) > rangeFp(w) || lineOfFire(s, occ, u.x, u.y, e, w, air), pass, !u.siege, 'counter');
     if (id >= 0) {
       u.target = id;
       t = byId.get(id);
     }
+  } else if (u.mode === 'idle' || u.mode === 'amove') {
+    // A target it picked itself gives way to one it counters (CMB-23); an attack order's target never does.
+    t = counterSwitch(s, u, w, t, byId, occ, pass);
+    u.target = t ? t.id : -1;
   }
 
   if (!t) {

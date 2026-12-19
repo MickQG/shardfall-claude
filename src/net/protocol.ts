@@ -9,7 +9,7 @@ import type { Command } from '../sim';
  */
 
 /** Bumped whenever the protocol or the simulation changes in a way that would desync older clients. */
-export const NET_VERSION = 21;
+export const NET_VERSION = 22;
 /** Ticks per lockstep turn: 125 ms of real time at the online game speed of ×0.8 (UX-3). */
 export const TURN_TICKS = 2;
 export const TURN_MS = TURN_TICKS * tickMsAt(ONLINE_SPEED);
@@ -94,7 +94,8 @@ export function sanitizeCommand(raw: unknown, player: number): Command | null {
     }
     case 'move':
     case 'harvest':
-    case 'attackmove': {
+    case 'attackmove':
+    case 'attackground': {
       const u = ids(r.units);
       return u && coord(r.x) && coord(r.y) ? { type: r.type, player, units: u, x: r.x, y: r.y } : null;
     }

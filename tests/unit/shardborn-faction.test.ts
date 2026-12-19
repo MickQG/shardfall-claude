@@ -15,7 +15,7 @@ import { createGame, snapshot } from '../../src/sim';
  * (owner, 2026-12-06), and the proportionate base defence, AI-49 (owner, 2026-12-06, round 5: "Ai should not move all its
  * army against one attacking scout"; 1684311258 before it, 1489038820 with its first version, which also took a worn-down
  * group of harassers or an early raid for a scout, and 945232785 with the second, which let a small threat leave the next
- * wave free). The round's Scout Buggy that shoots up (SHB-40) left it as it was. Round 6 (issue #227): slower regrowth
+ * wave free). The round's Armoured Buggy that shoots up (SHB-40) left it as it was. Round 6 (issue #227): slower regrowth
  * (ECO-4) and the artillery buff (CMB-18, BAL-19); 2929092244 before it, 3516595084 with it until the AI's field plan
  * stopped counting tiles holding only a few regrown shards (AI-43, ECO-8), 841724803 from then until the AI's answer to
  * slow regrowth: the crawl from half a field and its push, with the lab ahead of attack turrets (AI-44, round 6).
@@ -42,9 +42,12 @@ import { createGame, snapshot } from '../../src/sim';
  * single beam (LSR-2), 84928335, the Aegis win at tick 8102; since the Hornet and the Glare Skimmer take 30 s to build
  * (HRN-11, SKM-8; owner's round 12, issue #241), 1090838502, the Aegis win at tick 8322; since the Hornet reloads in 5 s
  * (HRN-12) and the Choir fires 22 x 4 every 4 s (SHB-58; owner's round 12, issue #241), running all 9000 ticks (AEGIS_VRAX_TICKS)
- * with Aegis ahead at the cut-off (winner 0).
+ * with Aegis ahead at the cut-off (winner 0), 2589186157; since owner's round 13 (issue #243: buildings see 3 tiles further,
+ * FOG-8; units fire at what they counter, CMB-23; the Armoured Buggy, BUG-1), 4227861816, the Aegis win at tick 6349;
+ * with the Vrax rebalanced for it (BAL-20: Brute 660 hit points, Spitter 33 damage, Stalker 150 hit points), 881037139,
+ * running all 9000 ticks.
  */
-const AEGIS_VRAX_HASH = 2589186157;
+const AEGIS_VRAX_HASH = 881037139;
 const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {

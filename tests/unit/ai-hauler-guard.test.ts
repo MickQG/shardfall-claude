@@ -257,7 +257,7 @@ describe('the right counter to its haulers\' raiders (AI-53)', () => {
     expect(counterPick(c, ['shb_flicker'])).toBe('hum_rocketeer');
   });
 
-  it('AI-53: Vrax: Stalkers against the Hornet and the Scout Buggy (fast enough to catch them), Spitters against the Flicker (anti-air), Skitterers against infantry', () => {
+  it('AI-53: Vrax: Stalkers against the Hornet and the Armoured Buggy (fast enough to catch them), Spitters against the Flicker (anti-air), Skitterers against infantry', () => {
     const c = kinds('alien', ALIEN);
     expect(counterPick(c, ['hum_hornet'])).toBe('ali_stalker');
     expect(counterPick(c, ['hum_buggy'])).toBe('ali_stalker');
@@ -267,7 +267,7 @@ describe('the right counter to its haulers\' raiders (AI-53)', () => {
     expect(counterPick(kinds('alien', [...ALIEN, 'ali_evolver']), ['hum_buggy'])).toBe('ali_carapace');
   });
 
-  it('AI-53, HRN-10: Shardborn: Flickers against the Hornet (since its range 7 outreaches Lancers, the fast Flicker catches it), Lancers against the Flicker (rockets), Geodes against the Scout Buggy, Flickers against Skitterers (which cannot hit them)', () => {
+  it('AI-53, HRN-10: Shardborn: Flickers against the Hornet (since its range 7 outreaches Lancers, the fast Flicker catches it), Lancers against the Flicker (rockets), Geodes against the Armoured Buggy, Flickers against Skitterers (which cannot hit them)', () => {
     const c = kinds('crystal', CRYSTAL);
     expect(counterPick(c, ['hum_hornet'])).toBe('shb_flicker');
     expect(counterPick(c, ['shb_flicker'])).toBe('shb_lancer');

@@ -22,6 +22,7 @@ export const CONTROLS: readonly ControlGroup[] = [
       { input: 'Double-click a unit', action: 'Select every unit of its kind on screen' },
       { input: 'Right-click', action: 'Move, attack or gather; with a building selected, set its rally point' },
       { input: 'F, then right-click', action: 'Attack-move (left-click or Esc cancels)' },
+      { input: 'Ctrl + right-click', action: 'Fire at the ground there until given another order' },
       { input: 'Minimap click', action: 'Left moves the camera, right gives an order' },
     ],
   },
@@ -31,8 +32,8 @@ export const CONTROLS: readonly ControlGroup[] = [
       { input: 'E', action: 'Select every unit of the selected kind (twice: centre on them)' },
       { input: 'Q', action: 'Select your army (twice: centre on it)' },
       { input: 'Ctrl + 1-9', action: 'Save the selection as a group; 1-9 recalls it (twice: centre)' },
-      { input: 'Z', action: 'Stop' },
-      { input: 'X', action: 'Scatter' },
+      { input: 'Ctrl + C or Z', action: 'Stop' },
+      { input: 'Ctrl + X or X', action: 'Scatter' },
     ],
   },
   {

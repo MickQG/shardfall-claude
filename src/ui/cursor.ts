@@ -1,7 +1,8 @@
 export type CursorId = 'default' | 'select' | 'move' | 'attack' | 'attackmove' | 'harvest' | 'invalid' | 'place-ok' | 'place-bad' | 'superweapon';
 
 export interface CursorState {
-  mode: 'normal' | 'placing' | 'targeting' | 'amove';
+  /** `ground`: Ctrl is held with units selected that can fire at the ground (CMB-24). */
+  mode: 'normal' | 'placing' | 'targeting' | 'amove' | 'ground';
   combatSelected: boolean;
   /** A harvester (shard hauler) is among the selected units. */
   harvesterSelected: boolean;
@@ -16,6 +17,7 @@ export function cursorFor(s: CursorState): CursorId {
   if (s.mode === 'targeting') return 'superweapon';
   if (s.mode === 'placing') return s.placementOk ? 'place-ok' : 'place-bad';
   if (s.mode === 'amove') return 'attackmove';
+  if (s.mode === 'ground') return 'attack';
   if (s.anySelected && s.combatSelected && s.hover === 'enemy') return 'attack';
   if (s.anySelected && s.harvesterSelected && s.hover === 'resource') return 'harvest';
   if (s.anySelected && s.hover === 'blocked') return 'invalid';

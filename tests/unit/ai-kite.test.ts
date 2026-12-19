@@ -134,12 +134,13 @@ describe('the kite scenario (HAR-9)', () => {
     expect(r.aiLost + r.foeLost + r.drift).toBeGreaterThan(0);
   }, TIMEOUT);
 
-  it('HAR-9: without the harassment discipline the harassers win: the Aegis army loses most of its value to Skimmers that lose none, and the Vrax army is wiped out by kiting Bulwarks', () => {
+  it('HAR-9: without the harassment discipline the Aegis army loses most of its value to Skimmers that lose none; the Vrax army loses 2730 of 4070 to kiting Bulwarks (all of it before CMB-23)', () => {
     const s = once('skimmerOff', () => kiteBench('skimmer', { rules: UNDISCIPLINED }));
     expect(s.aiLost).toBeGreaterThan(0.5 * s.aiValueStart);
     expect(s.foeLost).toBeLessThan(0.5 * 4 * unitDef('ali_skimmer').cost);
     const b = once('bulwarkOff', () => kiteBench('bulwark', { rules: UNDISCIPLINED }));
-    expect(b.aiLost).toBe(BASELINE.bulwarkAiLost);
+    // Round 13: its Spitters aim at the Bulwarks they counter (CMB-23) and kill all four, losing 2730 (it lost all 4070).
+    expect(b.aiLost).toBe(2730);
     expect(s.aiLost).toBe(BASELINE.skimmerAiLost);
   }, TIMEOUT);
 

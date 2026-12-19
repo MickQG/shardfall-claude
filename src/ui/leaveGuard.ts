@@ -51,9 +51,12 @@ export function shouldRestoreFullscreen(o: { choice: boolean; desktop: boolean; 
   return o.choice && !o.desktop && o.supported && !o.inFullscreen && !o.onButton;
 }
 
-/** Browser shortcuts the game cancels while it has focus: Ctrl+S, D and A (they pan, CTL-10); under keyboard lock also Ctrl+W, T and N (CTL-20). */
+/**
+ * Browser shortcuts the game cancels while it has focus: Ctrl+S, D and A (they pan, CTL-10), Ctrl+C and X (stop and
+ * scatter, CTL-24); under keyboard lock also Ctrl+W, T and N (CTL-20).
+ */
 export function blockedBrowserKey(e: { ctrlKey: boolean; key: string }, locked: boolean): boolean {
   if (!e.ctrlKey) return false;
   const k = e.key.toLowerCase();
-  return k === 's' || k === 'd' || k === 'a' || (locked && (k === 'w' || k === 't' || k === 'n'));
+  return k === 's' || k === 'd' || k === 'a' || k === 'c' || k === 'x' || (locked && (k === 'w' || k === 't' || k === 'n'));
 }

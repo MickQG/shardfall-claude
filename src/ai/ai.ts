@@ -4469,7 +4469,7 @@ export class AI {
     go(pick.id, flank);
   }
 
-  /** The faction's scout unit if this AI may train it (AI-21): the Scout Buggy or Stalker; none for the steamroll opponent. */
+  /** The faction's scout unit if this AI may train it (AI-21): the Armoured Buggy or Stalker; none for the steamroll opponent. */
   private scoutKind(): string | null {
     if (this.options.standingScout === false) return null;
     if (this.standingKind === undefined) this.standingKind = Object.keys(UNIT_DEFS).find((k) => unitDef(k).faction === this.faction && unitDef(k).role === 'scout' && this.doctrine.trains(k)) ?? null;
