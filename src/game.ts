@@ -23,7 +23,7 @@ import { tipOf, topBarText } from './ui/controlsHelp';
 import { READY_FRAMES, READY_TIMEOUT_MS, readyToStart, showLoading } from './ui/loading';
 import { createHud, resultText, type ScoreView } from './ui/hud';
 import { armyPath, mapSeedLine, opponentLine, replayMapSearch, scoreRows } from './ui/score';
-import { amoveClick, attackMoveIds, centroid, combatUnitIds, DoubleTap, inputAllowed, KeyTap, minimapClick } from './ui/controls';
+import { amoveClick, attackMoveIds, centroid, combatUnitIds, DoubleTap, groundFireClick, groundFireIds, inputAllowed, KeyTap, minimapClick, orderKey } from './ui/controls';
 import { cursorCss, cursorFor, type CursorState } from './ui/cursor';
 import { clampTile, Minimap, miniToTile } from './ui/minimap';
 import { rallyLine } from './ui/rally';
@@ -407,7 +407,7 @@ function cursorState(): CursorState {
   const snap = sim.curr;
   const anySelected = selection.selected.length > 0;
   const combatSelected = !!snap && combatUnitIds(snap.units.filter((u) => selection.has(u.id)), PLAYER).length > 0;
-  const mode: CursorState['mode'] = targeting ? 'targeting' : placing ? 'placing' : amoveMode ? 'amove' : 'normal';
+  const mode: CursorState['mode'] = targeting ? 'targeting' : placing ? 'placing' : amoveMode ? 'amove' : keys.has('control') && snap && groundFireIds(snap.units, selection.selected, PLAYER).length > 0 ? 'ground' : 'normal';
   const hit = snap && mouse.x >= 0 ? hitTest(hitContext(snap), mouse.x, mouse.y) : null;
   const hover: CursorState['hover'] = hit ? hoverKind(hit, anySelected) : 'ground';
   const p = snap && mode === 'placing' ? placementPreview(snap) : null;
@@ -776,10 +776,11 @@ async function boot(): Promise<void> {
         selectedBuilding = null;
         if (!e.repeat && groupTap.press(k, performance.now())) centerOnUnits(sim.curr.units.filter((u) => ids.includes(u.id)));
       }
-    } else if (k === 'z') {
-      if (selection.selected.length > 0) give({ type: 'stop', player: PLAYER, units: selection.selected });
-    } else if (k === 'x') {
-      if (selection.selected.length > 0) give({ type: 'scatter', player: PLAYER, units: selection.selected });
+    } else if (orderKey(k, e.ctrlKey)) {
+      // Z or Ctrl+C stops, X or Ctrl+X scatters (CTL-24).
+      const type = orderKey(k, e.ctrlKey) as 'stop' | 'scatter';
+      if (e.ctrlKey) e.preventDefault();
+      if (selection.selected.length > 0) give({ type, player: PLAYER, units: selection.selected });
     } else if (k === ' ' && sim.curr) {
       centerOnUnits(sim.curr.units.filter((u) => selection.has(u.id)));
       e.preventDefault();
@@ -838,6 +839,15 @@ async function boot(): Promise<void> {
         return;
       }
       const snap = sim.curr;
+      // Ctrl + right-click fires at the ground there (CMB-24), whatever stands on it.
+      if (snap && groundFireClick(e.button, e.ctrlKey)) {
+        const units = groundFireIds(snap.units, selection.selected, PLAYER);
+        if (units.length > 0) {
+          const t = tileFromScreen(e.offsetX, e.offsetY);
+          give({ type: 'attackground', player: PLAYER, units, x: Math.round(t.x * FP), y: Math.round(t.y * FP) });
+          return;
+        }
+      }
       if (snap && selection.selected.length > 0) {
         const combat = combatUnitIds(snap.units.filter((u) => selection.has(u.id)), PLAYER).length > 0;
         const h = hitTest(hitContext(snap), e.offsetX, e.offsetY);

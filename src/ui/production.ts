@@ -1,9 +1,10 @@
-import { UNIT_DEFS, unitDef, type Faction } from '../data/defs';
+import { unitDef, type Faction } from '../data/defs';
 import { QUEUE_MAX } from '../sim';
 import { queueRefusal } from './feedback';
+import { unitOrder } from './unitInfo';
 
-/** The units `faction` can train, in the order the build sidebar lists them: definition order, so the hero comes last (WLK-14). */
-export const trainKinds = (faction: Faction): string[] => Object.keys(UNIT_DEFS).filter((k) => unitDef(k).faction === faction);
+/** The units `faction` can train, in the order the build sidebar lists them: the unit sheet's order (INF-9), the hero last (WLK-14). */
+export const trainKinds = (faction: Faction): string[] => unitOrder(faction);
 
 interface Producer {
   id: number;

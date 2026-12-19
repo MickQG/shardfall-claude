@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, DAMAGE_PCT, mayHit, UNIT_DEFS, type ArmorType, type Faction, type UnitDef, type WeaponDef } from '../data/defs';
+import { BUILDING_DEFS, counters, isInfantry, mayHit, UNIT_DEFS, type ArmorType, type Faction, type UnitDef, type WeaponDef } from '../data/defs';
 import { defaultEnemy } from './factionPick';
 
 /** Plain-language summary of one unit kind for the main-menu info panel. */
@@ -71,8 +71,8 @@ const ARMOUR: readonly [ArmorType, string][] = [
   ['structure', 'Buildings'],
 ];
 
-const canHit = (w: WeaponDef, armour: ArmorType): boolean => (armour === 'air' ? w.antiAir : w.antiGround);
-const hurts = (w: WeaponDef, armour: ArmorType): boolean => canHit(w, armour) && DAMAGE_PCT[w.type][armour] >= 100;
+/** Whether `w` is strong against an armour class (INF-3): the counter rule units pick their targets by (CMB-23). */
+const hurts = (w: WeaponDef, armour: ArmorType): boolean => counters(w, armour);
 
 /** The longest reach of any of a unit's weapons, tiles. */
 const reachOf = (d: UnitDef): number => Math.max(d.weapon?.range ?? 0, d.weapon2?.range ?? 0);
@@ -130,16 +130,34 @@ export const UNCRUSHABLE_TEXT = 'Cannot be crushed by tanks (walkers still crush
 export const unitTier = (d: UnitDef): number => Math.max(...[d.builtAt, ...d.requires].map((b) => BUILDING_DEFS[b]?.tier ?? 1));
 
 /**
- * One card per unit kind of `faction`, by tier (INF-6), in definition order within a tier. With three factions a card's
+ * Where a unit kind goes in every unit list, the build sidebar and the unit sheet alike (INF-9): the harvester, then the
+ * infantry squads with the heavy infantry right after them, then the other units by tier, the hero last. Within a group,
+ * definition order. In the two-column sidebar this puts the heavy infantry right of the anti-armour squad and the scout
+ * and main tank in one row (Buggy | Bulwark, Stalker | Brute, Flicker | Geode).
+ */
+const listGroup = (kind: string): number => {
+  const d = UNIT_DEFS[kind] as UnitDef;
+  if (d.capacity !== undefined) return 0;
+  if (isInfantry(kind)) return 1;
+  if (d.hero) return 9;
+  return 1 + unitTier(d);
+};
+
+/** The units of `faction` in list order (INF-9). */
+export const unitOrder = (faction: Faction): string[] =>
+  Object.keys(UNIT_DEFS)
+    .filter((k) => UNIT_DEFS[k]?.faction === faction)
+    .sort((a, b) => listGroup(a) - listGroup(b));
+
+/**
+ * One card per unit kind of `faction`, in list order (INF-9). With three factions a card's
  * strengths and weaknesses are written against one opposing faction, `versus`: by default the one `faction` faces unless
  * another is picked (`defaultEnemy`); the unit sheet lets the player switch it.
  */
 export function unitCards(faction: Faction, versus: Faction = defaultEnemy(faction)): UnitCard[] {
-  const all = Object.entries(UNIT_DEFS);
-  const enemies = all.filter(([, d]) => d.faction === versus).map(([, d]) => d);
-  return all
-    .filter(([, d]) => d.faction === faction)
-    .sort(([, a], [, b]) => unitTier(a) - unitTier(b))
+  const enemies = Object.values(UNIT_DEFS).filter((d) => d.faction === versus);
+  return unitOrder(faction)
+    .map((kind) => [kind, UNIT_DEFS[kind] as UnitDef] as const)
     .map(([kind, d]) => {
       const w = d.weapon;
       return {

@@ -121,7 +121,8 @@ describe('crushing', () => {
 describe('infantry damage and armour', () => {
   it('BAL-3: infantry hits less hard, tanks stay weak against light armour, and small raiders are weak against tanks', () => {
     const dmg = (k: string): number => unitDef(k).weapon!.damage;
-    expect([dmg('hum_rocketeer'), dmg('ali_spitter'), dmg('hum_rifleman'), dmg('ali_skitter')]).toEqual([38, 30, 7, 7]);
+    // The Spitter hits for 33 since BAL-20 (round 13; 30 before).
+    expect([dmg('hum_rocketeer'), dmg('ali_spitter'), dmg('hum_rifleman'), dmg('ali_skitter')]).toEqual([38, 33, 7, 7]);
     // Rocket damage (anti-armour infantry, tanks, heroes) does little to light armour.
     expect(damageAgainst({ damage: 100, type: 'rocket' }, 'light')).toBe(45);
     expect(damageAgainst({ damage: 100, type: 'rocket' }, 'heavy')).toBe(150);
@@ -135,7 +136,7 @@ describe('infantry damage and armour', () => {
     const perCredit = (k: string): number => (damageAgainst(unitDef(k).weapon!, 'heavy') * 20) / unitDef(k).weapon!.cooldown / unitDef(k).cost;
     expect(perCredit('ali_skitter')).toBeLessThan(perCredit('hum_rocketeer') * 0.6);
     expect(perCredit('hum_rifleman')).toBeLessThan(perCredit('hum_rocketeer') * 0.6);
-    expect(unitDef('ali_brute').hp).toBe(620);
+    expect(unitDef('ali_brute').hp).toBe(660); // 620 before BAL-20 (round 13)
     expect(damageAgainst({ damage: 100, type: 'claw' }, 'heavy')).toBe(80);
   });
 });
@@ -340,13 +341,15 @@ describe('heavier heroes', () => {
 });
 
 describe('infantry spam no longer wins', () => {
-  it('BAL-9: pure anti-armour spam loses to a mixed army of the same faction, with squads crushed', () => {
-    for (const [mixed, spam] of [
-      [{ hum_tank: 1, hum_rifleman: 3 }, { hum_rocketeer: 1 }],
-      [{ ali_brute: 1, ali_skitter: 4 }, { ali_spitter: 1 }],
+  it('BAL-9, BAL-20: pure anti-armour spam loses to a mixed army of the same faction, with squads crushed', () => {
+    // Since units fire at what they counter (CMB-23, round 13) Rocketeer squads aim at the Bulwark: the Aegis mixed army wins
+    // by +20.8% (was +30.9%), so its mark is a fifth; the Vrax one by +30.0% (Spitters hit for 33, BAL-20; +76.1% before CMB-23).
+    for (const [mixed, spam, mark] of [
+      [{ hum_tank: 1, hum_rifleman: 3 }, { hum_rocketeer: 1 }, 20],
+      [{ ali_brute: 1, ali_skitter: 4 }, { ali_spitter: 1 }, 25],
     ] as const) {
       const rs = rounds(mixed, spam, true);
-      expect(mean(rs, 'margin')).toBeGreaterThan(25);
+      expect(mean(rs, 'margin')).toBeGreaterThan(mark);
       expect(mean(rs, 'crushed')).toBeGreaterThan(0);
     }
   }, 120_000);

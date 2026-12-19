@@ -49,6 +49,7 @@ export function acknowledge(cmd: Command, now: number, rallyColor: number, foot?
     case 'harvest':
       return { ...base, color: ACK_COLORS.harvest, sound: 'order' };
     case 'attackmove':
+    case 'attackground':
       return { ...base, color: ACK_COLORS.attack, sound: 'attack' };
     case 'attack':
       return { ...base, at: null, target: cmd.target, color: ACK_COLORS.attack, sound: 'attack' };
