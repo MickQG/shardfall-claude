@@ -188,9 +188,9 @@ describe('strike groups (AI-27)', () => {
     /** Economy targets: D farthest from the wave's target, E near it. D lies left of the line from the staging point to the target. */
     const D = { tx: 50, ty: 30 };
     const E = { tx: 75, ty: 60 };
-    /** Ten tanks and some Scout Buggies (the first of which becomes its standing scout) at its staging point. */
+    /** Twelve tanks and some Armoured Buggies (the first of which becomes its standing scout) at its staging point (ten before BUG-1's 350-credit buggy). */
     function beside(personality: Personality, buggies: number, sight: Foe[] = [hauler(D), hauler(E)], rules?: Parameters<typeof ai>[1]): { g: Game; who: AI; fast: number[] } {
-      const g = base({ army: [...many('hum_tank', 10), ...many('hum_buggy', buggies)] });
+      const g = base({ army: [...many('hum_tank', 12), ...many('hum_buggy', buggies)] });
       const who = ai(personality, rules);
       run(g, who, 24, [BY_TARGET, ...sight]);
       const fast = idsOf(g, 'hum_buggy').filter((id) => id !== who.standingScout);
@@ -202,7 +202,7 @@ describe('strike groups (AI-27)', () => {
       expect(unitDef('hum_buggy').speed).toBeGreaterThanOrEqual(FAST_SPEED);
       // (Doomsday with this army holds it at home until its superweapon stands: AI-15.)
       for (const p of ['balanced'] as const) {
-        // Ten tanks (8 000) and six buggies in the army (1 500): a tenth is 950, room for three.
+        // Twelve tanks (9 600) and six buggies in the army (2 100, BUG-1): a tenth is 1 170, room for three.
         const { g, who, fast } = beside(p, 7);
         expect(fast).toHaveLength(6);
         expect(who.stats.strikeGroups, p).toBe(1);
@@ -215,7 +215,7 @@ describe('strike groups (AI-27)', () => {
         expect({ tx: wave!.tx, ty: wave!.ty }).toEqual(TARGET);
         // Not part of the wave: the other three buggies go with the wave, and the wave's strength is its own.
         expect(wave!.members.some((id) => hit!.members.includes(id))).toBe(false);
-        expect(wave!.members).toHaveLength(13);
+        expect(wave!.members).toHaveLength(15); // twelve tanks and three buggies
         expect(wave!.peak).toBeCloseTo(value(g, wave!.members), 6);
         expect(who.waveState!.peak).toBeCloseTo(value(g, wave!.members), 6);
       }
@@ -223,7 +223,7 @@ describe('strike groups (AI-27)', () => {
 
     it('AI-15: Doomsday keeps its army at home to defend until its superweapon stands, unless that army is worth 15 000 or more', () => {
       expect(DOOM_HOLD_MAX).toBe(15000);
-      // The same army that sets out for Balanced (9 500) stays home for Doomsday with no superweapon.
+      // The same army that sets out for Balanced (11 700 since BUG-1) stays home for Doomsday with no superweapon.
       const { who } = beside('doomsday', 7);
       expect(who.stats.waves).toBe(0);
       expect(who.stats.strikeGroups).toBe(0);

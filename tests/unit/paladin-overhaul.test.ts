@@ -1,3 +1,4 @@
+import { orderKey } from '../../src/ui/controls';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { unitDef } from '../../src/data/defs';
@@ -122,10 +123,10 @@ describe('Stop and scatter (CTL-17, CTL-18)', () => {
     tick(g);
     expect(theirs.path.length).toBe(0);
   });
-  it('CTL-17 CTL-18: Z stops and X scatters in the game input; both acknowledge without a marker', () => {
+  it('CTL-17 CTL-18 CTL-24: Z (or Ctrl+C) stops and X (or Ctrl+X) scatters in the game input; both acknowledge without a marker', () => {
     const src = readFileSync('src/game.ts', 'utf8');
-    expect(src).toMatch(/k === 'z'\) \{\s+if \(selection\.selected\.length > 0\) give\(\{ type: 'stop'/);
-    expect(src).toMatch(/k === 'x'\) \{\s+if \(selection\.selected\.length > 0\) give\(\{ type: 'scatter'/);
+    expect(src).toMatch(/orderKey\(k, e\.ctrlKey\)[\s\S]{0,300}give\(\{ type, player: PLAYER, units: selection\.selected \}\)/);
+    expect([orderKey('z', false), orderKey('x', false)]).toEqual(['stop', 'scatter']);
     expect(acknowledge({ type: 'scatter', player: 0, units: [1] }, 0, 0)).toMatchObject({ color: null, sound: 'order', units: [1] });
   });
 });

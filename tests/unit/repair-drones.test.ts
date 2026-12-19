@@ -72,11 +72,11 @@ describe('DRN-1: the Motor Pool\'s repair drones', () => {
     ]);
     const [a, b, c] = units(g, 'hum_tank') as [Unit, Unit, Unit];
     const buggy = units(g, 'hum_buggy')[0]!;
-    // All at half health: the tanks miss 275, the buggy 80; among the tanks the lowest ids win.
+    // All at half health: the tanks miss 275, the buggy 200 (BUG-1); among the tanks the lowest ids win.
     for (const u of [a, b, c, buggy]) u.hp = maxHpOf(u.kind, 0) / 2;
     run(g, 1);
     expect(pool(g).drones).toEqual([a.id, b.id, c.id]);
-    expect(buggy.hp).toBe(80);
+    expect(buggy.hp).toBe(200);
   });
 
   it('DRN-1: never above maximum health; a unit made whole is let go, and the drones clear when nothing needs mending', () => {
