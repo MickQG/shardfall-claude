@@ -42,11 +42,13 @@ function armyOnFields(g: ReturnType<typeof createGame>, fields: Set<number>[][],
 
 /**
  * Distinct haulers each player had on each of its two home fields between minutes 5 and 6 of a Medium game. There is
- * no window to look at, and the result is a reason instead, when the game ended (one side eliminated) before minute 6,
+ * no window to look at, and the result is a reason instead, when the game ended (one side eliminated) before minute 7,
  * or when the enemy's army overran a home field from minute 4 on: the AI keeps its haulers off a field with an enemy
- * army on it, so such a field says nothing about how the AI shares its haulers out.
+ * army on it, so such a field says nothing about how the AI shares its haulers out. Minute 7 since round 14 (BLD-1, spec
+ * 043; minute 6 before): with buildings half again as tough, a rush that ended before minute 6 now ends just after it
+ * (Riverbed, Vrax on side 0, seeds 6 and 13 at 6.1 minutes), and the window caught the winner's haulers out finishing it.
  */
-function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): number[][] | 'over before minute 6' | 'a home field was overrun' {
+function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): number[][] | 'over before minute 7' | 'a home field was overrun' {
   const cfg = skirmishConfig(seed, { map, factions });
   const g = createGame(cfg);
   const ais = [0, 1].map((p) => new AI(p, factions[p]!, DIFFICULTIES.medium, cfg.map, seed, 'balanced', { rules: aiRules() }));
@@ -58,11 +60,11 @@ function fieldUse(map: MapId, seed: number, factions: [Faction, Faction]): numbe
   let standing = new Map<number, [number, number]>();
   const lost = fields.map((fs) => fs.map(() => 0));
   let army = false;
-  for (let t = 0; t < 20 * 60 * 6; t++) {
+  for (let t = 0; t < 20 * 60 * 7; t++) {
     for (const [p, ai] of ais.entries()) if ((t + p * 7) % ai.diff.thinkEvery === 0) for (const c of ai.think(snapshot(g, p))) submit(g, c);
     tick(g);
-    if (g.state.over) return 'over before minute 6';
-    if (t < 20 * 60 * 4) continue;
+    if (g.state.over) return 'over before minute 7';
+    if (t < 20 * 60 * 4 || t >= 20 * 60 * 6) continue;
     if (t % 20 === 0 && armyOnFields(g, fields, W).some((fs) => fs.some(Boolean))) army = true;
     const now = new Map<number, [number, number]>();
     const alive = new Set<number>();

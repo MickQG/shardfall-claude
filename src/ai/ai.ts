@@ -3923,7 +3923,10 @@ export class AI {
     // A charged strike does not wait for stragglers: the army goes in together with it (AI-15).
     if (!striking && gathered.length < GATHER_SHARE * free.length && c.tick - this.gatherSince < GATHER_WAIT) return;
     this.gatherSince = -1;
-    const setOut = gathered.length >= 3 && !striking && !launch ? gathered : free;
+    // Those gathered set out, but never as a wave under STRIKE_WAVE_MIN while the stragglers would make it up (HAR-2's
+    // lone waves, AI-8; round 14: four of five gathered went alone, leaving the fifth behind): then all go.
+    const few = gathered.length < STRIKE_WAVE_MIN && free.length > gathered.length;
+    const setOut = gathered.length >= 3 && !few && !striking && !launch ? gathered : free;
     // What sets out is the raid: its target must still be one it may go for (AI-23).
     if (raiding && guard && setOut.length < free.length) {
       const t = this.raidTarget(c, this.armyPower(setOut));
