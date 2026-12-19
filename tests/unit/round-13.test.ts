@@ -296,3 +296,11 @@ describe("Owner's round 13: the Armoured Buggy (BUG-1, BUG-2)", () => {
     for (const [x, y, z] of [[7, 1, 2], [7, 8, 2], [15, 4, 2], [7, 4, 8]] as const) expect(getVoxel(m, x, y, z), `${x},${y},${z}`).toBeGreaterThan(0);
   });
 });
+
+describe("Owner's round 13: the Vrax rebalanced for counter targeting (BAL-20)", () => {
+  it('BAL-20: the Brute has 660 hit points (speed 38 as before), the Spitter hits for 33, the Stalker has 150 hit points', () => {
+    expect(unitDef('ali_brute')).toMatchObject({ hp: 660, speed: 38, cost: 830 });
+    expect(unitDef('ali_spitter').weapon).toMatchObject({ damage: 33, range: 6, cooldown: 26, type: 'rocket' });
+    expect(unitDef('ali_stalker')).toMatchObject({ hp: 150, speed: 86, cost: 220 });
+  });
+});

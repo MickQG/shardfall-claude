@@ -347,14 +347,18 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   ali_spitter: {
     faction: 'alien', name: 'Spitter', speed: 29, hp: 82, radius: 76, vision: 7, cost: 220, buildTime: 200, builtAt: 'ali_nest', requires: ['ali_pit'], armor: 'light', regen: 1, squad: 3, role: 'antiarmor',
-    weapon: { damage: 30, range: 6, cooldown: 26, type: 'rocket', antiAir: true, antiGround: true, flight: 6 },
+    // 33 damage (was 30) since BAL-20 (round 13): mixed Aegis and Vrax armies even again under CMB-23.
+    weapon: { damage: 33, range: 6, cooldown: 26, type: 'rocket', antiAir: true, antiGround: true, flight: 6 },
   },
+  // 150 hit points (was 110) since BAL-20 (round 13): an equal match for the Armoured Buggy (BUG-1) at equal cost.
   ali_stalker: {
-    faction: 'alien', name: 'Stalker', speed: 86, hp: 110, radius: 76, vision: 11, cost: 220, buildTime: 200, builtAt: 'ali_pit', requires: [], armor: 'light', regen: 2, role: 'scout',
+    faction: 'alien', name: 'Stalker', speed: 86, hp: 150, radius: 76, vision: 11, cost: 220, buildTime: 200, builtAt: 'ali_pit', requires: [], armor: 'light', regen: 2, role: 'scout',
     weapon: { damage: 8, range: 1.6, cooldown: 7, type: 'bite', antiAir: false, antiGround: true },
   },
+  // 660 hit points (was 620) since BAL-20 (round 13): with units firing at what they counter (CMB-23) the Aegis rockets
+  // all go for the Brutes.
   ali_brute: {
-    faction: 'alien', name: 'Brute', speed: 38, hp: 620, radius: 112, vision: 6, cost: 830, buildTime: 500, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, crusher: true, role: 'tank',
+    faction: 'alien', name: 'Brute', speed: 38, hp: 660, radius: 112, vision: 6, cost: 830, buildTime: 500, builtAt: 'ali_pit', requires: [], armor: 'heavy', regen: 2, crusher: true, role: 'tank',
     weapon: { damage: 58, range: 1.9, cooldown: 20, type: 'claw', antiAir: false, antiGround: true },
   },
   ali_lobber: {

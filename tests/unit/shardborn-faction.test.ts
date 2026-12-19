@@ -43,10 +43,12 @@ import { createGame, snapshot } from '../../src/sim';
  * (HRN-11, SKM-8; owner's round 12, issue #241), 1090838502, the Aegis win at tick 8322; since the Hornet reloads in 5 s
  * (HRN-12) and the Choir fires 22 x 4 every 4 s (SHB-58; owner's round 12, issue #241), running all 9000 ticks (AEGIS_VRAX_TICKS)
  * with Aegis ahead at the cut-off (winner 0), 2589186157; since owner's round 13 (issue #243: buildings see 3 tiles further,
- * FOG-8; units fire at what they counter, CMB-23; the Armoured Buggy, BUG-1), 4227861816, the Aegis win at tick 6349.
+ * FOG-8; units fire at what they counter, CMB-23; the Armoured Buggy, BUG-1), 4227861816, the Aegis win at tick 6349;
+ * with the Vrax rebalanced for it (BAL-20: Brute 660 hit points, Spitter 33 damage, Stalker 150 hit points), 881037139,
+ * running all 9000 ticks.
  */
-const AEGIS_VRAX_HASH = 4227861816;
-const AEGIS_VRAX_TICKS = 6349;
+const AEGIS_VRAX_HASH = 881037139;
+const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {
   it('SHB-6: a fixed-seed Aegis-against-Vrax AI match ends in the same state hash as before the Shardborn joined, re-recorded only with owner-requested changes', () => {
