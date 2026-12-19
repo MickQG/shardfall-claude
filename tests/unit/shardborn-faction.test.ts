@@ -45,9 +45,12 @@ import { createGame, snapshot } from '../../src/sim';
  * with Aegis ahead at the cut-off (winner 0), 2589186157; since owner's round 13 (issue #243: buildings see 3 tiles further,
  * FOG-8; units fire at what they counter, CMB-23; the Armoured Buggy, BUG-1), 4227861816, the Aegis win at tick 6349;
  * with the Vrax rebalanced for it (BAL-20: Brute 660 hit points, Spitter 33 damage, Stalker 150 hit points), 881037139,
- * running all 9000 ticks.
+ * running all 9000 ticks; since owner's round 14 (issue #245: buildings have half again the hit points, BLD-1; the
+ * Armoured Buggy fires on the move, BUG-3; walkers fire over buildings, WLK-18; heroes 9000 hit points for 4000,
+ * HERO-13; heavy infantry strong against light armour and weak against blast, HVY-9, HVY-10), 1228115481, running all
+ * 9000 ticks.
  */
-const AEGIS_VRAX_HASH = 881037139;
+const AEGIS_VRAX_HASH = 1228115481;
 const AEGIS_VRAX_TICKS = 9000;
 
 describe('the Shardborn are a third faction (SHB-6)', () => {

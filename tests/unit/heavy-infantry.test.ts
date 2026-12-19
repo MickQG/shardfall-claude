@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, CRUSHER_HEAVY, DEFAULT_RULES, DIFFICULTIES, HEAVY_INFANTRY_FLOOR, heavyInfantryShare, heavyOf, roleOf, wantsHeavy, type Intel } from '../../src/ai/ai';
 import { kitOf } from '../../src/ai/kit';
 import { rifleOf } from '../../src/ai/steamroll';
-import { canCrush, DAMAGE_PCT, trainableAt, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
+import { canCrush, pctOf, trainableAt, UNIT_DEFS, unitDef, type Faction } from '../../src/data/defs';
 import { skirmishConfig } from '../../src/data/maps';
 import { createGame, FP, snapshot, submit, tick, type Command, type Game, type SimEvent, type UnitSpawn } from '../../src/sim';
 import { aiRules } from '../matches/aiRules';
@@ -42,14 +42,15 @@ describe('heavy infantry in the data (spec 036)', () => {
     expect(rifleOf('crystal')).toBe('shb_shardling');
   });
 
-  it('HVY-3: a tank-stopper: its weapon does 140% or more to heavy armour and 60% or less to light; tougher than any tier 1 or 2 infantry squad', () => {
+  // Owner's round 14 (HVY-9, spec 043): strong against light armour too, 110% (the Facetguard 100%; was at most 60%).
+  it('HVY-3, HVY-9: a tank-stopper: its weapon does 140% or more to heavy armour and 100% or more to light; tougher than any tier 1 or 2 infantry squad', () => {
     const squads = kinds.filter((x) => (unitDef(x).squad ?? 1) > 1 && unitDef(x).role !== 'heavyinf');
     expect(squads.length).toBeGreaterThan(3);
     for (const f of FACTIONS) {
+      const w = unitDef(HEAVY[f]).weapon!;
       const d = unitDef(HEAVY[f]);
-      const pct = DAMAGE_PCT[d.weapon!.type];
-      expect(pct.heavy, f).toBeGreaterThanOrEqual(140);
-      expect(pct.light, f).toBeLessThanOrEqual(60);
+      expect(pctOf(w, 'heavy'), f).toBeGreaterThanOrEqual(140);
+      expect(pctOf(w, 'light'), f).toBeGreaterThanOrEqual(100);
       for (const s of squads) expect(d.hp, `${HEAVY[f]} vs ${s}`).toBeGreaterThan(unitDef(s).hp);
     }
   });

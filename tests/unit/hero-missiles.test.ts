@@ -44,8 +44,8 @@ describe('the Paladin missile pods (HERO-7)', () => {
     expect(pod).toMatchObject({ damage: 18, range: 9, cooldown: 80, antiAir: true, antiGround: true });
     expect(pod.salvo?.count).toBe(4);
     expect(pod.splash).toBeGreaterThan(0);
-    // The cannon and the hit points are as issue #213 left them (BAL-15).
-    expect(unitDef('hum_paladin')).toMatchObject({ hp: 6000, weapon: { damage: 105, range: 7, cooldown: 36 } });
+    // The cannon is as issue #213 left it (BAL-15); the hit points 9000 since round 14 (HERO-13, spec 043; 6000 before).
+    expect(unitDef('hum_paladin')).toMatchObject({ hp: 9000, weapon: { damage: 105, range: 7, cooldown: 36 } });
   });
 
   it('HERO-7: a salvo is four missiles launched a few ticks apart, and the next salvo comes 80 ticks after', () => {

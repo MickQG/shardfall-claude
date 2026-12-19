@@ -24,14 +24,15 @@ describe('unit info cards', () => {
     expect(card('alien', 'Brute')).toMatchObject({ role: 'Tank', toughness: 'Very tough', speed: 'Average', range: 'Melee', hitsAir: false, regenerates: true });
   });
 
-  it('INF-3, BAL-19: strong against lists armour classes taking full damage or more, with the enemy kinds in each', () => {
+  it('INF-3, BAL-19, HVY-10: strong against lists armour classes taking full damage or more, with the enemy kinds in each', () => {
     expect(card('human', 'Rocketeer').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
     // The heroes' cannons fire blast since HERO-11 (round 7): strong against infantry and buildings, not armour.
-    expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
-    expect(card('alien', 'Dreadstrider').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Armoured Buggy', 'Hornet'] }, { armour: 'Buildings', units: [] }]);
+    // Since HVY-10 (owner's round 14) heavy infantry takes 140% from blast, so the blast units list it under Heavy.
+    expect(card('human', 'Paladin').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Heavy', units: ['Carapace'] }, { armour: 'Buildings', units: [] }]);
+    expect(card('alien', 'Dreadstrider').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Armoured Buggy', 'Hornet'] }, { armour: 'Heavy', units: ['Bastion'] }, { armour: 'Buildings', units: [] }]);
     expect(card('alien', 'Dreadstrider')).toMatchObject({ role: 'Hero tank', toughness: 'Very tough', hitsAir: true, regenerates: true });
     // Strong against light armour too since BAL-19 (round 6): blast does 110% to it.
-    expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Buildings', units: [] }]);
+    expect(card('human', 'Hammer Artillery').strong).toEqual([{ armour: 'Light', units: ['Skitterer', 'Spitter', 'Stalker'] }, { armour: 'Heavy', units: ['Carapace'] }, { armour: 'Buildings', units: [] }]);
     expect(card('alien', 'Brute').strong).toEqual([{ armour: 'Light', units: ['Rifleman', 'Rocketeer', 'Armoured Buggy', 'Hornet'] }]);
   });
 
@@ -52,9 +53,10 @@ describe('unit info cards', () => {
     expect(card('human', 'Bulwark Tank').mends).toBeNull();
   });
 
-  it('INF-4, BAL-19: weak against lists enemy kinds that can hit it for full damage or more', () => {
+  it('INF-4, BAL-19, HVY-9: weak against lists enemy kinds that can hit it for full damage or more', () => {
     // Since HERO-11 the heroes' blast cannons threaten infantry, not armour.
-    expect(card('human', 'Rocketeer').weak).toEqual(['Skitterer', 'Stalker', 'Brute', 'Lobber', 'Dreadstrider']);
+    // The Carapace's rockets do 110% to light armour since HVY-9 (owner's round 14).
+    expect(card('human', 'Rocketeer').weak).toEqual(['Skitterer', 'Stalker', 'Brute', 'Lobber', 'Carapace', 'Dreadstrider']);
     expect(card('human', 'Paladin').weak).toEqual(['Spitter', 'Glare Skimmer', 'Carapace', 'Thresher']);
     expect(card('alien', 'Dreadstrider').weak).toEqual(['Rocketeer', 'Bulwark Tank', 'Hornet', 'Bastion', 'Sentinel']);
     expect(card('human', 'Shard Hauler').weak).toEqual(['Spitter', 'Glare Skimmer', 'Carapace', 'Thresher']);

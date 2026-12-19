@@ -1,4 +1,6 @@
-import { SHARDBORN_BUILDINGS, SHARDBORN_UNITS, WALKER_VS_INFANTRY } from './shardborn';
+import { FACETGUARD_PCT, HVY_PCT, SHARDBORN_BUILDINGS, SHARDBORN_UNITS, WALKER_VS_INFANTRY } from './shardborn';
+
+export { FACETGUARD_PCT, HVY_PCT };
 
 export { WALKER_VS_INFANTRY };
 
@@ -42,6 +44,11 @@ export interface WeaponDef {
    * owner, round 11: "walker rail units should be weaker against infantry"). Applies to shots that hit at once.
    */
   vsInfantry?: number;
+  /**
+   * Its damage against these armour classes, in percent, in place of its damage type's (HVY-9; owner, round 14: "heavy
+   * infantry should be strong against tier 1 and 2 units"). Carried by its projectiles.
+   */
+  pct?: Partial<Record<ArmorType, number>>;
   /**
    * How its shots are drawn and heard, in place of its damage type: the `weapon` of its shot events (LSR-1: the Glare
    * Skimmer's lance, `laser` damage since round 12, still drawn and heard as its held lance beam, SKM-4, SKM-5).
@@ -219,50 +226,66 @@ export const DAMAGE_PCT: Readonly<Record<DamageType, Readonly<Record<ArmorType, 
 };
 
 /**
- * Whether weapon `w` counters `armor` (CMB-23, INF-3): it can aim at it (air or ground) and does full damage or more to
- * it, after a weaker-against-infantry factor (`vsInfantry`, WLK-17) when the target is `infantry`. The unit sheet's
- * "Strong against" list and the units' own choice of target both go by it.
+ * What heavy-armoured infantry squads (the heavy infantry, HVY-1) take from these damage types, in percent, in place of
+ * heavy armour's share (HVY-10; owner, round 14: heavy infantry "should still be weak against blast").
  */
-export function counters(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'vsInfantry'>, armor: ArmorType, infantry = false): boolean {
-  if (!(armor === 'air' ? w.antiAir : w.antiGround)) return false;
-  const inf = infantry && w.vsInfantry !== undefined ? w.vsInfantry : 100;
-  return DAMAGE_PCT[w.type][armor] * inf >= 100 * 100;
+export const HEAVY_INFANTRY_PCT: Readonly<Partial<Record<DamageType, number>>> = { blast: 140 };
+
+/**
+ * The percent of its damage weapon `w` does to `armor` (the damage table, DAMAGE_PCT): its own figure for that armour
+ * if it has one (HVY-9), and what heavy-armoured `infantry` squads take from its damage type if that differs (HVY-10).
+ */
+export function pctOf(w: Pick<WeaponDef, 'type' | 'pct'>, armor: ArmorType, infantry = false): number {
+  const hvy = infantry && armor === 'heavy' ? HEAVY_INFANTRY_PCT[w.type] : undefined;
+  return hvy ?? w.pct?.[armor] ?? DAMAGE_PCT[w.type][armor];
 }
 
+/**
+ * Whether weapon `w` counters `armor` (CMB-23, INF-3): it can aim at it (air or ground) and does full damage or more to
+ * it (pctOf), after a weaker-against-infantry factor (`vsInfantry`, WLK-17) when the target is `infantry`. The unit sheet's
+ * "Strong against" list and the units' own choice of target both go by it.
+ */
+export function counters(w: Pick<WeaponDef, 'type' | 'antiAir' | 'antiGround' | 'vsInfantry' | 'pct'>, armor: ArmorType, infantry = false): boolean {
+  if (!(armor === 'air' ? w.antiAir : w.antiGround)) return false;
+  const inf = infantry && w.vsInfantry !== undefined ? w.vsInfantry : 100;
+  return pctOf(w, armor, infantry) * inf >= 100 * 100;
+}
+
+// Every building has half again the hit points it had (BLD-1; owner, round 14: "buildings should have 50% more health").
 export const BUILDING_DEFS: Readonly<Record<string, BuildingDef>> = {
   // ---- Humans (Aegis Union): armoured, structured, combined arms ----
-  hum_hq: { faction: 'human', name: 'Command Hub', w: 3, h: 3, hp: 1500, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
-  hum_reactor: { faction: 'human', name: 'Fusion Reactor', w: 2, h: 2, hp: 600, cost: 300, buildTime: 300, requires: ['hum_hq'], power: 70, vision: 8, tier: 1 },
-  hum_refinery: { faction: 'human', name: 'Shard Refinery', w: 3, h: 2, hp: 900, cost: 600, buildTime: 500, requires: ['hum_reactor'], power: -15, vision: 9, refinery: true, tier: 1 },
-  hum_barracks: { faction: 'human', name: 'Garrison', w: 2, h: 2, hp: 700, cost: 400, buildTime: 400, requires: ['hum_reactor'], power: -10, vision: 9, tier: 1 },
+  hum_hq: { faction: 'human', name: 'Command Hub', w: 3, h: 3, hp: 2250, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
+  hum_reactor: { faction: 'human', name: 'Fusion Reactor', w: 2, h: 2, hp: 900, cost: 300, buildTime: 300, requires: ['hum_hq'], power: 70, vision: 8, tier: 1 },
+  hum_refinery: { faction: 'human', name: 'Shard Refinery', w: 3, h: 2, hp: 1350, cost: 600, buildTime: 500, requires: ['hum_reactor'], power: -15, vision: 9, refinery: true, tier: 1 },
+  hum_barracks: { faction: 'human', name: 'Garrison', w: 2, h: 2, hp: 1050, cost: 400, buildTime: 400, requires: ['hum_reactor'], power: -10, vision: 9, tier: 1 },
   // Repair drones mend up to three of its owner's units near it (DRN-1; owner, round 8).
-  hum_factory: { faction: 'human', name: 'Motor Pool', w: 3, h: 3, hp: 1100, cost: 900, buildTime: 700, requires: ['hum_refinery', 'hum_barracks'], power: -25, vision: 9, tier: 2, drones: { count: DRONE_COUNT, range: DRONE_RANGE, rate: DRONE_RATE } },
+  hum_factory: { faction: 'human', name: 'Motor Pool', w: 3, h: 3, hp: 1650, cost: 900, buildTime: 700, requires: ['hum_refinery', 'hum_barracks'], power: -25, vision: 9, tier: 2, drones: { count: DRONE_COUNT, range: DRONE_RANGE, rate: DRONE_RATE } },
   hum_turret: {
-    faction: 'human', name: 'Pulse Turret', w: 1, h: 1, hp: 900, cost: 450, buildTime: 350, requires: ['hum_barracks'], power: -15, vision: 11, needsPower: true, tier: 1,
+    faction: 'human', name: 'Pulse Turret', w: 1, h: 1, hp: 1350, cost: 450, buildTime: 350, requires: ['hum_barracks'], power: -15, vision: 11, needsPower: true, tier: 1,
     // A pulse beam: full damage to every armour, so armour cannot simply walk through the line (BAL-13).
     // Reaches high flyers since CMB-22 (owner, round 11: "base defences should be able to shoot air").
     weapon: { damage: 26, range: 7, cooldown: 14, type: 'beam', antiAir: true, antiGround: true, highReach: true },
   },
-  hum_lab: { faction: 'human', name: 'Tech Lab', w: 2, h: 2, hp: 700, cost: 1100, buildTime: 800, requires: ['hum_factory'], power: -40, vision: 9, tier: 3 },
+  hum_lab: { faction: 'human', name: 'Tech Lab', w: 2, h: 2, hp: 1050, cost: 1100, buildTime: 800, requires: ['hum_factory'], power: -40, vision: 9, tier: 3 },
   hum_lance: {
-    faction: 'human', name: 'Orbital Lance', w: 3, h: 3, hp: 1000, cost: 3000, buildTime: 1500, requires: ['hum_lab'], power: -90, vision: 9, needsPower: true, tier: 3,
+    faction: 'human', name: 'Orbital Lance', w: 3, h: 3, hp: 1500, cost: 3000, buildTime: 1500, requires: ['hum_lab'], power: -90, vision: 9, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 240, damage: 900, radius: 4 },
   },
 
   // ---- Aliens (Vrax Hive): fast, organic, regenerating ----
-  ali_hq: { faction: 'alien', name: 'Hive Heart', w: 3, h: 3, hp: 1400, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
-  ali_generator: { faction: 'alien', name: 'Bio-Generator', w: 2, h: 2, hp: 500, cost: 250, buildTime: 300, requires: ['ali_hq'], power: 60, vision: 8, tier: 1 },
-  ali_extractor: { faction: 'alien', name: 'Shard Extractor', w: 3, h: 2, hp: 800, cost: 550, buildTime: 500, requires: ['ali_generator'], power: -12, vision: 9, refinery: true, tier: 1 },
-  ali_nest: { faction: 'alien', name: 'Spawn Nest', w: 2, h: 2, hp: 600, cost: 350, buildTime: 400, requires: ['ali_generator'], power: -8, vision: 9, tier: 1 },
-  ali_pit: { faction: 'alien', name: 'Brood Pit', w: 3, h: 3, hp: 1000, cost: 850, buildTime: 700, requires: ['ali_extractor', 'ali_nest'], power: -22, vision: 9, tier: 2 },
+  ali_hq: { faction: 'alien', name: 'Hive Heart', w: 3, h: 3, hp: 2100, cost: 0, buildTime: 0, requires: [], power: 20, vision: 12, hq: true, tier: 1 },
+  ali_generator: { faction: 'alien', name: 'Bio-Generator', w: 2, h: 2, hp: 750, cost: 250, buildTime: 300, requires: ['ali_hq'], power: 60, vision: 8, tier: 1 },
+  ali_extractor: { faction: 'alien', name: 'Shard Extractor', w: 3, h: 2, hp: 1200, cost: 550, buildTime: 500, requires: ['ali_generator'], power: -12, vision: 9, refinery: true, tier: 1 },
+  ali_nest: { faction: 'alien', name: 'Spawn Nest', w: 2, h: 2, hp: 900, cost: 350, buildTime: 400, requires: ['ali_generator'], power: -8, vision: 9, tier: 1 },
+  ali_pit: { faction: 'alien', name: 'Brood Pit', w: 3, h: 3, hp: 1500, cost: 850, buildTime: 700, requires: ['ali_extractor', 'ali_nest'], power: -22, vision: 9, tier: 2 },
   ali_spire: {
-    faction: 'alien', name: 'Spine Spire', w: 1, h: 1, hp: 700, cost: 400, buildTime: 320, requires: ['ali_nest'], power: -12, vision: 11, needsPower: true, tier: 1,
+    faction: 'alien', name: 'Spine Spire', w: 1, h: 1, hp: 1050, cost: 400, buildTime: 320, requires: ['ali_nest'], power: -12, vision: 11, needsPower: true, tier: 1,
     // Aims at aircraft, high flyers included, since CMB-22 (owner, round 11).
     weapon: { damage: 32, range: 6.8, cooldown: 18, type: 'claw', antiAir: true, antiGround: true, highReach: true },
   },
-  ali_evolver: { faction: 'alien', name: 'Evolution Chamber', w: 2, h: 2, hp: 650, cost: 1000, buildTime: 750, requires: ['ali_pit'], power: -35, vision: 9, tier: 3 },
+  ali_evolver: { faction: 'alien', name: 'Evolution Chamber', w: 2, h: 2, hp: 975, cost: 1000, buildTime: 750, requires: ['ali_pit'], power: -35, vision: 9, tier: 3 },
   ali_rift: {
-    faction: 'alien', name: 'Rift Maw', w: 3, h: 3, hp: 900, cost: 2800, buildTime: 1400, requires: ['ali_evolver'], power: -80, vision: 9, needsPower: true, tier: 3,
+    faction: 'alien', name: 'Rift Maw', w: 3, h: 3, hp: 1350, cost: 2800, buildTime: 1400, requires: ['ali_evolver'], power: -80, vision: 9, needsPower: true, tier: 3,
     superweapon: { charge: 20 * 220, damage: 800, radius: 5 },
   },
 
@@ -292,8 +315,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
   // The Armoured Buggy (BUG-1; owner, round 13: "an armored buggy so 400 health costing 350 credits ... a buggy unit that
   // can soak up damage"): the Scout Buggy armoured up, 400 hit points (was 160) for 350 credits (was 250), the rest as before.
+  // It fires on the move (BUG-3; owner, round 14), as the Hornet and the Glare Skimmer do.
   hum_buggy: {
-    faction: 'human', name: 'Armoured Buggy', speed: 70, hp: 400, radius: 80, vision: 11, cost: 350, buildTime: 220, builtAt: 'hum_factory', requires: [], armor: 'light', role: 'scout',
+    faction: 'human', name: 'Armoured Buggy', speed: 70, hp: 400, radius: 80, vision: 11, cost: 350, buildTime: 220, builtAt: 'hum_factory', requires: [], armor: 'light', firesMoving: true, role: 'scout',
     // Shoots up, and reaches the Shardborn's high flyers (owner, 2026-12-06, round 5; SHB-40), as the Flicker, a scout, hits air.
     weapon: { damage: 7, range: 4.5, cooldown: 8, type: 'pierce', antiAir: true, antiGround: true, highReach: true },
   },
@@ -320,7 +344,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // Tech Lab stands. Tanks and walkers cannot crush it (HVY-2); its rail stops armour (HVY-3).
   hum_bastion: {
     faction: 'human', name: 'Bastion', speed: 32, hp: 360, radius: 88, vision: 8, cost: 450, buildTime: 300, builtAt: 'hum_barracks', requires: ['hum_lab'], armor: 'heavy', squad: 2, uncrushable: true, role: 'heavyinf',
-    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true },
+    weapon: { damage: 34, range: 7, cooldown: 30, type: 'rail', antiAir: false, antiGround: true, pct: HVY_PCT },
   },
   // The Aegis walker (WLK-1): a two-legged rail-cannon walker built in any number once a Tech Lab stands; crushes every
   // smaller ground unit (WLK-4) and fires on the move (WLK-5).
@@ -330,9 +354,10 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   },
 
   // The Aegis hero (HERO-1): a giant four-legged assault walker whose cannons and missile pods engage ground and air alike; one at a
-  // time, and it slowly repairs itself. Heroes fire slow, heavy shots that burst over an area (HERO-4).
+  // time, and it slowly repairs itself. Heroes fire slow, heavy shots that burst over an area (HERO-4). Every hero has
+  // 9000 hit points (was 6000) and costs 4000 (was 3000) (HERO-13; owner, round 14).
   hum_paladin: {
-    faction: 'human', name: 'Paladin', speed: 20, hp: 6000, radius: 180, vision: 9, cost: 3000, buildTime: 900, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', regen: 2, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 256, turnRate: 4, role: 'tank',
+    faction: 'human', name: 'Paladin', speed: 20, hp: 9000, radius: 180, vision: 9, cost: 4000, buildTime: 900, builtAt: 'hum_factory', requires: ['hum_lab'], armor: 'heavy', regen: 2, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 256, turnRate: 4, role: 'tank',
     // Blast shells (HERO-11; owner, round 7: it was rocket).
     weapon: { damage: 105, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
     // The shoulder missile pods (HERO-7): a salvo of four every 4 s at range 9, ground and air.
@@ -377,7 +402,7 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
   // Evolution Chamber stands. Tanks and walkers cannot crush it (HVY-2); it regenerates as every Vrax unit does.
   ali_carapace: {
     faction: 'alien', name: 'Carapace', speed: 36, hp: 330, radius: 88, vision: 8, cost: 430, buildTime: 300, builtAt: 'ali_nest', requires: ['ali_evolver'], armor: 'heavy', regen: 2, squad: 2, uncrushable: true, role: 'heavyinf',
-    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6 },
+    weapon: { damage: 30, range: 7, cooldown: 28, type: 'rocket', antiAir: false, antiGround: true, flight: 6, pct: HVY_PCT },
   },
   // The Vrax walker (WLK-2): a three-legged rail-spine walker built in any number once an Evolution Chamber stands; crushes
   // every smaller ground unit (WLK-4), fires on the move (WLK-5) and regenerates.
@@ -386,9 +411,9 @@ export const UNIT_DEFS: Readonly<Record<string, UnitDef>> = {
     weapon: { damage: 110, range: 8, cooldown: 50, type: 'rail', antiAir: false, antiGround: true, vsInfantry: WALKER_VS_INFANTRY },
   },
   // The Vrax hero (HERO-2): a towering six-legged bio-walker whose acid cannon hits ground and air; one at a time, and
-  // it regenerates.
+  // it regenerates. 9000 hit points for 4000 (HERO-13).
   ali_strider: {
-    faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 6000, radius: 150, vision: 10, cost: 3000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
+    faction: 'alien', name: 'Dreadstrider', speed: 20, hp: 9000, radius: 150, vision: 10, cost: 4000, buildTime: 900, builtAt: 'ali_pit', requires: ['ali_evolver'], armor: 'heavy', regen: 3, hero: true, aura: { range: 5, pct: 10 }, crusher: true, crushRadius: 224, turnRate: 4, role: 'tank',
     // Blast shells (HERO-11; owner, round 7: it was rocket).
     weapon: { damage: 120, range: 7, cooldown: 36, type: 'blast', antiAir: true, antiGround: true, flight: 5, splash: 0.9 },
   },

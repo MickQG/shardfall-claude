@@ -97,7 +97,8 @@ describe('the walkers in the simulation', () => {
     expect(g.state.projectiles).toHaveLength(0);
   });
 
-  it('WLK-3: a building between a walker and its target blocks the rail (CMB-14)', () => {
+  // Owner's round 14 (WLK-18, spec 043): walkers fire over buildings, so a building between no longer blocks the rail.
+  it('WLK-3, WLK-18: a building between a walker and its target no longer blocks the rail (CMB-14 as amended)', () => {
     const shotsAt = (wall: boolean): number => {
       const g = game([
         { owner: 0, kind: SEN, tx: 5, ty: 10 },
@@ -110,7 +111,7 @@ describe('the walkers in the simulation', () => {
       return n;
     };
     expect(shotsAt(false)).toBeGreaterThan(0);
-    expect(shotsAt(true)).toBe(0);
+    expect(shotsAt(true)).toBeGreaterThan(0);
   });
 
   it('WLK-4, WLK-16: a walker crushes every enemy ground unit but heroes and other walkers, heavy infantry included; a hero crushes walkers; tanks still crush only squads', () => {
@@ -393,9 +394,13 @@ describe('walkers on the unit sheet and the build sidebar (WLK-13)', () => {
     expect(factsHtml(card('alien', 'Glare Skimmer'))).not.toContain('Crushes');
   });
 
-  it('WLK-13: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
-    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Carapace', 'Thresher', 'Dreadstrider'] }]);
-    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Bastion', 'Sentinel', 'Paladin'] }]);
+  // The rail does half to infantry squads (WLK-17), 70% to heavy infantry: since round 14 the sheet counts that (HVY-9), so
+  // the heavy infantry is no longer listed, and is listed among what the walker is weak against.
+  it('WLK-13, HVY-9: strong against tanks (heavy armour), weak against the anti-armour infantry', () => {
+    expect(card('human', 'Sentinel').strong).toEqual([{ armour: 'Heavy', units: ['Gorger', 'Brute', 'Lobber', 'Glare Skimmer', 'Thresher', 'Dreadstrider'] }]);
+    expect(card('alien', 'Thresher').strong).toEqual([{ armour: 'Heavy', units: ['Shard Hauler', 'Bulwark Tank', 'Hammer Artillery', 'Sentinel', 'Paladin'] }]);
+    expect(card('human', 'Sentinel').weak).toContain('Carapace');
+    expect(card('alien', 'Thresher').weak).toContain('Bastion');
     expect(card('human', 'Sentinel').weak).toContain('Spitter');
     expect(card('alien', 'Thresher').weak).toContain('Rocketeer');
     expect(card('human', 'Sentinel').weak).not.toContain('Brute');

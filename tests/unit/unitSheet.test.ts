@@ -59,13 +59,13 @@ describe('unit sheet', () => {
   it('INF-7: health, speed, range and firepower come from the definitions; firepower counts squad figures', () => {
     const rifle = UNIT_DEFS.hum_rifleman!;
     expect(firepower(rifle)).toBeCloseTo(((rifle.weapon!.damage * 3 * 20) / rifle.weapon!.cooldown), 1);
-    expect(unitStats(UNIT_DEFS.hum_paladin!)).toEqual({ health: 6000, speed: 20, range: 7, firepower: 58.3 });
+    expect(unitStats(UNIT_DEFS.hum_paladin!)).toEqual({ health: 9000, speed: 20, range: 7, firepower: 58.3 });
     expect(card('human', 'Shard Hauler').stats).toMatchObject({ range: 0, firepower: 0 });
   });
 
   it('INF-7, SHB-52: bars fill by the square root of the share of the largest value across both factions', () => {
     const max = statMax();
-    expect(max.health).toBe(6000);
+    expect(max.health).toBe(9000); // the heroes' since round 14 (HERO-13; 6000 before)
     expect(statFill(3000, 3000)).toBe(1);
     expect(statFill(750, 3000)).toBeCloseTo(0.5);
     expect(statFill(0, 3000)).toBe(0);
