@@ -40,8 +40,9 @@ const LAUNCH_BY = 20 * 60 * 15;
  */
 // Spec 033 (owner's choices): Hard's bonus fell to +10% and Doomsday defends until its superweapon stands, so the marks
 // are what was measured then (Raider 14, Balanced 13, Doomsday 2); before, 12, 16 and 6. Hard is back at +15% since
-// 2026-12-04 (AI-10), so these stay floors.
-export const PASS_WINS: Readonly<Record<Personality, number>> = { raider: 12, balanced: 13, doomsday: 2 };
+// 2026-12-04 (AI-10), so these stay floors. Round 13 (spec 042): the opponent's rifles and rockets aim at what they counter
+// (CMB-23), and Raider won 11 (17 before; as Vrax 10 of 16, was 14), so its mark is 9 (was 12).
+export const PASS_WINS: Readonly<Record<Personality, number>> = { raider: 9, balanced: 13, doomsday: 2 };
 /**
  * The Shardborn series' pass mark (SHB-36): wins of each personality's 32 games as Shardborn, at least. Set from its first
  * measurement (2026-12-06: Raider 18, Balanced 9, Doomsday 8), two games under it.
